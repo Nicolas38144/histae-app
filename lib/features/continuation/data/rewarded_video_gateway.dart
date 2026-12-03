@@ -194,34 +194,34 @@ class AdmobRewardedVideoGateway implements RewardedVideoGateway {
     }
   }
 
+  Future<bool> _canRequestAds() async {
+    if (!_consentChecked || _privacyOperation != null) return false;
+    final allowed = await ConsentInformation.instance.canRequestAds();
+    return allowed && _consentChecked && _privacyOperation == null;
+  }
+
+  Future<bool> _prepareAdSdk({bool Function()? isCurrent}) async {
+    if (!await _canRequestAds() || isCurrent?.call() == false) return false;
+    await (_initialization ??= _initialize()).timeout(
+      const Duration(seconds: 40),
+    );
+    // Privacy options may have been opened while initialization was pending.
+    return await _canRequestAds() && isCurrent?.call() != false;
+  }
+
   Future<bool> prepareNativeAd(bool Function() isCurrent) async {
     if (unavailableReason != null || !isCurrent()) return false;
     if (!_consentChecked || _privacyOperation != null) {
       await requestConsent(isCurrent);
     }
-    if (!isCurrent() ||
-        !_consentChecked ||
-        !await ConsentInformation.instance.canRequestAds()) {
-      return false;
-    }
-    await (_initialization ??= _initialize()).timeout(
-      const Duration(seconds: 40),
-    );
-    return isCurrent() &&
-        _privacyOperation == null &&
-        _consentChecked &&
-        await ConsentInformation.instance.canRequestAds();
+    return _prepareAdSdk(isCurrent: isCurrent);
   }
 
   @override
   Future<PreparedRewardedVideo> load(RewardIntent intent) async {
-    if (!_consentChecked ||
-        !await ConsentInformation.instance.canRequestAds()) {
+    if (!await _prepareAdSdk()) {
       throw const RewardedVideoException(VideoFailure.consent);
     }
-    await (_initialization ??= _initialize()).timeout(
-      const Duration(seconds: 40),
-    );
     final result = Completer<RewardedAd>();
     var abandoned = false;
     try {

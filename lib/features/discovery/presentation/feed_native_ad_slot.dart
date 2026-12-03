@@ -21,7 +21,7 @@ class FeedNativeAdSlot extends StatefulWidget {
     required this.builder,
   });
 
-  final int afterProfile;
+  final int? afterProfile;
   final String? adUnit;
   final AdmobRewardedVideoGateway? gateway;
   final BillingRepository billing;

@@ -37,8 +37,6 @@ Keep services disabled until native and API setup is ready. Booleans are `true`/
 ```dotenv
 ADMOB_ANDROID_APP_ID=
 ADMOB_IOS_APP_ID=
-ADMOB_ANDROID_REWARDED_AD_UNIT=
-ADMOB_IOS_REWARDED_AD_UNIT=
 
 PUSH_ENABLED=false
 FIREBASE_PROJECT_ID=
@@ -54,10 +52,10 @@ BILLING_ENABLED=false
 
 ### Rewarded videos
 
-AdMob app IDs contain `~`; rewarded-unit IDs contain `/`. Native build setup reads app IDs from
-this asset. Playback also requires eligibility, published UMP configuration and an API reward
-intent, which supplies the authoritative unit/custom data. SDK completion alone grants no credit;
-validate test-device delivery and the signed server reward callback.
+AdMob app IDs contain `~` and are read from this asset by the native builds. Configure rewarded
+unit IDs on the API. Playback requires eligibility, published UMP configuration and an API reward
+intent, which supplies the unit and custom data. The API grants credits after verifying the signed
+server reward callback. Validate delivery on a test device and receipt of the callback.
 
 ### Native ads in Feed
 

@@ -99,16 +99,20 @@ void main() {
       expect(controller.nativeAd?.everyProfiles, 15);
       expect(controller.nativeAd?.androidUnit, unit);
       expect(controller.nativeAd?.iosUnit, isNull);
+      expect(controller.nativeAdAfterProfile, isNull);
       await controller.decide(SwipeDecision.pass);
       expect(controller.completedProfiles, 0);
       await controller.resumeChoice();
       for (var i = 1; i < 15; i++) {
         await controller.decide(SwipeDecision.pass);
         if (i == 9) await Future<void>.delayed(Duration.zero);
+        expect(controller.nativeAdAfterProfile, i + 1 >= 13 ? 15 : isNull);
       }
       expect(reads, 2);
       expect(controller.completedProfiles, 15);
       expect(controller.current, isNotNull);
+      await controller.decide(SwipeDecision.pass);
+      expect(controller.nativeAdAfterProfile, isNull);
     },
   );
 

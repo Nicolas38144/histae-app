@@ -11,14 +11,17 @@ class AppConfig {
     this.apiOrigin,
     this.admobAndroidAppId,
     this.admobIosAppId,
-    this.admobAndroidRewardedAdUnit,
-    this.admobIosRewardedAdUnit,
     this.push,
     this.billing,
     this.support,
   );
 
   factory AppConfig.fromDotEnv(String source, {required bool isDebug}) {
+    // Keep accepting existing public assets. Reward intents supply the units.
+    const legacyRewardedUnitKeys = {
+      'ADMOB_ANDROID_REWARDED_AD_UNIT',
+      'ADMOB_IOS_REWARDED_AD_UNIT',
+    };
     final values = parsePublicEnv(
       source,
       allowedKeys: {
@@ -26,27 +29,31 @@ class AppConfig {
         'API_BASE_URL',
         'ADMOB_ANDROID_APP_ID',
         'ADMOB_IOS_APP_ID',
-        'ADMOB_ANDROID_REWARDED_AD_UNIT',
-        'ADMOB_IOS_REWARDED_AD_UNIT',
+        ...legacyRewardedUnitKeys,
         ...PushConfig.keys,
         ...BillingConfig.keys,
         'SUPPORT_EMAIL',
         'SUPPORT_WEBSITE_URL',
       },
     );
-    return AppConfig.fromValues(
+    final config = AppConfig.fromValues(
       environment: values['APP_ENV'] ?? '',
       apiBaseUrl: values['API_BASE_URL'] ?? '',
       isDebug: isDebug,
       admobAndroidAppId: values['ADMOB_ANDROID_APP_ID'] ?? '',
       admobIosAppId: values['ADMOB_IOS_APP_ID'] ?? '',
-      admobAndroidRewardedAdUnit:
-          values['ADMOB_ANDROID_REWARDED_AD_UNIT'] ?? '',
-      admobIosRewardedAdUnit: values['ADMOB_IOS_REWARDED_AD_UNIT'] ?? '',
       push: PushConfig.fromValues(values),
       billing: BillingConfig.fromValues(values),
       support: SupportConfig.fromValues(values),
     );
+    final adUnitFormat = RegExp(r'^ca-app-pub-\d{16}/\d{10}$');
+    for (final key in legacyRewardedUnitKeys) {
+      final unit = values[key];
+      if (unit != null && unit.isNotEmpty && !adUnitFormat.hasMatch(unit)) {
+        throw const FormatException('Invalid public rewarded ad unit');
+      }
+    }
+    return config;
   }
 
   factory AppConfig.fromValues({
@@ -55,8 +62,6 @@ class AppConfig {
     required bool isDebug,
     String admobAndroidAppId = '',
     String admobIosAppId = '',
-    String admobAndroidRewardedAdUnit = '',
-    String admobIosRewardedAdUnit = '',
     PushConfig push = const PushConfig(),
     BillingConfig billing = const BillingConfig(),
     SupportConfig support = const SupportConfig(),
@@ -88,21 +93,11 @@ class AppConfig {
       return value;
     }
 
-    String? adUnit(String value) {
-      if (value.isEmpty) return null;
-      if (!RegExp(r'^ca-app-pub-\d{16}/\d{10}$').hasMatch(value)) {
-        throw const FormatException('Invalid public rewarded ad unit');
-      }
-      return value;
-    }
-
     return AppConfig._(
       env.single,
       uri.replace(path: ''),
       appId(admobAndroidAppId),
       appId(admobIosAppId),
-      adUnit(admobAndroidRewardedAdUnit),
-      adUnit(admobIosRewardedAdUnit),
       push,
       billing,
       support,
@@ -116,6 +111,4 @@ class AppConfig {
   final SupportConfig support;
   // Public IDs also read by native builds. Empty fields disable playback.
   final String? admobAndroidAppId, admobIosAppId;
-  // The API's intent remains authoritative; these never replace its ad_unit.
-  final String? admobAndroidRewardedAdUnit, admobIosRewardedAdUnit;
 }

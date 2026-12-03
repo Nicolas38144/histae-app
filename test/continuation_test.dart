@@ -523,7 +523,7 @@ void main() {
     await session.logout();
     expect(tracker.intent, isNull);
   });
-  test('future public AdMob fields can remain empty, accept application IDs and never accept ad-unit IDs as application IDs', () {
+  test('public AdMob app IDs are optional and legacy unit entries still parse', () {
     final config = AppConfig.fromDotEnv(
       'APP_ENV=production\nAPI_BASE_URL=https://api.example\nADMOB_ANDROID_APP_ID=\nADMOB_IOS_APP_ID=',
       isDebug: false,
@@ -537,12 +537,22 @@ void main() {
       admobAndroidAppId: 'ca-app-pub-3940256099942544~3347511713',
     );
     expect(filled.admobAndroidAppId, isNotNull);
-    final units = AppConfig.fromDotEnv(
-      'APP_ENV=production\nAPI_BASE_URL=https://api.example\nADMOB_ANDROID_REWARDED_AD_UNIT=ca-app-pub-3940256099942544/5224354917\nADMOB_IOS_REWARDED_AD_UNIT=',
+    final legacy = AppConfig.fromDotEnv(
+      'APP_ENV=production\nAPI_BASE_URL=https://api.example\n'
+      'ADMOB_ANDROID_APP_ID=ca-app-pub-3940256099942544~3347511713\n'
+      'ADMOB_ANDROID_REWARDED_AD_UNIT=ca-app-pub-3940256099942544/5224354917\n'
+      'ADMOB_IOS_REWARDED_AD_UNIT=',
       isDebug: false,
     );
-    expect(units.admobAndroidRewardedAdUnit, isNotNull);
-    expect(units.admobIosRewardedAdUnit, isNull);
+    expect(legacy.admobAndroidAppId, filled.admobAndroidAppId);
+    expect(
+      () => AppConfig.fromDotEnv(
+        'APP_ENV=production\nAPI_BASE_URL=https://api.example\n'
+        'ADMOB_ANDROID_REWARDED_AD_UNIT=invalid',
+        isDebug: false,
+      ),
+      throwsFormatException,
+    );
     expect(
       () => AppConfig.fromValues(
         environment: 'production',

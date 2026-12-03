@@ -61,6 +61,17 @@ class DiscoveryController extends ChangeNotifier {
   NativeFeedAdPlacement? _nativeAd;
   int get completedProfiles => _completedProfiles;
   NativeFeedAdPlacement? get nativeAd => _nativeAd;
+
+  /// Makes the slot available for preloading two profiles before it is due.
+  int? get nativeAdAfterProfile {
+    final interval = _nativeAd?.everyProfiles;
+    if (interval == null) return null;
+    final afterProfile = (_completedProfiles + 2) ~/ interval * interval;
+    return afterProfile > 0 && _completedProfiles <= afterProfile
+        ? afterProfile
+        : null;
+  }
+
   PendingChoice? pending;
   EncounterReceipt? encounter;
   DiscoveryChoiceFeedback? choiceFeedback;

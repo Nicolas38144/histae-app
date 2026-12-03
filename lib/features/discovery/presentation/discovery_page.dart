@@ -405,11 +405,9 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
           'ios' => placement?.iosUnit,
           _ => null,
         };
-        final interval = placement?.everyProfiles;
-        // Begin loading two profiles ahead. The slot is passed even on no fill.
-        final adAfter = interval == null
-            ? 0
-            : (c.completedProfiles + 2) ~/ interval * interval;
+        final adAfter = billing?.subscription?.accessGranted == true
+            ? null
+            : c.nativeAdAfterProfile;
         final adActive =
             widget.visible &&
             currentRoute &&
@@ -538,19 +536,15 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
               ),
             ),
         ];
-        final adEligible =
-            adAfter > 0 &&
-            c.completedProfiles <= adAfter &&
-            billing?.subscription?.accessGranted != true;
         return FeedNativeAdSlot(
           afterProfile: adAfter,
-          adUnit: adEligible ? adUnit : null,
+          adUnit: adAfter == null ? null : adUnit,
           gateway: videoGateway is AdmobRewardedVideoGateway
               ? videoGateway
               : null,
           billing: _billing,
           active: adActive && feedAvailable,
-          due: adEligible && c.completedProfiles == adAfter,
+          due: c.completedProfiles == adAfter,
           builder: (adCard) {
             final showProfile = showFeed && adCard == null;
             _offerGuide(showProfile);

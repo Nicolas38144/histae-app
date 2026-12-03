@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -179,4 +181,66 @@ void main() {
     );
     expect(events.last, 'disposeAd');
   });
+
+  test(
+    'opening privacy options during SDK initialization stops the ad load',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final ads = instanceManager.channel;
+      final ump = MethodChannel(
+        'plugins.flutter.io/google_mobile_ads/ump',
+        StandardMethodCodec(UserMessagingCodec()),
+      );
+      final initializing = Completer<void>();
+      final initialized = Completer<InitializationStatus>();
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(ump, (call) async {
+        return switch (call.method) {
+          'ConsentInformation#canRequestAds' => true,
+          'ConsentInformation#getPrivacyOptionsRequirementStatus' => 1,
+          _ => null,
+        };
+      });
+      messenger.setMockMethodCallHandler(ads, (call) async {
+        calls.add(call.method);
+        if (call.method == 'MobileAds#initialize') {
+          initializing.complete();
+          return initialized.future;
+        }
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(ump, null);
+        messenger.setMockMethodCallHandler(ads, null);
+      });
+      final gateway = AdmobRewardedVideoGateway(
+        AppConfig.fromValues(
+          environment: 'production',
+          apiBaseUrl: 'https://api.example',
+          isDebug: false,
+          admobAndroidAppId: 'ca-app-pub-3940256099942544~3347511713',
+        ),
+      );
+      await gateway.requestConsent(() => true);
+      final video = gateway.load(RewardIntent.fromJson(rewardJson()));
+      final rejected = expectLater(
+        video,
+        throwsA(
+          isA<RewardedVideoException>().having(
+            (e) => e.reason,
+            'reason',
+            VideoFailure.consent,
+          ),
+        ),
+      );
+      await initializing.future;
+      await gateway.showPrivacyOptions();
+      initialized.complete(InitializationStatus({}));
+      await rejected;
+      expect(calls, ['MobileAds#initialize']);
+    },
+  );
 }
