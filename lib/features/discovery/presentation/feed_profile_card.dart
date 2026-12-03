@@ -127,10 +127,9 @@ class _FeedProfileCardState extends State<FeedProfileCard>
         notification.dragDetails != null &&
         notification.metrics.extentAfter == 0) {
       _overscroll = (_overscroll + notification.overscroll).clamp(0, 1000);
-      if (_readyToPass != (_overscroll >= 80)) {
-        setState(() {
-          _readyToPass = _overscroll >= 80;
-        });
+      final ready = _overscroll >= HistaeTokens.feedPassDragThreshold;
+      if (_readyToPass != ready) {
+        setState(() => _readyToPass = ready);
       }
     }
     if (notification is ScrollEndNotification) {

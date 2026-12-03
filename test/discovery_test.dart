@@ -54,10 +54,45 @@ void main() {
     expect(passes, 0);
     await tester.drag(creative, const Offset(0, 180));
     expect(passes, 0);
-    await tester.drag(creative, const Offset(0, -180));
+    final skipLabel = find.text('Passer l’annonce');
+    final releaseLabel = find.text('Relâchez pour passer');
+    final gesture = await tester.startGesture(tester.getCenter(creative));
+    await gesture.moveBy(const Offset(0, -24));
+    await gesture.moveBy(const Offset(0, -48));
+    await tester.pump();
+    expect(skipLabel, findsOneWidget);
+    expect(releaseLabel, findsNothing);
+    await gesture.moveBy(const Offset(0, -50));
+    await tester.pump();
+    expect(releaseLabel, findsOneWidget);
+    expect(passes, 0);
+    await gesture.moveBy(const Offset(0, 50));
+    await tester.pump();
+    expect(skipLabel, findsOneWidget);
+    await gesture.up();
+    expect(passes, 0);
+
+    final cancelled = await tester.startGesture(tester.getCenter(creative));
+    await cancelled.moveBy(const Offset(0, -24));
+    await cancelled.moveBy(const Offset(0, -120));
+    await tester.pump();
+    expect(releaseLabel, findsOneWidget);
+    await cancelled.cancel();
+    await tester.pump();
+    expect(skipLabel, findsOneWidget);
+    expect(passes, 0);
+
+    final confirmed = await tester.startGesture(tester.getCenter(creative));
+    await confirmed.moveBy(const Offset(0, -24));
+    await confirmed.moveBy(const Offset(0, -120));
+    await tester.pump();
+    expect(releaseLabel, findsOneWidget);
+    expect(passes, 0);
+    await confirmed.up();
+    await tester.pump();
     expect(passes, 1);
     expect(clicks, 1);
-    await tester.tap(find.text('Passer l’annonce'));
+    await tester.tap(skipLabel);
     expect(passes, 2);
   });
 

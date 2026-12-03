@@ -15,6 +15,7 @@ abstract final class HistaeTokens {
   static const serif = 'SourceSerif4';
   static const sans = 'Inter';
   static const panelRadius = 20.0;
+  static const feedPassDragThreshold = 80.0;
 
   // Layout rhythm. Control sizes, reading line height and system insets are
   // independent of the gaps between content blocks.
