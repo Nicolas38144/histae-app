@@ -9,8 +9,8 @@ ownership/cancellation explicit. Use fictional accounts and simulated providers 
 Never log private data or call admin routes from mobile.
 
 Do not run Git commands or recreate environment example files. Delete files only within explicit
-cleanup scope, with evidence they are obsolete. Suggest commit messages in English. Do not execute
-new or modified `.sh` scripts during local verification.
+cleanup scope, with evidence they are obsolete. Include a Conventional Commit message in English
+with every change. Do not execute new or modified `.sh` scripts during local verification.
 
 ## Refresh controls
 
@@ -37,6 +37,7 @@ Documentation-only changes need no Flutter tests. Run Flutter checks/builds seri
 | Sessions/OTP | `session_test.dart`, `auth_widget_test.dart`, `otp_test.dart` |
 | Cache/navigation | `read_snapshots_test.dart`, `cache_lifecycle_regressions_test.dart`, `cached_conversation_test.dart` |
 | Feed/location | `discovery_test.dart`, `discovery_pause_test.dart`, `device_location_test.dart`, `feed_reading_delay_test.dart` |
+| Advertising | `admob_gateway_test.dart`, `rewarded_video_test.dart`, `discovery_test.dart` |
 | Photos/privacy | `photo_crop_test.dart`, `profile_widget_test.dart`, `photo_sharing_test.dart`, `continuation_test.dart`, `private_photo_cache_test.dart`, `private_photo_test.dart`, `match_profile_test.dart` |
 | Messaging/matches | `message_recovery_test.dart`, `local_drafts_test.dart`, `conversation_updates_test.dart`, `matches_inactivity_test.dart`, `matches_visibility_test.dart` |
 | Native boundaries | `billing_test.dart`, `store_updates_test.dart`, `app_privacy_shield_test.dart` |

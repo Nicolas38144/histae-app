@@ -34,4 +34,4 @@ flutter analyze
 ```
 
 Use synthetic credentials; never log tokens, attempt IDs or bodies. Server checks:
-[refresh recovery](../../histae-api-rust/docs/refresh-recovery.md).
+[refresh recovery](../../histae-api-rust/docs/features/refresh-recovery.md).

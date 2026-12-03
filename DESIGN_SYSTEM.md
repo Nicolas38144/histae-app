@@ -22,8 +22,9 @@ The [book SVG](assets/branding/histae-logo.svg) is the logo; the Histae wordmark
 suspension finishes it without resetting app state. Launcher icons require platform padding,
 including Android adaptive/monochrome layers. See the [iOS launch assets](ios/Runner/Assets.xcassets/LaunchImage.imageset/README.md).
 
-`tool/generate_brand_assets.cjs` uses Node.js/Sharp and SVG sources in
-`pictures/logos/nouvelle-da/02-les-pages/`; `--site` also exports website assets.
+`tool/generate_brand_assets.cjs` uses Node.js and Sharp. To regenerate the assets, supply the
+approved `symbole.svg`, `logo-sombre.svg` and `logo-clair.svg` sources in
+`pictures/logos/nouvelle-da/02-les-pages/`. The `--site <path>` option also exports website assets.
 
 ## Spacing
 

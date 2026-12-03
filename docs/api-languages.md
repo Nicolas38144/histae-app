@@ -24,8 +24,7 @@ do not silently overwrite the account preference.
 - Consent compares version, URL and `document_language`; `accepted_document_language` is historical
   evidence. Changed documents invalidate unsaved choices, even at the same version. Language changes
   never constitute consent; failed document reads do not simulate logout.
-- Store SDKs localize prices independently; API purchase verification still uses request language.
-  Existing Stripe subscriptions remain website-managed.
+- Store SDKs localize prices independently. API purchase verification still uses the request language.
 - Push device override uses its selected language; `null` follows the account. Export/SSE retain
   protocol keys and personal text. Signed photos use separate transport without Bearer credentials;
   native dialogs follow platform settings.

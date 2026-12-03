@@ -6,8 +6,9 @@
 
 Dependencies flow from `presentation` to `application`, `data` and `core/network`.
 Widgets render state and collect input; controllers coordinate flows; repositories handle API
-contracts and cache policy. `core` must not import features. Business authorization belongs to the
-[Rust API](../histae-api-rust/docs/http-contract.md); mobile never calls administrator routes.
+contracts and cache policy. `core` must not import features. The
+[Rust API](../histae-api-rust/docs/api/http-contract.md) enforces business authorization. The app
+uses the public and authenticated client routes.
 
 `AppDependencies` creates shared dependencies and `HistaeApp` disposes them. `SessionRepositories`
 owns account-scoped repositories, snapshots, drafts and the realtime hub. Routes dispose the
@@ -120,9 +121,12 @@ step. Biography and answer moderation remain separate.
 
 ## Native adapters and privacy
 
-`RewardGateway` handles UMP/AdMob; `RewardTracker` follows the server reward intent. SDK completion
-alone grants no credit. Continuation confirmation rereads match/quota and retains the accepted
-cost; only the server determines balances, eligibility and entitlements.
+`AdmobRewardedVideoGateway` shares UMP consent checks and SDK initialization across rewarded and
+native feed ads. `DiscoveryController` counts confirmed profile decisions and schedules feed slots
+from API metadata. `FeedNativeAdSlot` checks the subscription before preloading and releases the ad
+when its card leaves the feed. `RewardTracker` follows the server reward intent. The server verifies
+rewards and determines balances, eligibility and entitlements. Continuation confirmation rereads
+match and quota data and retains the accepted cost.
 
 Billing controllers isolate store SDKs from screens. The API supplies product identifiers and
 verifies ownership before purchase completion. `SubscriptionPlanCarousel` owns selection/layout,

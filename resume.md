@@ -2,7 +2,7 @@
 
 [Documentation](README.md#documentation) · [Architecture](ARCHITECTURE.md) · [Roadmap](roadmap.md)
 
-The [Rust contract](../histae-api-rust/docs/http-contract.md) owns access rules, limits and DTOs.
+The [Rust contract](../histae-api-rust/docs/api/http-contract.md) owns access rules, limits and DTOs.
 This guide describes user behavior; cache, retries and ownership belong in Architecture.
 
 ## Registration and consent
@@ -87,7 +87,7 @@ proofs can settle. Reservations alone do not count as confirmed continuations.
 UMP handles ad preferences separately; only server reward validation grants credit.
 Google Play/StoreKit supply purchase UI and prices, with server verification before completion.
 Restoring purchases preserves the Histae owner. Monthly is the initial carousel selection.
-Existing Stripe subscriptions are website-managed; mobile offers no Stripe Checkout.
+Users manage their subscriptions through the store where they purchased them.
 
 ## Help, notifications and privacy
 

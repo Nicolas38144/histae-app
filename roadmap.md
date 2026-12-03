@@ -24,6 +24,7 @@ Android build and environment; iOS remains pending.
 | Area | Verify before release |
 | --- | --- |
 | iOS | macOS build/signing, Keychain, launch, permissions, sharing, portrait and enabled providers |
+| Native feed ads | On Android and iOS, verify the sponsored card and skip action with a Free account, the ad-free Premium feed, and feed continuity when consent or an ad is unavailable |
 | Privacy | Complete the checks below using test accounts |
 | New push events | API checks and real-device delivery of the six new events, names and private destinations |
 | Notification choices | Owner confirmed notifications work after API deployment on 2026-11-07; verify private mutes/expiry, cross-device choices, discreet display and Android channel settings on devices |
@@ -58,7 +59,5 @@ needs an expected-version precondition. Check deployed contract/schema, private 
 maintenance and enabled providers before relying on a client feature. Deploy refresh recovery in
 the order described in [Session recovery](docs/session-recovery.md).
 
-Website Stripe validation belongs to the web release; mobile purchases use stores. See the
-[API billing guide](../histae-api-rust/docs/store-billing.md), [Configuration](docs/configuration.md)
-and [Development](docs/development.md) for setup and commands. Keep this backlog focused on
-remaining work rather than completed task history.
+Use the [API billing guide](../histae-api-rust/docs/features/store-billing.md),
+[Configuration](docs/configuration.md) and [Development](docs/development.md) for setup and commands.

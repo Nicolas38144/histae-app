@@ -38,8 +38,8 @@ flutter run
 | [Localization](lib/core/l10n/README.md) / [API languages](docs/api-languages.md) | Interface and request languages |
 | [Licensing](docs/licensing.md) | Dependency review and audit limits |
 
-The Rust [HTTP contract](../histae-api-rust/docs/http-contract.md) defines routes, DTOs and
-permissions; its [billing guide](../histae-api-rust/docs/store-billing.md) covers providers.
+The Rust API defines routes, DTOs and permissions in its [HTTP contract](../histae-api-rust/docs/api/http-contract.md).
+Its [store billing guide](../histae-api-rust/docs/features/store-billing.md) covers purchase providers.
 
 Run `flutter analyze` and existing tests relevant to the change; see [checks](docs/development.md#checks).
 Documentation-only edits need no Flutter tests. Provider and native behavior require device validation.

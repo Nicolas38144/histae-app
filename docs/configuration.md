@@ -3,7 +3,7 @@
 [Documentation](../README.md#documentation)
 
 The ignored root `.env` is bundled as a public asset. Supply it before local/CI builds and rebuild
-or restart after changes. Never put Stripe secrets, Firebase private keys or signing credentials
+or restart after changes. Never put API secrets, Firebase private keys or signing credentials
 here. No environment example file is maintained.
 
 ## API origin
@@ -52,18 +52,21 @@ BILLING_ENABLED=false
 
 ### Rewarded videos
 
-AdMob app IDs contain `~` and are read from this asset by the native builds. Configure rewarded
-unit IDs on the API. Playback requires eligibility, published UMP configuration and an API reward
-intent, which supplies the unit and custom data. The API grants credits after verifying the signed
-server reward callback. Validate delivery on a test device and receipt of the callback.
+AdMob app IDs contain `~` and are read from the app's `.env` by the native builds. On the API, set
+`ADVERTISING_PROVIDER=admob` and configure both `ADMOB_ANDROID_REWARDED_AD_UNIT` and
+`ADMOB_IOS_REWARDED_AD_UNIT`. Playback requires eligibility, published UMP configuration and an
+API reward intent, which supplies the unit and custom data. The API grants credits after verifying
+the signed reward callback. Validate delivery on a test device and receipt of the callback.
 
 ### Native ads in Feed
 
-The app uses the same AdMob app IDs and UMP form as rewarded videos. Unit IDs and the
-15-profile interval come from the API's optional `native_ad` feed metadata. Set
-`ADMOB_NATIVE_FEED_ENABLED` and the platform's native feed ad unit on the API. A Free account can
-see a standalone sponsored card if AdMob has an ad ready. Premium accounts and
-platforms without a configured unit see the feed without ads.
+Native ads share the rewarded video setup above. Add `ADMOB_ANDROID_NATIVE_FEED_AD_UNIT` and/or
+`ADMOB_IOS_NATIVE_FEED_AD_UNIT` on the API. Use distinct units for each platform and format, with
+production units in production. Leave a platform's native unit empty to disable its feed ads.
+
+The API sends the units and the 15-profile interval in optional `native_ad` metadata for Free
+accounts. Flutter uses its existing AdMob app IDs and UMP configuration to preload the standalone
+card. See the [API configuration guide](../../histae-api-rust/docs/development/configuration.md).
 
 ### Push notifications
 
@@ -90,7 +93,6 @@ validation on macOS. Public configuration alone does not prove delivery.
 Google Play/StoreKit provide products/prices; identifiers come from the API catalogue. The API
 verifies ownership before completion, and restoration cannot transfer a purchase between accounts.
 Enable `BILLING_ENABLED=true` after product and Sandbox/Play test validation. The client presents
-no trial/introductory offer. Stripe subscriptions are website-managed; mobile Stripe Checkout and
-old distribution/return-URL settings are unsupported.
+the standard store offers. Subscription management and renewals go through the purchase store.
 
-Provider setup: [server billing guide](../../histae-api-rust/docs/store-billing.md).
+See the [server billing guide](../../histae-api-rust/docs/features/store-billing.md) for provider setup.
