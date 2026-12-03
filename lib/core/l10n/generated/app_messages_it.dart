@@ -1376,6 +1376,9 @@ class AppMessagesIt extends AppMessages {
   String get feedProfileCardPass => 'Salta';
 
   @override
+  String get feedSponsoredCardPass => 'Salta annuncio';
+
+  @override
   String get feedProfileCardLike => 'Mi piace';
 
   @override
@@ -1896,7 +1899,7 @@ class AppMessagesIt extends AppMessages {
 
   @override
   String get privacyHubPageReviewMyVideoPreferences =>
-      'Rivedi le preferenze per i video';
+      'Rivedi le preferenze per gli annunci';
 
   @override
   String get privacyHubPageChooseAlertsAndManageDevices =>

@@ -15,6 +15,7 @@ import 'package:histae_app/features/discovery/data/discovery_repository.dart';
 import 'package:histae_app/features/discovery/presentation/discovery_page.dart';
 import 'package:histae_app/features/discovery/presentation/discovery_status_sections.dart';
 import 'package:histae_app/features/discovery/presentation/feed_profile_card.dart';
+import 'package:histae_app/features/discovery/presentation/feed_sponsored_card.dart';
 import 'package:histae_app/features/profile/application/profile_controller.dart';
 import 'package:histae_app/features/profile/data/profile_repository.dart';
 import 'package:histae_app/features/profile/presentation/profile_editors.dart';
@@ -27,6 +28,106 @@ import 'support/scrolling.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('a sponsored card can be passed independently of its creative', (
+    tester,
+  ) async {
+    var passes = 0;
+    var clicks = 0;
+    const creativeKey = Key('creative');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: FeedSponsoredCard(
+            creative: GestureDetector(
+              key: creativeKey,
+              behavior: HitTestBehavior.opaque,
+              onTap: () => clicks++,
+            ),
+            onPass: () => passes++,
+          ),
+        ),
+      ),
+    );
+    final creative = find.byKey(creativeKey);
+    await tester.tap(creative);
+    expect(clicks, 1);
+    expect(passes, 0);
+    await tester.drag(creative, const Offset(0, 180));
+    expect(passes, 0);
+    await tester.drag(creative, const Offset(0, -180));
+    expect(passes, 1);
+    expect(clicks, 1);
+    await tester.tap(find.text('Passer l’annonce'));
+    expect(passes, 2);
+  });
+
+  test(
+    'native ad placement counts confirmed choices across feed pages',
+    () async {
+      const unit = 'ca-app-pub-3940256099942544/2247696110';
+      const nativeAd = {'every_profiles': 15, 'android_ad_unit': unit};
+      var reads = 0;
+      var failNextSwipe = true;
+      final session = testSession((request) async {
+        if (request.url.path == '/api/feed') {
+          final start = reads++ == 0 ? 0 : 10;
+          return jsonResponse({
+            'profiles': [
+              for (var i = start; i < start + 10; i++)
+                candidateJson(
+                  '99999999-9999-4999-8999-${i.toString().padLeft(12, '0')}',
+                ),
+            ],
+            'next_cursor': start == 0 ? 'page-two' : null,
+            'native_ad': nativeAd,
+          });
+        }
+        if (request.url.path == '/api/swipes' && failNextSwipe) {
+          failNextSwipe = false;
+          return apiError(500, 'internal_error');
+        }
+        return defaultDiscoveryResponse(request);
+      });
+      addTearDown(session.dispose);
+      await session.establish(testTokens);
+      final controller = DiscoveryController(
+        DiscoveryRepository(session),
+        TestLocationSource(),
+      );
+      addTearDown(controller.dispose);
+      await controller.activate();
+      expect(controller.nativeAd?.everyProfiles, 15);
+      expect(controller.nativeAd?.androidUnit, unit);
+      expect(controller.nativeAd?.iosUnit, isNull);
+      await controller.decide(SwipeDecision.pass);
+      expect(controller.completedProfiles, 0);
+      await controller.resumeChoice();
+      for (var i = 1; i < 15; i++) {
+        await controller.decide(SwipeDecision.pass);
+        if (i == 9) await Future<void>.delayed(Duration.zero);
+      }
+      expect(reads, 2);
+      expect(controller.completedProfiles, 15);
+      expect(controller.current, isNotNull);
+    },
+  );
+
+  test('missing or invalid native ads metadata does not invalidate a feed', () {
+    for (final metadata in [
+      null,
+      {'every_profiles': 0},
+      'invalid',
+    ]) {
+      final page = FeedPage.fromJson({
+        'profiles': [candidateJson(candidateOne)],
+        'next_cursor': null,
+        'native_ad': metadata,
+      });
+      expect(page.profiles.single.id, candidateOne);
+      expect(page.nativeAd, isNull);
+    }
+  });
+
   testWidgets(
     'pulling an empty feed reloads profiles without updating location',
     (tester) async {

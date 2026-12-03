@@ -1552,6 +1552,10 @@
     "description": "Interface: lib/features/discovery/presentation/feed_profile_card.dart"
   },
   "feedProfileCardPass": "Passer",
+  "feedSponsoredCardPass": "Passer l’annonce",
+  "@feedSponsoredCardPass": {
+    "description": "Label for skipping a sponsored card in the feed"
+  },
   "@feedProfileCardPass": {
     "description": "Interface: lib/features/discovery/presentation/feed_profile_card.dart"
   },
@@ -2180,7 +2184,7 @@
   "@privacyHubPageViewAndRevokeAccess": {
     "description": "Interface: lib/features/privacy/presentation/privacy_hub_page.dart"
   },
-  "privacyHubPageReviewMyVideoPreferences": "Revoir mes préférences pour les vidéos",
+  "privacyHubPageReviewMyVideoPreferences": "Revoir mes préférences publicitaires",
   "@privacyHubPageReviewMyVideoPreferences": {
     "description": "Interface: lib/features/privacy/presentation/privacy_hub_page.dart"
   },

@@ -48,8 +48,10 @@ Use concrete, welcoming language; French addresses people formally. Explain acti
 transport internals. Uncertain saves, rewards and purchases stay uncertain. Preserve personal
 text; previews use clearly identified fictional people.
 
-- **Feed:** prioritize long profiles, without commercial buttons. Keep the reading bar visible;
-  reaching the end of a biography must not accidentally pass it.
+- **Feed:** prioritize long profiles and keep commercial buttons out of profile cards. Keep the
+  reading bar visible. Reaching the end of a biography must not accidentally pass it.
+  Native placements use a standalone card in the same swipe sequence, with the SDK ad view
+  inside it and a separate action to skip.
 - **Matches:** show conversations before the compact credit disclosure and its explicit credits
   link. Unknown balances are not zero. Place unread counts beneath the row arrow.
 - **Chat:** show receipts beneath the last sent/read messages, at bottom right. Pending dots use

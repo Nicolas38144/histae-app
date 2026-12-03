@@ -49,6 +49,10 @@ an upward gesture at the end passes. Buttons provide equivalent actions. Confirm
 animate briefly into the next profile; reduced motion uses static feedback. Reporting/blocking
 remain immediately available. Only a server-confirmed reciprocal decision creates a match.
 
+For Free accounts, an available native ad appears as its own swipeable card after every 15
+confirmed profile choices. Swipe up or tap Skip ad to reveal the next profile. Skipping an
+ad leaves the next profile unreviewed. Premium has an ad-free feed.
+
 ## Conversations and photos
 
 `active`/`confirmed` matches allow sending; `awaiting_continuation` keeps history readable.

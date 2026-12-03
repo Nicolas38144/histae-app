@@ -59,6 +59,14 @@ this asset. Playback also requires eligibility, published UMP configuration and 
 intent, which supplies the authoritative unit/custom data. SDK completion alone grants no credit;
 validate test-device delivery and the signed server reward callback.
 
+### Native ads in Feed
+
+The app uses the same AdMob app IDs and UMP form as rewarded videos. Unit IDs and the
+15-profile interval come from the API's optional `native_ad` feed metadata. Set
+`ADMOB_NATIVE_FEED_ENABLED` and the platform's native feed ad unit on the API. A Free account can
+see a standalone sponsored card if AdMob has an ad ready. Premium accounts and
+platforms without a configured unit see the feed without ads.
+
 ### Push notifications
 
 Copy public Firebase options from the registered Android/iOS apps, using actual identifiers rather

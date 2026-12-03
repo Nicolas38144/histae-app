@@ -1363,6 +1363,9 @@ class AppMessagesEn extends AppMessages {
   String get feedProfileCardPass => 'Pass';
 
   @override
+  String get feedSponsoredCardPass => 'Skip ad';
+
+  @override
   String get feedProfileCardLike => 'Like';
 
   @override
@@ -1871,7 +1874,7 @@ class AppMessagesEn extends AppMessages {
 
   @override
   String get privacyHubPageReviewMyVideoPreferences =>
-      'Review my video preferences';
+      'Review my ad preferences';
 
   @override
   String get privacyHubPageChooseAlertsAndManageDevices =>

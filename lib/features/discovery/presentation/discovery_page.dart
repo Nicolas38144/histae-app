@@ -11,7 +11,11 @@ import '../../../core/widgets/histae_button.dart';
 import '../../../core/widgets/histae_empty_state.dart';
 import '../../../core/widgets/histae_scaffold.dart';
 import '../../../core/widgets/histae_wordmark.dart';
+import '../../billing/data/billing_repository.dart';
+import '../../billing/presentation/billing_scope.dart';
 import '../../consents/presentation/consents_page.dart';
+import '../../continuation/data/rewarded_video_gateway.dart';
+import '../../continuation/presentation/rewarded_video_scope.dart';
 import '../../help/application/help_controller.dart';
 import '../../help/presentation/feed_guide.dart';
 import '../../help/presentation/help_scope.dart';
@@ -29,6 +33,7 @@ import 'discovery_status_sections.dart';
 import 'discovery_strings.dart';
 import 'encounter_page.dart';
 import 'feed_choice_feedback.dart';
+import 'feed_native_ad_slot.dart';
 import 'feed_profile_card.dart';
 import 'feed_profile_transition.dart';
 
@@ -54,6 +59,7 @@ class DiscoveryPage extends StatefulWidget {
 class _DiscoveryPageState extends State<DiscoveryPage> {
   DiscoveryController get c => widget.controller;
   late final _key = c.session.resourceKey;
+  late final _billing = BillingRepository(c.session);
   String? _message;
   bool _opening = false;
   HelpController? _help;
@@ -351,311 +357,373 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([c, widget.profile, widget.visibility, _help]),
-    builder: (context, _) {
-      if (!c.accessible || c.session.resourceKey != _key) {
-        return const HistaeScaffold(body: SizedBox.shrink());
-      }
-      final detailsChanged = c.needsProfileRefresh(widget.profile);
-      if (detailsChanged) _scheduleProfileRefresh();
-      final ready = !detailsChanged && c.ready;
-      final profile = detailsChanged ? null : c.current;
-      final required = c.requiredActions;
-      final text = AppStrings.of(context).messages;
-      final showFeedStatus =
-          ready && profile == null && !c.loading && c.failure == null;
-      final showExhaustedState = showFeedStatus && c.exhausted;
-      final emptyState = HistaeEmptyState(
-        title: text.discoveryPageAQuietMomentForNow,
-        body: text.discoveryPageYouHaveSeenTheAvailableProfiles,
-      );
-      final showFeed =
-          ready &&
-          !_pullRefreshing &&
-          !c.locating &&
-          c.locationIssue == null &&
-          profile != null &&
-          (c.pending == null || (c.sending && !c.uncertain)) &&
-          c.failure == null;
-      final enabled =
-          !detailsChanged && !_pullRefreshing && !c.busy && c.retrySeconds == 0;
-      _offerGuide(showFeed);
-      final locationInCard =
-          !detailsChanged &&
-          !ready &&
-          required.contains(DiscoveryAction.freshPresence);
-      final locationFeedback = c.locationIssue == null
-          ? null
-          : DiscoveryLocationFeedback(
-              issue: c.locationIssue!,
-              onOpenSettings: enabled ? _openLocationSettings : null,
-            );
-      final statusBody = <Widget>[
-        if (!detailsChanged && c.status == null && !c.busy && c.failure == null)
-          Text(
-            AppStrings.of(context)
-                .messages
-                .discoveryStringsThisPageHasExpiredRefreshProfiles,
-          ),
-        if (!detailsChanged && !ready && c.status != null) ...[
-          DiscoveryReadinessIntro(
-            paused: required.contains(DiscoveryAction.resumeDiscovery),
-          ),
-          for (final action in required)
-            DiscoveryReadinessCard(
-              action: action,
-              sensitiveAllowed: widget.profile.sensitiveAllowed,
-              onRepair: enabled && !_opening ? () => _repair(action) : null,
-              feedback: action == DiscoveryAction.freshPresence
-                  ? locationFeedback
-                  : null,
-            ),
-        ],
-        if (showExhaustedState)
-          emptyState
-        else if (showFeedStatus)
-          EditorialCard(
-            title: text.discoveryPageJustAMoment,
-            body: text.discoveryPageTheSearchCanContinueLoadMore,
-          ),
-        if (c.pending case final intent?)
-          DiscoveryPendingChoiceCard(
-            intent: intent,
-            uncertain: c.uncertain,
-            onResume: enabled && c.canResume ? _retry : null,
-          ),
-        if (c.busy || (detailsChanged && c.retrySeconds == 0)) ...[
-          const SizedBox(height: 16),
-          LinearProgressIndicator(
-            semanticsLabel: AppStrings.of(context)
-                .messages
-                .discoveryPageLoadingDiscovery,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            c.locating
-                ? AppStrings.of(context)
-                      .messages
-                      .discoveryPageFindingARecentLocation
-                : c.sending
-                ? AppStrings.of(context).messages.discoveryPageSavingYourChoice
-                : AppStrings.of(context)
-                      .messages
-                      .discoveryPagePreparingEncounters,
-          ),
-        ],
-        if (c.notice != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                DiscoveryStrings(AppStrings.of(context)).notice(c.notice),
-              ),
-            ),
-          ),
-        if (c.failure case final failure?)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                DiscoveryStrings(AppStrings.of(context)).failure(failure),
-              ),
-            ),
-          ),
-        if (!locationInCard && locationFeedback != null) locationFeedback,
-        if (_message != null) Text(_message!),
-        if (c.retrySeconds > 0)
-          Text(
-            AppStrings.of(context).messages
-                .appStringsTryAgainInS(c.retrySeconds),
-          ),
-        if (!showFeed && !showExhaustedState && !c.loading)
-          HistaeButton.outlined(
-            onPressed: enabled
-                ? (c.ready &&
-                          !c.exhausted &&
-                          c.pending == null &&
-                          c.failure == null
-                      ? c.loadMore
-                      : c.refresh)
-                : null,
-            child: Text(
-              c.failure != null && c.pending == null
-                  ? text.appStringsTryAgain
-                  : text.discoveryPageRefreshFeed,
-            ),
-          ),
-        if (c.encounter case final encounter?)
-          HistaeButton.textIcon(
-            onPressed: !c.busy ? () => _showEncounter(encounter) : null,
-            icon: const Icon(Icons.chat_bubble_outline),
-            label: Text(
-              AppStrings.of(context).messages
-                  .discoveryPageYourMatchWith(encounter.profile.firstname),
-            ),
-          ),
-      ];
-      return HistaeScaffold(
-        appBar: AppBar(
-          title: const HistaeWordmark(),
-          actions: [
-            if (showFeed)
-              IconButton(
-                key: const Key('feed-reading-settings'),
-                tooltip: AppStrings.of(context).messages.readingTitle,
-                onPressed: enabled && !_guideOpen ? _openReading : null,
-                icon: SizedBox(
-                  width: 26,
-                  height: 26,
-                  child: FittedBox(
-                    child: Text(
-                      AppStrings.of(context).messages.readingButtonLabel,
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            IconButton(
-              tooltip: AppStrings.of(context)
+  Widget build(BuildContext context) {
+    final billing = BillingScope.maybeOf(context);
+    final videoGateway = RewardedVideoScope.maybeOf(context);
+    final currentRoute = ModalRoute.isCurrentOf(context) == true;
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        c,
+        widget.profile,
+        widget.visibility,
+        _help,
+        billing,
+      ]),
+      builder: (context, _) {
+        if (!c.accessible || c.session.resourceKey != _key) {
+          return const HistaeScaffold(body: SizedBox.shrink());
+        }
+        final detailsChanged = c.needsProfileRefresh(widget.profile);
+        if (detailsChanged) _scheduleProfileRefresh();
+        final ready = !detailsChanged && c.ready;
+        final profile = detailsChanged ? null : c.current;
+        final required = c.requiredActions;
+        final text = AppStrings.of(context).messages;
+        final showFeedStatus =
+            ready && profile == null && !c.loading && c.failure == null;
+        final showExhaustedState = showFeedStatus && c.exhausted;
+        final emptyState = HistaeEmptyState(
+          title: text.discoveryPageAQuietMomentForNow,
+          body: text.discoveryPageYouHaveSeenTheAvailableProfiles,
+        );
+        final feedAvailable =
+            ready &&
+            !_pullRefreshing &&
+            !c.locating &&
+            c.locationIssue == null &&
+            (c.pending == null || (c.sending && !c.uncertain)) &&
+            c.failure == null;
+        final showFeed = feedAvailable && profile != null;
+        final enabled =
+            !detailsChanged &&
+            !_pullRefreshing &&
+            !c.busy &&
+            c.retrySeconds == 0;
+        final placement = c.nativeAd;
+        final adUnit = switch (videoGateway?.platform) {
+          'android' => placement?.androidUnit,
+          'ios' => placement?.iosUnit,
+          _ => null,
+        };
+        final interval = placement?.everyProfiles;
+        // Begin loading two profiles ahead. The slot is passed even on no fill.
+        final adAfter = interval == null
+            ? 0
+            : (c.completedProfiles + 2) ~/ interval * interval;
+        final adActive =
+            widget.visible &&
+            currentRoute &&
+            !_opening &&
+            !_guideOpen &&
+            !_readingOpen;
+        final locationInCard =
+            !detailsChanged &&
+            !ready &&
+            required.contains(DiscoveryAction.freshPresence);
+        final locationFeedback = c.locationIssue == null
+            ? null
+            : DiscoveryLocationFeedback(
+                issue: c.locationIssue!,
+                onOpenSettings: enabled ? _openLocationSettings : null,
+              );
+        final statusBody = <Widget>[
+          if (!detailsChanged &&
+              c.status == null &&
+              !c.busy &&
+              c.failure == null)
+            Text(
+              AppStrings.of(context)
                   .messages
-                  .discoveryPageYourPreferences,
-              onPressed: enabled
-                  ? () => _repair(DiscoveryAction.preferences)
-                  : null,
-              icon: const Icon(Icons.tune),
+                  .discoveryStringsThisPageHasExpiredRefreshProfiles,
             ),
-            PopupMenuButton<String>(
-              tooltip: AppStrings.of(context)
+          if (!detailsChanged && !ready && c.status != null) ...[
+            DiscoveryReadinessIntro(
+              paused: required.contains(DiscoveryAction.resumeDiscovery),
+            ),
+            for (final action in required)
+              DiscoveryReadinessCard(
+                action: action,
+                sensitiveAllowed: widget.profile.sensitiveAllowed,
+                onRepair: enabled && !_opening ? () => _repair(action) : null,
+                feedback: action == DiscoveryAction.freshPresence
+                    ? locationFeedback
+                    : null,
+              ),
+          ],
+          if (showExhaustedState)
+            emptyState
+          else if (showFeedStatus)
+            EditorialCard(
+              title: text.discoveryPageJustAMoment,
+              body: text.discoveryPageTheSearchCanContinueLoadMore,
+            ),
+          if (c.pending case final intent?)
+            DiscoveryPendingChoiceCard(
+              intent: intent,
+              uncertain: c.uncertain,
+              onResume: enabled && c.canResume ? _retry : null,
+            ),
+          if (c.busy || (detailsChanged && c.retrySeconds == 0)) ...[
+            const SizedBox(height: 16),
+            LinearProgressIndicator(
+              semanticsLabel: AppStrings.of(context)
                   .messages
-                  .discoveryPageDiscoveryOptions,
-              onSelected: (value) {
-                if (value == 'refresh') unawaited(c.refresh());
-                if (value == 'location') unawaited(_locate());
-                if (value == 'block') unawaited(_block());
-                if (value == 'report') unawaited(_report());
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: 'refresh',
-                  enabled: enabled,
-                  child: Text(text.discoveryPageRefreshFeed),
-                ),
-                PopupMenuItem(
-                  value: 'location',
-                  enabled: enabled,
-                  child: Text(text.discoveryPageRefreshMyLocation),
-                ),
-                if (profile != null)
-                  PopupMenuItem(
-                    value: 'report',
-                    enabled: enabled,
-                    child: Text(
-                      AppStrings.of(context)
-                          .messages
-                          .discoveryPageReportThisProfile,
-                    ),
-                  ),
-                if (profile != null)
-                  PopupMenuItem(
-                    value: 'block',
-                    enabled: enabled,
-                    child: Text(
-                      AppStrings.of(context)
-                          .messages
-                          .discoveryPageBlockThisProfile372,
-                    ),
-                  ),
-              ],
+                  .discoveryPageLoadingDiscovery,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              c.locating
+                  ? AppStrings.of(context)
+                        .messages
+                        .discoveryPageFindingARecentLocation
+                  : c.sending
+                  ? AppStrings.of(context)
+                        .messages
+                        .discoveryPageSavingYourChoice
+                  : AppStrings.of(context)
+                        .messages
+                        .discoveryPagePreparingEncounters,
             ),
           ],
-        ),
-        body: SafeArea(
-          child: FeedChoiceFeedback(
-            feedback: c.choiceFeedback,
-            active: widget.visible,
-            child: showFeed
-                ? Column(
-                    children: [
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                          child: FeedProfileTransition(
-                            child: FeedProfileCard(
-                              key: ValueKey(profile.id),
-                              profile: profile,
-                              active:
-                                  widget.visible &&
-                                  !_guideOpen &&
-                                  !_readingOpen,
-                              enabled:
-                                  c.canChoose &&
-                                  widget.visibility?.saving != true &&
-                                  widget.visibility?.uncertain != true,
-                              onLike: () => _choose(SwipeDecision.like),
-                              onPass: () => _choose(SwipeDecision.pass),
+          if (c.notice != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  DiscoveryStrings(AppStrings.of(context)).notice(c.notice),
+                ),
+              ),
+            ),
+          if (c.failure case final failure?)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  DiscoveryStrings(AppStrings.of(context)).failure(failure),
+                ),
+              ),
+            ),
+          if (!locationInCard && locationFeedback != null) locationFeedback,
+          if (_message != null) Text(_message!),
+          if (c.retrySeconds > 0)
+            Text(
+              AppStrings.of(context).messages
+                  .appStringsTryAgainInS(c.retrySeconds),
+            ),
+          if (!showFeed && !showExhaustedState && !c.loading)
+            HistaeButton.outlined(
+              onPressed: enabled
+                  ? (c.ready &&
+                            !c.exhausted &&
+                            c.pending == null &&
+                            c.failure == null
+                        ? c.loadMore
+                        : c.refresh)
+                  : null,
+              child: Text(
+                c.failure != null && c.pending == null
+                    ? text.appStringsTryAgain
+                    : text.discoveryPageRefreshFeed,
+              ),
+            ),
+          if (c.encounter case final encounter?)
+            HistaeButton.textIcon(
+              onPressed: !c.busy ? () => _showEncounter(encounter) : null,
+              icon: const Icon(Icons.chat_bubble_outline),
+              label: Text(
+                AppStrings.of(context).messages
+                    .discoveryPageYourMatchWith(encounter.profile.firstname),
+              ),
+            ),
+        ];
+        final adEligible =
+            adAfter > 0 &&
+            c.completedProfiles <= adAfter &&
+            billing?.subscription?.accessGranted != true;
+        return FeedNativeAdSlot(
+          afterProfile: adAfter,
+          adUnit: adEligible ? adUnit : null,
+          gateway: videoGateway is AdmobRewardedVideoGateway
+              ? videoGateway
+              : null,
+          billing: _billing,
+          active: adActive && feedAvailable,
+          due: adEligible && c.completedProfiles == adAfter,
+          builder: (adCard) {
+            final showProfile = showFeed && adCard == null;
+            _offerGuide(showProfile);
+            final card =
+                adCard ??
+                (showFeed
+                    ? FeedProfileCard(
+                        key: ValueKey(profile.id),
+                        profile: profile,
+                        active: widget.visible && !_guideOpen && !_readingOpen,
+                        enabled:
+                            c.canChoose &&
+                            widget.visibility?.saving != true &&
+                            widget.visibility?.uncertain != true,
+                        onLike: () => _choose(SwipeDecision.like),
+                        onPass: () => _choose(SwipeDecision.pass),
+                      )
+                    : null);
+            return HistaeScaffold(
+              appBar: AppBar(
+                title: const HistaeWordmark(),
+                actions: [
+                  if (showProfile)
+                    IconButton(
+                      key: const Key('feed-reading-settings'),
+                      tooltip: AppStrings.of(context).messages.readingTitle,
+                      onPressed: enabled && !_guideOpen ? _openReading : null,
+                      icon: SizedBox(
+                        width: 26,
+                        height: 26,
+                        child: FittedBox(
+                          child: Text(
+                            AppStrings.of(context).messages.readingButtonLabel,
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
                       ),
-                      if (c.notice != null)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 24,
-                            vertical: 4,
-                          ),
-                          child: Semantics(
-                            liveRegion: true,
-                            child: Text(
-                              DiscoveryStrings(AppStrings.of(context))
-                                  .notice(c.notice),
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ),
-                        ),
-                      if (_message != null)
-                        Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Semantics(
-                            liveRegion: true,
-                            child: Text(_message!),
-                          ),
-                        ),
-                      if (c.encounter case final encounter?)
-                        HistaeButton.text(
-                          onPressed: () => _showEncounter(encounter),
+                    ),
+                  IconButton(
+                    tooltip: AppStrings.of(context)
+                        .messages
+                        .discoveryPageYourPreferences,
+                    onPressed: enabled
+                        ? () => _repair(DiscoveryAction.preferences)
+                        : null,
+                    icon: const Icon(Icons.tune),
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: AppStrings.of(context)
+                        .messages
+                        .discoveryPageDiscoveryOptions,
+                    onSelected: (value) {
+                      if (value == 'refresh') unawaited(c.refresh());
+                      if (value == 'location') unawaited(_locate());
+                      if (value == 'block') unawaited(_block());
+                      if (value == 'report') unawaited(_report());
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: 'refresh',
+                        enabled: enabled,
+                        child: Text(text.discoveryPageRefreshFeed),
+                      ),
+                      PopupMenuItem(
+                        value: 'location',
+                        enabled: enabled,
+                        child: Text(text.discoveryPageRefreshMyLocation),
+                      ),
+                      if (adCard == null && profile != null)
+                        PopupMenuItem(
+                          value: 'report',
+                          enabled: enabled,
                           child: Text(
-                            AppStrings.of(context).messages
-                                .discoveryPageYourMatchWith(
-                                  encounter.profile.firstname,
-                                ),
+                            AppStrings.of(context)
+                                .messages
+                                .discoveryPageReportThisProfile,
+                          ),
+                        ),
+                      if (adCard == null && profile != null)
+                        PopupMenuItem(
+                          value: 'block',
+                          enabled: enabled,
+                          child: Text(
+                            AppStrings.of(context)
+                                .messages
+                                .discoveryPageBlockThisProfile372,
                           ),
                         ),
                     ],
-                  )
-                : RefreshIndicator(
-                    onRefresh: _refreshFromPull,
-                    semanticsLabel: text.discoveryPageRefreshFeed,
-                    notificationPredicate: (notification) =>
-                        showExhaustedState &&
-                        enabled &&
-                        defaultScrollNotificationPredicate(notification),
-                    child: ListView(
-                      physics: showExhaustedState || _pullRefreshing
-                          ? const AlwaysScrollableScrollPhysics()
-                          : null,
-                      padding: HistaeTokens.pagePadding,
-                      children: _pullRefreshing ? [emptyState] : statusBody,
-                    ),
                   ),
-          ),
-        ),
-      );
-    },
-  );
+                ],
+              ),
+              body: SafeArea(
+                child: FeedChoiceFeedback(
+                  feedback: c.choiceFeedback,
+                  active: widget.visible,
+                  child: card != null
+                      ? Column(
+                          children: [
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  0,
+                                  16,
+                                  8,
+                                ),
+                                child: FeedProfileTransition(child: card),
+                              ),
+                            ),
+                            if (c.notice != null)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 24,
+                                  vertical: 4,
+                                ),
+                                child: Semantics(
+                                  liveRegion: true,
+                                  child: Text(
+                                    DiscoveryStrings(AppStrings.of(context))
+                                        .notice(c.notice),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall,
+                                  ),
+                                ),
+                              ),
+                            if (_message != null)
+                              Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Semantics(
+                                  liveRegion: true,
+                                  child: Text(_message!),
+                                ),
+                              ),
+                            if (c.encounter case final encounter?)
+                              HistaeButton.text(
+                                onPressed: () => _showEncounter(encounter),
+                                child: Text(
+                                  AppStrings.of(context).messages
+                                      .discoveryPageYourMatchWith(
+                                        encounter.profile.firstname,
+                                      ),
+                                ),
+                              ),
+                          ],
+                        )
+                      : RefreshIndicator(
+                          onRefresh: _refreshFromPull,
+                          semanticsLabel: text.discoveryPageRefreshFeed,
+                          notificationPredicate: (notification) =>
+                              showExhaustedState &&
+                              enabled &&
+                              defaultScrollNotificationPredicate(notification),
+                          child: ListView(
+                            physics: showExhaustedState || _pullRefreshing
+                                ? const AlwaysScrollableScrollPhysics()
+                                : null,
+                            padding: HistaeTokens.pagePadding,
+                            children: _pullRefreshing
+                                ? [emptyState]
+                                : statusBody,
+                          ),
+                        ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
 }

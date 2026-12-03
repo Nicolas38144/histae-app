@@ -57,6 +57,10 @@ class DiscoveryController extends ChangeNotifier {
   final _seen = <String>{}, _removed = <String>{};
   String? _cursor;
   bool exhausted = false;
+  int _completedProfiles = 0;
+  NativeFeedAdPlacement? _nativeAd;
+  int get completedProfiles => _completedProfiles;
+  NativeFeedAdPlacement? get nativeAd => _nativeAd;
   PendingChoice? pending;
   EncounterReceipt? encounter;
   DiscoveryChoiceFeedback? choiceFeedback;
@@ -189,6 +193,7 @@ class DiscoveryController extends ChangeNotifier {
     _queue.clear();
     _seen.clear();
     _removed.clear();
+    _completedProfiles = 0;
     _cursor = null;
     _retryAt = null;
     _checkedExpiry = null;
@@ -219,6 +224,7 @@ class DiscoveryController extends ChangeNotifier {
     _seen.clear();
     _cursor = null;
     status = null;
+    _nativeAd = null;
     exhausted = false;
     // Keep only a pending immutable choice and receipt within this session.
     if (notify) _notify();
@@ -362,6 +368,7 @@ class DiscoveryController extends ChangeNotifier {
         }
       }
       _cursor = result.nextCursor;
+      _nativeAd = result.nativeAd;
       exhausted = _cursor == null;
       if (_queue.isNotEmpty || exhausted) return;
     }
@@ -477,7 +484,7 @@ class DiscoveryController extends ChangeNotifier {
         }
       }
       if (!_alive(epoch)) return null;
-      _removed.add(intent.profile.id);
+      if (_removed.add(intent.profile.id)) _completedProfiles++;
       _queue.removeWhere((p) => p.id == intent.profile.id);
       pending = null;
       uncertain = false;

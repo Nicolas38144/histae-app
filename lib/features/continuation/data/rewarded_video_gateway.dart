@@ -50,6 +50,7 @@ class AdmobRewardedVideoGateway implements RewardedVideoGateway {
   AdmobRewardedVideoGateway(this.config);
   final AppConfig config;
   Future<void>? _initialization;
+  Future<void>? _privacyOperation;
   bool _consentChecked = false;
   @override
   bool privacyOptionsRequired = false;
@@ -75,7 +76,31 @@ class AdmobRewardedVideoGateway implements RewardedVideoGateway {
   }
 
   @override
-  Future<void> requestConsent(bool Function() isCurrent) async {
+  Future<void> requestConsent(bool Function() isCurrent) =>
+      _withPrivacyOperation(isCurrent, () => _requestConsent(isCurrent));
+
+  Future<void> _withPrivacyOperation(
+    bool Function() isCurrent,
+    Future<void> Function() operation,
+  ) async {
+    while (_privacyOperation != null) {
+      try {
+        await _privacyOperation;
+      } catch (_) {
+        // The owner handles its own error. The next operation may still run.
+      }
+    }
+    if (!isCurrent()) return;
+    final current = operation();
+    _privacyOperation = current;
+    try {
+      await current;
+    } finally {
+      _privacyOperation = null;
+    }
+  }
+
+  Future<void> _requestConsent(bool Function() isCurrent) async {
     _consentChecked = false;
     // Refresh UMP on each explicit watch request, before any advertising request.
     // Histae's own consent records do not replace Google's privacy choices.
@@ -120,7 +145,10 @@ class AdmobRewardedVideoGateway implements RewardedVideoGateway {
   }
 
   @override
-  Future<void> showPrivacyOptions() async {
+  Future<void> showPrivacyOptions() =>
+      _withPrivacyOperation(() => true, _showPrivacyOptions);
+
+  Future<void> _showPrivacyOptions() async {
     _consentChecked = false;
     FormError? error;
     await ConsentForm.showPrivacyOptionsForm((e) => error = e);
@@ -164,6 +192,25 @@ class AdmobRewardedVideoGateway implements RewardedVideoGateway {
       _initialization = null;
       rethrow;
     }
+  }
+
+  Future<bool> prepareNativeAd(bool Function() isCurrent) async {
+    if (unavailableReason != null || !isCurrent()) return false;
+    if (!_consentChecked || _privacyOperation != null) {
+      await requestConsent(isCurrent);
+    }
+    if (!isCurrent() ||
+        !_consentChecked ||
+        !await ConsentInformation.instance.canRequestAds()) {
+      return false;
+    }
+    await (_initialization ??= _initialize()).timeout(
+      const Duration(seconds: 40),
+    );
+    return isCurrent() &&
+        _privacyOperation == null &&
+        _consentChecked &&
+        await ConsentInformation.instance.canRequestAds();
   }
 
   @override

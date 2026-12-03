@@ -2241,6 +2241,12 @@ abstract class AppMessages {
   /// **'Passer'**
   String get feedProfileCardPass;
 
+  /// Label for skipping a sponsored card in the feed
+  ///
+  /// In fr, this message translates to:
+  /// **'Passer l’annonce'**
+  String get feedSponsoredCardPass;
+
   /// Interface: lib/features/discovery/presentation/feed_profile_card.dart
   ///
   /// In fr, this message translates to:
@@ -3114,7 +3120,7 @@ abstract class AppMessages {
   /// Interface: lib/features/privacy/presentation/privacy_hub_page.dart
   ///
   /// In fr, this message translates to:
-  /// **'Revoir mes préférences pour les vidéos'**
+  /// **'Revoir mes préférences publicitaires'**
   String get privacyHubPageReviewMyVideoPreferences;
 
   /// Interface: lib/features/privacy/presentation/privacy_hub_page.dart

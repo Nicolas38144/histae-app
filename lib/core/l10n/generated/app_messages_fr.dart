@@ -1376,6 +1376,9 @@ class AppMessagesFr extends AppMessages {
   String get feedProfileCardPass => 'Passer';
 
   @override
+  String get feedSponsoredCardPass => 'Passer l’annonce';
+
+  @override
   String get feedProfileCardLike => 'J’aime';
 
   @override
@@ -1895,7 +1898,7 @@ class AppMessagesFr extends AppMessages {
 
   @override
   String get privacyHubPageReviewMyVideoPreferences =>
-      'Revoir mes préférences pour les vidéos';
+      'Revoir mes préférences publicitaires';
 
   @override
   String get privacyHubPageChooseAlertsAndManageDevices =>
