@@ -644,6 +644,7 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
                 ],
               ),
               body: SafeArea(
+                bottom: card != null,
                 child: FeedChoiceFeedback(
                   feedback: c.choiceFeedback,
                   active: widget.visible,
@@ -709,7 +710,11 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
                             physics: showExhaustedState || _pullRefreshing
                                 ? const AlwaysScrollableScrollPhysics()
                                 : null,
-                            padding: HistaeTokens.pagePadding,
+                            padding: HistaeTokens.pagePadding.add(
+                              EdgeInsets.only(
+                                bottom: MediaQuery.paddingOf(context).bottom,
+                              ),
+                            ),
                             children: _pullRefreshing
                                 ? [emptyState]
                                 : statusBody,

@@ -326,6 +326,11 @@ void main() {
         of: find.byType(ProfilePage),
         matching: find.byType(Scrollable),
       );
+      final navigationBar = find.byType(MainNavigationBar);
+      expect(
+        tester.getBottomLeft(profileScroll).dy,
+        greaterThan(tester.getTopLeft(navigationBar).dy),
+      );
       await tester.drag(profileScroll, const Offset(0, -280));
       await tester.pumpAndSettle();
       final scrollPosition = tester
@@ -366,6 +371,19 @@ void main() {
       selected(MainTab.profile);
       expect(find.byType(ProfilePage), findsOneWidget);
       expect(reads, initialReads);
+
+      final signOut = find.widgetWithText(TextButton, 'Se déconnecter');
+      await tester.scrollUntilVisible(signOut, 280, scrollable: profileScroll);
+      final profilePosition = tester
+          .state<ScrollableState>(profileScroll)
+          .position;
+      profilePosition.jumpTo(profilePosition.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getBottomLeft(signOut).dy,
+        lessThan(tester.getTopLeft(navigationBar).dy),
+      );
+      expect(signOut.hitTestable(), findsOneWidget);
 
       // Session teardown must also remove both pages of an unfinished swipe.
       final gesture = await tester.startGesture(tester.getCenter(pages));

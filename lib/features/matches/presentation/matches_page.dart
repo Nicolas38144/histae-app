@@ -27,12 +27,14 @@ class MatchesPage extends StatefulWidget {
     this.initialMatchId,
     this.onInitialMatchHandled,
     this.notificationFlow = false,
+    this.extendUnderNavigationBar = false,
   });
   final MatchesController controller;
   final CatalogRepository? catalog;
   final String? initialMatchId;
   final VoidCallback? onInitialMatchHandled;
   final bool notificationFlow;
+  final bool extendUnderNavigationBar;
 
   @override
   State<MatchesPage> createState() => _MatchesPageState();
@@ -230,6 +232,7 @@ class _MatchesPageState extends State<MatchesPage> {
           ],
         ),
         body: SafeArea(
+          bottom: !widget.extendUnderNavigationBar,
           child: Column(
             children: [
               SizedBox(
@@ -271,7 +274,13 @@ class _MatchesPageState extends State<MatchesPage> {
               Expanded(
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: HistaeTokens.pagePadding,
+                  padding: widget.extendUnderNavigationBar
+                      ? HistaeTokens.pagePadding.add(
+                          EdgeInsets.only(
+                            bottom: MediaQuery.paddingOf(context).bottom,
+                          ),
+                        )
+                      : HistaeTokens.pagePadding,
                   children: [
                     if (query.isEmpty &&
                         !_loading &&

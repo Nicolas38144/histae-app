@@ -125,9 +125,12 @@ class _ProfilePageState extends State<ProfilePage> {
           ],
         ),
         body: SafeArea(
+          bottom: false,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: HistaeTokens.pagePadding,
+            padding: HistaeTokens.pagePadding.add(
+              EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+            ),
             children: [
               EditorialCard(
                 title: p == null

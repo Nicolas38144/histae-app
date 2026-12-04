@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 
 import '../core/l10n/app_strings.dart';
@@ -65,7 +67,7 @@ class MainNavigationBar extends StatelessWidget {
       for (final destination in destinations)
         largeText ? labelWidth(destination.label) : 1,
     ];
-    return SafeArea(
+    final content = SafeArea(
       top: false,
       minimum: const EdgeInsets.fromLTRB(16, 0, 16, 6),
       child: Align(
@@ -139,6 +141,24 @@ class MainNavigationBar extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                colors.surface.withValues(alpha: 0.62),
+                colors.surface.withValues(alpha: 0.90),
+              ],
+            ),
+          ),
+          child: content,
         ),
       ),
     );

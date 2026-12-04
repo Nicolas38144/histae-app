@@ -67,7 +67,8 @@ and value text. Keep the biography editable and route identity corrections throu
 At the biography limit, use a coral outline and a glow that respects reduced motion. Keep the full
 draft and disable Save until it fits the API limit.
 
-The [main navigation bar](lib/app/main_navigation_bar.dart) sits directly on the route surface.
+The [main navigation bar](lib/app/main_navigation_bar.dart) uses a translucent surface and
+blurs the content scrolling behind it. Keep the final item in each list clear of the bar.
 Use the wordmark color for the selected icon and label. Feed is the initial center tab.
 Require a deliberate horizontal drag to preserve vertical reading. Detail carousels keep their
 own gestures.

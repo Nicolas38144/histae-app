@@ -190,6 +190,7 @@ class _MainShellState extends State<MainShell> {
                     catalog: widget.catalog,
                     initialMatchId: _initialMatchId,
                     onInitialMatchHandled: () => _initialMatchId = null,
+                    extendUnderNavigationBar: true,
                   ),
                   MainTab.profile => ProfilePage(
                     key: const PageStorageKey('main-profile'),
