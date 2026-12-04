@@ -80,8 +80,9 @@ Biography fields share the API's UTF-8 limit. A coral outline and soft glow appe
 at the limit, respecting reduced motion. There is no persistent limit hint or
 counter; over-limit text stays intact and blocks saving until shortened.
 
-The transparent Profile / Feed / Matches bar has no panel, shadow or separator. Use 22 px icons,
-a 38 px selected circle and touch targets of at least 48 px. Feed is the initial center tab.
+The transparent Profile / Feed / Matches bar sits directly on the route surface. Center 22 px
+icons in 38 px slots and keep touch targets at least 48 px. Use the wordmark color for the
+selected icon and label. Feed is the initial center tab.
 Horizontal navigation requires a deliberate drag so small drift cannot interrupt vertical reading.
 Detail carousels keep their own gestures. Respect reduced motion and system insets.
 

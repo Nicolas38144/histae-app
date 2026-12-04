@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/l10n/app_strings.dart';
+import '../core/theme/histae_tokens.dart';
 
 enum MainTab { profile, discovery, matches }
 
@@ -15,9 +16,12 @@ class MainNavigationBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final selectedColor = theme.brightness == Brightness.dark
+        ? HistaeTokens.ink
+        : HistaeTokens.night;
     final largeText = MediaQuery.textScalerOf(context).scale(12) > 18;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final destinations = [
       for (final tab in MainTab.values)
         switch (tab) {
@@ -96,48 +100,28 @@ class MainNavigationBar extends StatelessWidget {
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  AnimatedContainer(
-                                    width: 38,
-                                    height: 38,
-                                    duration: reduceMotion
-                                        ? Duration.zero
-                                        : const Duration(milliseconds: 180),
-                                    curve: Curves.easeOutCubic,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: index == selectedIndex
-                                          ? colors.primary.withValues(
-                                              alpha: 0.12,
-                                            )
-                                          : Colors.transparent,
-                                      border: Border.all(
+                                  SizedBox.square(
+                                    dimension: 38,
+                                    child: Center(
+                                      child: Icon(
+                                        index == selectedIndex
+                                            ? destinations[index].selected
+                                            : destinations[index].icon,
+                                        size: 22,
                                         color: index == selectedIndex
-                                            ? colors.primary.withValues(
-                                                alpha: 0.26,
-                                              )
-                                            : Colors.transparent,
+                                            ? selectedColor
+                                            : colors.onSurfaceVariant,
                                       ),
-                                    ),
-                                    child: Icon(
-                                      index == selectedIndex
-                                          ? destinations[index].selected
-                                          : destinations[index].icon,
-                                      size: 22,
-                                      color: index == selectedIndex
-                                          ? colors.primary
-                                          : colors.onSurfaceVariant,
                                     ),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
                                     destinations[index].label,
                                     textAlign: TextAlign.center,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelMedium
+                                    style: theme.textTheme.labelMedium
                                         ?.copyWith(
                                           color: index == selectedIndex
-                                              ? colors.primary
+                                              ? selectedColor
                                               : colors.onSurfaceVariant,
                                           fontWeight: index == selectedIndex
                                               ? FontWeight.w700
