@@ -1083,9 +1083,6 @@ class AppMessagesFr extends AppMessages {
       'Vous avez découvert les profils disponibles pour vos envies de rencontre. Revenez plus tard.';
 
   @override
-  String get discoveryPageAdjustMyPreferences => 'Ajuster mes préférences';
-
-  @override
   String get discoveryPageTheSearchCanContinueLoadMore =>
       'La recherche peut se poursuivre. Chargez la suite lorsque vous le souhaitez.';
 

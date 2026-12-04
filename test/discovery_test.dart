@@ -221,9 +221,7 @@ void main() {
       expect(find.byType(RefreshProgressIndicator), findsOneWidget);
       expect(
         tester
-            .widget<OutlinedButton>(
-              find.widgetWithText(OutlinedButton, 'Ajuster mes préférences'),
-            )
+            .widget<IconButton>(find.widgetWithIcon(IconButton, Icons.tune))
             .onPressed,
         isNull,
       );
@@ -247,7 +245,7 @@ void main() {
     },
   );
 
-  testWidgets('the empty feed preferences button fits at 200% text', (
+  testWidgets('preferences open from the empty feed toolbar at 200% text', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 700);
@@ -276,15 +274,14 @@ void main() {
     await tester.pumpAndSettle();
 
     final emptyState = find.byType(HistaeEmptyState);
-    final button = find.widgetWithText(
-      OutlinedButton,
-      'Ajuster mes préférences',
+    expect(emptyState, findsOneWidget);
+    expect(
+      find.descendant(of: emptyState, matching: find.byType(OutlinedButton)),
+      findsNothing,
     );
+    final button = find.widgetWithIcon(IconButton, Icons.tune);
     expect(button, findsOneWidget);
-    expect(tester.getSize(button).width, tester.getSize(emptyState).width);
     expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
-    await tester.ensureVisible(button);
-    await tester.pumpAndSettle();
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(find.byType(PreferencesEditor), findsOneWidget);
@@ -292,7 +289,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(emptyState, findsOneWidget);
-    expect(tester.widget<OutlinedButton>(button).onPressed, isNotNull);
+    expect(tester.widget<IconButton>(button).onPressed, isNotNull);
   });
 
   testWidgets(

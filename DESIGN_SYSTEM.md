@@ -11,7 +11,7 @@ Take colors and dimensions from [HistaeTokens](lib/core/theme/histae_tokens.dart
 Inter is used for body text and controls; Source Serif 4 for headings. Respect both font licenses:
 [Inter](assets/fonts/inter/OFL.txt), [Source Serif 4](assets/fonts/source_serif_4/OFL.txt).
 Panels use the shared radius and a thin border. Primary actions use the coral-to-lavender
-gradient and dark text. Secondary actions use a subtle surface and outline.
+gradient and dark text. Secondary outlined actions use the same surface as cards.
 
 Use [`HistaeButton`](lib/core/widgets/histae_button.dart) for standard actions. Keep row and wrap
 gaps explicit. Toolbars, steppers and offer selectors use compact controls.

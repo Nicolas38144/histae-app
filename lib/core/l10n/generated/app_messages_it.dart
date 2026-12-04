@@ -1084,9 +1084,6 @@ class AppMessagesIt extends AppMessages {
       'Avete scoperto i profili disponibili secondo le vostre preferenze. Tornate più tardi.';
 
   @override
-  String get discoveryPageAdjustMyPreferences => 'Modifica le preferenze';
-
-  @override
   String get discoveryPageTheSearchCanContinueLoadMore =>
       'La ricerca può continuare. Carica altri profili quando vuoi.';
 

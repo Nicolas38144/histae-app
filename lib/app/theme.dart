@@ -144,9 +144,7 @@ ThemeData histaeTheme(Brightness brightness) {
       style:
           OutlinedButton.styleFrom(
             foregroundColor: colors.primary,
-            backgroundColor: colors.primary.withValues(
-              alpha: dark ? 0.08 : 0.05,
-            ),
+            backgroundColor: colors.surfaceContainerLow,
             disabledForegroundColor: colors.onSurface.withValues(alpha: 0.38),
             disabledBackgroundColor: colors.onSurface.withValues(alpha: 0.03),
             minimumSize: const Size(48, 52),

@@ -1076,9 +1076,6 @@ class AppMessagesEn extends AppMessages {
       'You\'ve seen the profiles available for your preferences. Come back later.';
 
   @override
-  String get discoveryPageAdjustMyPreferences => 'Adjust my preferences';
-
-  @override
   String get discoveryPageTheSearchCanContinueLoadMore =>
       'The search can continue. Load more whenever you like.';
 

@@ -1219,10 +1219,6 @@
   "@discoveryPageYouHaveSeenTheAvailableProfiles": {
     "description": "Interface: lib/features/discovery/presentation/discovery_page.dart"
   },
-  "discoveryPageAdjustMyPreferences": "Ajuster mes préférences",
-  "@discoveryPageAdjustMyPreferences": {
-    "description": "Action on the empty feed that opens the existing preferences editor"
-  },
   "discoveryPageTheSearchCanContinueLoadMore": "La recherche peut se poursuivre. Chargez la suite lorsque vous le souhaitez.",
   "@discoveryPageTheSearchCanContinueLoadMore": {
     "description": "Interface: lib/features/discovery/presentation/discovery_page.dart"

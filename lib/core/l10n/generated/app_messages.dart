@@ -1767,12 +1767,6 @@ abstract class AppMessages {
   /// **'Vous avez découvert les profils disponibles pour vos envies de rencontre. Revenez plus tard.'**
   String get discoveryPageYouHaveSeenTheAvailableProfiles;
 
-  /// Action on the empty feed that opens the existing preferences editor
-  ///
-  /// In fr, this message translates to:
-  /// **'Ajuster mes préférences'**
-  String get discoveryPageAdjustMyPreferences;
-
   /// Interface: lib/features/discovery/presentation/discovery_page.dart
   ///
   /// In fr, this message translates to:
