@@ -1215,9 +1215,13 @@
   "@discoveryPageJustAMoment": {
     "description": "Interface: lib/features/discovery/presentation/discovery_page.dart"
   },
-  "discoveryPageYouHaveSeenTheAvailableProfiles": "Vous avez découvert les profils disponibles pour vos envies de rencontre. Revenez plus tard, ou ajustez vos préférences si vous le souhaitez.",
+  "discoveryPageYouHaveSeenTheAvailableProfiles": "Vous avez découvert les profils disponibles pour vos envies de rencontre. Revenez plus tard.",
   "@discoveryPageYouHaveSeenTheAvailableProfiles": {
     "description": "Interface: lib/features/discovery/presentation/discovery_page.dart"
+  },
+  "discoveryPageAdjustMyPreferences": "Ajuster mes préférences",
+  "@discoveryPageAdjustMyPreferences": {
+    "description": "Action on the empty feed that opens the existing preferences editor"
   },
   "discoveryPageTheSearchCanContinueLoadMore": "La recherche peut se poursuivre. Chargez la suite lorsque vous le souhaitez.",
   "@discoveryPageTheSearchCanContinueLoadMore": {

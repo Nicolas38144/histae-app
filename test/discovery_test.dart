@@ -219,6 +219,14 @@ void main() {
       expect(emptyState, findsOneWidget);
       expect(linearProgress, findsNothing);
       expect(find.byType(RefreshProgressIndicator), findsOneWidget);
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Ajuster mes préférences'),
+            )
+            .onPressed,
+        isNull,
+      );
 
       refreshedFeed.complete(
         jsonResponse({
@@ -238,6 +246,54 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('the empty feed preferences button fits at 200% text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final session = testSession((request) async {
+      if (request.url.path == '/api/feed') {
+        return jsonResponse({'profiles': <Object?>[], 'next_cursor': null});
+      }
+      return defaultDiscoveryResponse(request);
+    });
+    addTearDown(session.dispose);
+    await session.establish(testTokens);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: histaeTheme(Brightness.dark),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: MainShell(session: session),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final emptyState = find.byType(HistaeEmptyState);
+    final button = find.widgetWithText(
+      OutlinedButton,
+      'Ajuster mes préférences',
+    );
+    expect(button, findsOneWidget);
+    expect(tester.getSize(button).width, tester.getSize(emptyState).width);
+    expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.byType(PreferencesEditor), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(emptyState, findsOneWidget);
+    expect(tester.widget<OutlinedButton>(button).onPressed, isNotNull);
+  });
 
   testWidgets(
     'an exhausted feed refreshes from the menu and retries errors in place',

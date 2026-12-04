@@ -5,10 +5,16 @@ import 'connection_artwork.dart';
 
 /// A quiet invitation, with no invented people, activity or promises.
 class HistaeEmptyState extends StatelessWidget {
-  const HistaeEmptyState({super.key, required this.title, this.body});
+  const HistaeEmptyState({
+    super.key,
+    required this.title,
+    this.body,
+    this.action,
+  });
 
   final String title;
   final String? body;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +40,10 @@ class HistaeEmptyState extends StatelessWidget {
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
+          ],
+          if (action case final control?) ...[
+            const SizedBox(height: HistaeTokens.labelSpacing),
+            control,
           ],
         ],
       ),

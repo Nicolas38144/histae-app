@@ -382,10 +382,6 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
         final showFeedStatus =
             ready && profile == null && !c.loading && c.failure == null;
         final showExhaustedState = showFeedStatus && c.exhausted;
-        final emptyState = HistaeEmptyState(
-          title: text.discoveryPageAQuietMomentForNow,
-          body: text.discoveryPageYouHaveSeenTheAvailableProfiles,
-        );
         final feedAvailable =
             ready &&
             !_pullRefreshing &&
@@ -399,6 +395,21 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
             !_pullRefreshing &&
             !c.busy &&
             c.retrySeconds == 0;
+        final openPreferences = enabled && !_opening
+            ? () => _repair(DiscoveryAction.preferences)
+            : null;
+        final emptyState = HistaeEmptyState(
+          title: text.discoveryPageAQuietMomentForNow,
+          body: text.discoveryPageYouHaveSeenTheAvailableProfiles,
+          action: HistaeButton.outlinedIcon(
+            onPressed: openPreferences,
+            icon: const Icon(Icons.tune),
+            label: Text(
+              text.discoveryPageAdjustMyPreferences,
+              textAlign: TextAlign.center,
+            ),
+          ),
+        );
         final placement = c.nativeAd;
         final adUnit = switch (videoGateway?.platform) {
           'android' => placement?.androidUnit,
@@ -590,9 +601,7 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
                     tooltip: AppStrings.of(context)
                         .messages
                         .discoveryPageYourPreferences,
-                    onPressed: enabled
-                        ? () => _repair(DiscoveryAction.preferences)
-                        : null,
+                    onPressed: openPreferences,
                     icon: const Icon(Icons.tune),
                   ),
                   PopupMenuButton<String>(

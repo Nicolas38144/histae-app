@@ -1080,7 +1080,10 @@ class AppMessagesEs extends AppMessages {
 
   @override
   String get discoveryPageYouHaveSeenTheAvailableProfiles =>
-      'Ha visto los perfiles disponibles según sus preferencias. Vuelva más tarde o ajuste sus preferencias si lo desea.';
+      'Ha visto los perfiles disponibles según sus preferencias. Vuelva más tarde.';
+
+  @override
+  String get discoveryPageAdjustMyPreferences => 'Ajustar mis preferencias';
 
   @override
   String get discoveryPageTheSearchCanContinueLoadMore =>
