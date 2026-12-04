@@ -401,13 +401,9 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
         final emptyState = HistaeEmptyState(
           title: text.discoveryPageAQuietMomentForNow,
           body: text.discoveryPageYouHaveSeenTheAvailableProfiles,
-          action: HistaeButton.outlinedIcon(
+          action: _EmptyFeedPreferencesButton(
             onPressed: openPreferences,
-            icon: const Icon(Icons.tune),
-            label: Text(
-              text.discoveryPageAdjustMyPreferences,
-              textAlign: TextAlign.center,
-            ),
+            label: text.discoveryPageAdjustMyPreferences,
           ),
         );
         final placement = c.nativeAd;
@@ -727,6 +723,48 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
           },
         );
       },
+    );
+  }
+}
+
+class _EmptyFeedPreferencesButton extends StatelessWidget {
+  const _EmptyFeedPreferencesButton({
+    required this.onPressed,
+    required this.label,
+  });
+
+  final VoidCallback? onPressed;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    const outline = Color(0xff485569);
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        vertical: HistaeTokens.actionSpacing / 2,
+      ),
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style:
+            OutlinedButton.styleFrom(
+              foregroundColor: colors.onSurface,
+              backgroundColor: Colors.transparent,
+              disabledBackgroundColor: Colors.transparent,
+            ).copyWith(
+              side: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.focused)) {
+                  return const BorderSide(color: HistaeTokens.focus, width: 2);
+                }
+                return BorderSide(
+                  color: states.contains(WidgetState.disabled)
+                      ? outline.withValues(alpha: 0.4)
+                      : outline,
+                );
+              }),
+            ),
+        child: Text(label, textAlign: TextAlign.center),
+      ),
     );
   }
 }
