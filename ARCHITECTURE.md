@@ -14,46 +14,44 @@ uses the public and authenticated client routes.
 owns account-scoped repositories, snapshots, drafts and the realtime hub. Routes dispose the
 controllers they create, never injected shared objects. Cancellation follows the same ownership.
 
-`MainShell` retains Profile, Feed and Matches, with Feed initially selected. Hidden pages use
-`Offstage`/`TickerMode`; tab changes preserve views and do not trigger systematic API reads.
+[`MainShell`](lib/app/main_shell.dart) retains the main tabs. Hidden pages use
+`Offstage` and `TickerMode` to preserve views across tab changes without routine API reads.
 Localization revisions are separate from session/resource identity.
 
 ## Reads and invalidation
 
-`ReadSnapshots` holds at most 128 typed entries, preserving the original read time. Cached reads
-reuse them; explicit refresh requests new state. Identical requests coalesce only when their key
-and cancellation owner match. Independent consumers retain independent cancellation.
+[`ReadSnapshots`](lib/core/network/read_snapshots.dart) preserves the original read time.
+Explicit refresh requests new state. Identical requests coalesce only when their key and
+cancellation owner match. Independent consumers retain independent cancellation.
 
 Writes invalidate affected snapshots before and after the request, including uncertain outcomes.
 Generation checks reject late responses. Errors, cancellations, exports and SSE streams are not
 cached. Account/access changes clear private state; language changes invalidate localized reads.
 
-Refresh only affected resources after writes, relevant server events or a known deadline. Manual
-refresh belongs to Feed; other screens expose recovery only after failure or an uncertain outcome. Expired feed presence immediately hides stale profiles and exposes the location step;
-readiness refreshes once, without automatic GPS or a repeated-expiry request loop.
-`DeviceLocation` obtains one fresh cancellable fix with a 25-second timeout. Android can request
-native location activation; iOS and unsupported devices offer settings.
+Refresh only affected resources after writes, relevant server events or known deadlines.
+Follow the [refresh controls](docs/development.md#refresh-controls) guide for manual recovery.
+Expired feed presence clears stale candidates and refreshes readiness once. An explicit location
+action lets [`DeviceLocation`](lib/features/discovery/data/device_location.dart) request a
+cancellable fix. Android can request native location activation. iOS and unsupported devices
+offer settings.
 
 ## Authentication and writes
 
-Registration keeps profile, preferences and consent choices in memory until phone verification.
-Then it rechecks legal metadata and saves permitted fields, preserving an existing account.
-Profile identity is immutable after creation: `ProfileDraft` owns identity comparison and
-biography-only drafts, and the controller rejects identity changes before HTTP. The editor
-keeps creation controls separate from the stateless identity summary. Biography edits use
-the latest owner snapshot, preserving corrections received while the editor stays open.
-The consent precheck compares version, URL and language but cannot make document publication and
-acceptance atomic without an API version precondition.
+See [registration and consent](resume.md#registration-and-consent) for the save order
+and [API request languages](docs/api-languages.md#consistency-rules) for the consent
+precheck. Atomic publication and acceptance require an
+[API precondition](roadmap.md#known-dependencies).
 
-OTP send intentions freeze phone, language and UUID. Resend cooldown and verification limits are
-separate. An uncertain send retries the same intention; an uncertain verification requires a new
-code. Generic acceptance proves neither account existence nor SMS delivery. Display only the
-phone prefix and last two digits.
+[`ProfileDraft`](lib/features/profile/data/profile_models.dart) owns identity comparison
+and biography-only drafts after creation. The controller rejects identity changes before HTTP.
+Biography edits use the latest owner snapshot to preserve corrections received while the editor
+stays open.
 
-Refresh rotation persists its credential and recovery UUID before sending, and saves the new
-pair before publishing access. Temporary failures preserve the attempt; definitive rejection
-clears access. Logout/deletion barriers prevent stale responses restoring a session. See
-[Session recovery](docs/session-recovery.md) for the protocol and deployment order.
+An uncertain OTP send retries the frozen phone, language and UUID. An uncertain verification
+requires a new code. Display only the phone prefix and last two digits.
+
+Logout and deletion barriers prevent stale responses from restoring a session. See
+[Session recovery](docs/session-recovery.md) for refresh rotation and deployment order.
 
 Mutations keep immutable intentions and idempotency keys until resolved. Do not automatically
 repeat arbitrary writes after a timeout or treat a local success state as server confirmation.
@@ -68,73 +66,67 @@ their exact text, match and original key, in the same atomic encrypted snapshot.
 before POST. Restart restores pending intentions without turning them into new sendable drafts.
 
 Messages use a FIFO outbox while the composer remains editable. Acknowledgement requires the
-confirmed server message. Retries retain the original text and key. Recoverable transport failures
-retry after 2/5/10/20 seconds; realtime reconnection or reopening an interrupted chat resumes them.
-Backgrounding flushes the composer; suspension cancels retry timers and active requests. Storage,
-validation and permission failures do not enter the network retry loop. Realtime updates
-merge silently without rebuilding the composer, showing a loading bar or disturbing focus.
+confirmed server message. [`MessageRetryScheduler`](lib/features/matches/application/message_retry_scheduler.dart)
+bounds transport retries and owns timer cancellation. Reopening an interrupted chat or reconnecting
+realtime resumes recoverable sends. Suspension cancels active requests and timers. Handle storage,
+validation and permission failures outside the transport retry loop. The matches controller checks
+current access before sending and restores drafts and intentions together. Realtime updates merge
+silently and preserve composer focus.
 
-`MessageRetryScheduler` owns retry delays, attempt limits and timer cancellation. The matches
-controller checks current access before invoking the transport and restores drafts/intents together.
-
-`RealtimeHub` shares one SSE connection between matches, notifications and subscription state.
-Relevant events invalidate only affected resources; reconnection resynchronizes state. An unrelated
-match event must not reload the current history. Notification navigation rechecks authorized access.
-Read receipts apply only to received messages visible in the foreground.
+[`RealtimeHub`](lib/features/matches/data/realtime_hub.dart) shares one SSE connection between
+matches, notifications and subscription state. Reconnection resynchronizes resources. Limit each
+event to its affected resources to keep unrelated conversations and their drafts stable.
 
 Match deadlines disable actions locally and trigger one server confirmation when necessary.
-Ended/inaccessible rows disappear immediately. Archive/search views reuse loaded snapshots;
-explicit pagination loads further rows. Server fields remain authoritative for inactivity.
+Server fields remain authoritative for inactivity.
 
 ## Private photos
 
 `PartnerPage` reuses the selected profile projection. Opening it from shared-photo details replaces
 that route so Back returns directly to the conversation and preserves its draft.
 
-`SignedPhotoLoader` accepts HTTPS, sends no Bearer token, rejects redirects, caps downloads at
-5 MB and times out after 15 seconds. Private photos are displayed only on the active route.
-Signed-link expiry limits new downloads. Already authorized pixels remain available in memory.
+[`SignedPhotoLoader`](lib/core/network/signed_photo_loader.dart) uses a separate HTTPS transport
+that rejects redirects and omits the API Bearer token. Private photos are displayed only on the
+active route. Signed-link expiry limits new downloads while authorized pixels remain in memory.
 
-`PrivatePhotoCache` shares foreground thumbnails between list and conversation (48 entries) and
-keeps a separate cache for opened partner profiles (2 entries). Each cache caps encoded data at
-8 MiB and shares providers and downloads with LRU eviction. Backgrounding, logout,
-withdrawal, replacement, access loss and deadlines purge affected photos. An unconfirmed withdrawal
-is an immediate local barrier: stale grant responses cannot restore images.
+[`PrivatePhotoCache`](lib/core/media/private_photo_cache.dart) shares foreground thumbnails
+between list and conversation and keeps a separate cache for opened partner profiles.
+Backgrounding, logout, withdrawal, replacement, access loss and deadlines purge affected photos.
+An unconfirmed withdrawal immediately blocks stale grants from restoring images.
 
 Match cards keep authorized thumbnails mounted during main-tab transitions. Muted tabs wait until
 they are selected to start new thumbnail loads. A live photo-sharing update hides only the affected
 photo until a list request started after the event confirms access. A continuation confirmation
 leaves the photo visible. List refreshes reread through the previously loaded activity range.
-The owner's photo settings and feed preview share one foreground cache entry. An uncertain photo
-write triggers a profile check, and replayable write intents stay available for explicit recovery.
+The owner's photo settings and feed preview share a foreground cache. An uncertain photo write
+triggers a profile check, and replayable write intents stay available for explicit recovery.
 
-Use the snapshot's original timestamp for the 50-second download window of a 60-second URL.
-A stale/rejected URL permits one authorized renewal, without rereading unchanged message history
-or entering a retry loop. Private photos never use disk caching or speculative partner downloads.
+Evaluate the signed URL's download window from the snapshot's original timestamp.
+A stale or rejected URL permits one authorized renewal on the affected resource. Keep private
+photos in memory and download partner photos on demand.
 
 `PhotoCropPage` owns private image/session lifecycle and preparation; `PhotoCropEditor` owns
 gestures and controls. Immutable geometry and the shared renderer keep export/avatar framing aligned.
-Camera/gallery selection opens local cropping, then stages an EXIF-free JPEG of at most 500,000 bytes. Upload is
-explicit; an uncertain retry preserves the bytes and key. Discard interrupted Android capture copies.
-Photo availability comes from the API; do not use its compatibility moderation status as a review
-step. Biography and answer moderation remain separate.
+An uncertain upload retry preserves the staged bytes and write key. Discard interrupted Android
+capture copies. Use server-provided photo availability to drive the UI and keep biography and
+answer moderation separate.
 
 ## Native adapters and privacy
 
-`AdmobRewardedVideoGateway` shares UMP consent checks and SDK initialization across rewarded and
-native feed ads. `DiscoveryController` counts confirmed profile decisions and schedules feed slots
-from API metadata. `FeedNativeAdSlot` checks the subscription before preloading and releases the ad
-when its card leaves the feed. `RewardTracker` follows the server reward intent. The server verifies
-rewards and determines balances, eligibility and entitlements. Continuation confirmation rereads
-match and quota data and retains the accepted cost.
+`AdmobRewardedVideoGateway` shares platform consent checks and SDK initialization across rewarded
+and native feed ads. `DiscoveryController` counts confirmed decisions and schedules slots from API
+metadata. `FeedNativeAdSlot` checks the subscription before preloading and releases the ad when its
+card leaves the feed. `RewardTracker` follows the server reward intent. See
+[credits, ads and subscriptions](resume.md#credits-ads-and-subscriptions) for the server-owned
+eligibility and purchase flows.
 
-Billing controllers isolate store SDKs from screens. The API supplies product identifiers and
-verifies ownership before purchase completion. `SubscriptionPlanCarousel` owns selection/layout,
-not loading or payment decisions. Subscription events refresh quota without reloading chat history.
+Billing controllers isolate store SDKs from screens and use product identifiers supplied by the
+API. `SubscriptionPlanCarousel` owns selection and layout. Subscription events refresh quota
+without reloading chat history.
 
-Push registration requires complete public options, verified account setup and native permission.
-First-use prompting does not override a refusal, manual opt-out or remotely removed device.
-Foreground activity uses realtime state; OS alerts are for background delivery.
+Push registration follows the [notification flow](resume.md#help-notifications-and-privacy)
+after account verification. First-use prompting respects refusals, manual opt-outs and remotely
+removed devices.
 Typed push destinations distinguish conversations, subscriptions, support cases, privacy requests and
 sessions. Each open rechecks authentication and fresh resource access. Privacy messages and assisted
 export notices open the request thread. Support notices read the specific case through the owner API.
@@ -144,10 +136,10 @@ Partner names belong only to server-rendered display copy, never client routing.
 Android uses `FLAG_SECURE` and Recents masking. iOS masks background/app-switcher and recording
 content; it cannot globally prevent still screenshots. Do not use secure-text-field workarounds.
 
-Privacy requests submit corrections for data unavailable in self-service; historical limitation
-and objection requests remain readable only. Uncertain submissions retain their exact intention.
-Messages/replies are plain text, limited to 2,000 Unicode scalars. Closing a request does not itself
-modify arbitrary account fields. Export cleanup touches only app-owned temporary files.
+Historical limitation and objection requests remain readable only. Uncertain submissions retain
+their exact intention. Privacy request messages are plain text. Authorized administrators apply
+identity corrections through a separate audited endpoint. Scope export cleanup to app-owned
+temporary files.
 
 [Localization](lib/core/l10n/README.md), [API languages](docs/api-languages.md) and the
 [design system](DESIGN_SYSTEM.md) define the remaining shared conventions.
