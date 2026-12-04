@@ -146,15 +146,15 @@ class MainNavigationBar extends StatelessWidget {
     );
     return ClipRect(
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        filter: ImageFilter.blur(sigmaX: 1, sigmaY: 1),
         child: DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                colors.surface.withValues(alpha: 0.62),
-                colors.surface.withValues(alpha: 0.90),
+                colors.surface.withValues(alpha: 0.96),
+                colors.surface.withValues(alpha: 0.98),
               ],
             ),
           ),
