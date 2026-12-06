@@ -1,63 +1,39 @@
-# Release validation
+# Device and release validation
 
-[Documentation](README.md#documentation) · [Product flows](resume.md)
+[Build and publish](docs/release.md) · [Development checks](docs/development.md)
 
-Core account, profile, discovery, messaging, reveal, credits, privacy, push and purchase flows are
-implemented. Track deployed API capability and real device/provider validation separately.
+The project recorded an Android phone pass on 2026-11-05 for auth, discovery, conversations, providers
+and accessibility. Push delivery was also confirmed after an API deployment on 2026-11-07. Treat those
+results as historical evidence for the tested builds and environment. Record the app version, API
+environment, device, OS and outcome for each new candidate.
 
-## Confirmed on Android
+## Checks on devices
 
-The owner confirmed these areas on their phone on 2026-11-05. Validation applies to the tested
-Android build and environment; iOS remains pending.
+- **iOS:** Build and sign on macOS, then check cold launch, Keychain session restoration, picker
+  cancellation, location permission/settings, data-export sharing, app-switcher and recording masks, and
+  enabled APNs and StoreKit flows. Verify the [store update gate](docs/release.md#store-update-gate)
+  with a production receipt.
+- **Android:** Check an upgrade and cold launch of the optimized release. Check screenshot/recording
+  protection and Recents masking. Exercise location permission, the native location-services prompt and
+  the cancelled or interrupted picker. Test notification permission on Android 13 and later, channel
+  settings and background and stopped-process delivery.
+- **Ads and purchases:** With Free and Premium test accounts, check a sponsored card, skip, no
+  inventory, declined consent and continued Feed navigation. Verify reward settlement, store purchase
+  and owner-bound restoration on each enabled provider.
+- **Notifications and messaging:** Check device opt-out, discreet copy, mute expiry and authorized tap
+  destinations across accounts and devices. Test lost responses and process termination during a send,
+  plus recovery after changing networks.
+- **Layout:** Check narrow screens, large text, insets, keyboard and reduced motion. Verify portrait
+  behavior and the scrollable content under the bottom bar on representative devices.
 
-- [x] Android
-- [x] Authentication
-- [x] Discovery/photos
-- [x] Conversations
-- [x] Push
-- [x] Rewards
-- [x] Purchases/updates
-- [x] Accessibility
+## Privacy and API compatibility
 
-## Remaining checks
+On the target API, check language-specific legal documents, verified sign-in with refresh recovery and
+the prerequisites used by enabled features. The app rereads legal metadata before saving choices.
+Simultaneous document publication and acceptance can still race without an API version precondition.
 
-| Area | Verify before release |
-| --- | --- |
-| iOS | macOS build/signing, Keychain, launch, permissions, sharing, portrait and enabled providers |
-| Native feed ads | On Android and iOS, verify the sponsored card and skip action with a Free account, the ad-free Premium feed, and feed continuity when consent or an ad is unavailable |
-| Privacy | Complete the checks below using test accounts |
-| New push events | API checks and real-device delivery of the six new events, names and private destinations |
-| Notification choices | Owner confirmed notifications work after API deployment on 2026-11-07; verify private mutes/expiry, cross-device choices, discreet display and Android channel settings on devices |
-| Message recovery | Simulations cover lost responses, process restart, reconnect and stable composer; verify real Wi-Fi/mobile switching, airplane mode and OS termination during send on devices |
-
-Record environment, app/API versions, result and outstanding issues. Include loading, empty,
-failure, uncertain-result and access-loss cases according to risk. Mock tests and local builds
-cannot validate a provider or another platform.
-
-### Privacy
-
-- [ ] Open current documents in all four languages; verify dates, contact, retention and provider
-  disclosures against actual behavior and the Play Data safety declaration.
-- [ ] Withdraw sensitive-data, location and advertising choices; verify the affected use stops
-  without resetting the choice after relaunch. OS permission alone is not consent.
-- [ ] Withdraw photo sharing from one account and check both participants, cached views and restart.
-- [ ] Revoke another session, disable notifications and block a test account; verify access and
-  delivery stop as expected. Check account switching leaves no previous private data/drafts.
-- [ ] Export test data and check its contents; verify app-owned temporary files are removed after
-  sharing/leaving. Copies deliberately saved elsewhere remain outside app cleanup.
-- [ ] Submit a correction request, process it in the dashboard and read the reply in the app.
-- [ ] Delete a test account; verify access closes immediately and server-side cleanup completes.
-  Check the public web deletion path and support contact without requiring the installed app.
-
-References: [CNIL permissions and consent](https://www.cnil.fr/fr/permissions-applications-mobiles-recommandations-de-la-cnil-pour-respecter-la-vie-privee),
-[Google Play account deletion](https://support.google.com/googleplay/android-developer/answer/13327111?hl=en).
-
-## Known dependencies
-
-The consent precheck cannot guarantee atomic acceptance during document publication: the API
-needs an expected-version precondition. Check deployed contract/schema, private storage, outbox,
-maintenance and enabled providers before relying on a client feature. Deploy refresh recovery in
-the order described in [Session recovery](docs/session-recovery.md).
-
-Use the [API billing guide](../histae-api-rust/docs/features/store-billing.md),
-[Configuration](docs/configuration.md) and [Development](docs/development.md) for setup and commands.
+With test accounts, withdraw sensitive-data and location consent, revoke a session, remove a push device
+and withdraw photo sharing. Check both participants' cached views and app restart. Verify a correction
+request through to its reply, confirm export cleanup after leaving the sharing flow, and check deletion
+and the available web deletion path. Review the store disclosures against the permissions, data flows
+and SDKs in the release build.

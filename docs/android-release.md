@@ -1,46 +1,64 @@
 # Android release signing
 
-[Documentation](../README.md#documentation)
+[Documentation](../README.md#documentation) · [Build and publish](release.md)
 
-Release uploads use a private upload key. Google Play App Signing uses a separate app-signing
-key for delivered installations; debug builds use their development key. See
-[Android signing](https://developer.android.com/studio/publish/app-signing).
+The Play bundle is signed with the app's upload key. Google Play uses the app-signing key to sign the
+APKs delivered to users. Use the upload key associated with the existing Play listing, and keep it
+available for future releases.
+[Android signing guide](https://developer.android.com/studio/publish/app-signing)
 
-## Configuration and recovery
+## Local signing
 
-Private `android/key.properties` supplies `storeFile`, `storeType`, `storePassword`, `keyAlias`
-and `keyPassword`. Paths are absolute or relative to `android/`; use forward slashes on Windows.
-Never put signing credentials in the bundled `.env`. Missing configuration fails release builds
-without falling back to debug signing.
+Create the ignored file `android/key.properties` from your private signing records. The values below are
+placeholders.
 
-This workstation's key is `%USERPROFILE%/.android/histae-upload/upload-keystore.jks`, alias
-`upload`. The same private directory contains recovery instructions/configuration, password and
-public `upload_certificate.pem`; access is restricted to the Windows user and SYSTEM.
+```properties
+storeFile=C:/path/to/upload-keystore.jks
+storePassword=REPLACE_WITH_KEYSTORE_PASSWORD
+keyAlias=REPLACE_WITH_KEY_ALIAS
+keyPassword=REPLACE_WITH_KEY_PASSWORD
+storeType=JKS
+```
 
-Back up that directory securely off-machine. To restore, copy its private `key.properties` to
-`android/key.properties` and update `storeFile` to the restored key. Reuse the key for updates;
-never commit it or include passwords in shared logs/artifacts.
+`storeFile` may be absolute or relative to `android/`. On Windows, forward slashes work in Java property
+files. `storeType` defaults to `JKS`. Release builds fail when the required signing values are missing.
+Keep the properties file, private keystore and passwords away from Git, build artifacts and the bundled
+`.env`.
+
+Keep an encrypted backup of the keystore and its recovery details. On a replacement machine, restore the
+key, update `storeFile` and compare the bundle's certificate fingerprint with the upload certificate in
+Play Console. If the upload key is lost, use Play Console's upload key reset procedure before sending
+another bundle.
 
 ## Build and verify
 
-Increase the build number in `pubspec.yaml` or pass `--build-number`, then run:
+After setting the version and environment in the [release guide](release.md#prepare-the-release), run:
 
 ```bash
 flutter build appbundle --release
 ```
 
-Upload `build/app/outputs/bundle/release/app-release.aab` to the intended Play testing track.
-The build command does not publish. With JDK tools on PATH:
+Use the AAB at `build/app/outputs/bundle/release/app-release.aab`. With JDK tools on your PATH, verify
+the signature and read its certificate:
 
 ```bash
-jarsigner "-J-Duser.language=en" -verify -verbose -certs build/app/outputs/bundle/release/app-release.aab
-keytool "-J-Duser.language=en" -printcert -jarfile build/app/outputs/bundle/release/app-release.aab
-keytool "-J-Duser.language=en" -printcert -file <private-signing-directory>/upload_certificate.pem
+jarsigner -verify -verbose -certs build/app/outputs/bundle/release/app-release.aab
+keytool -printcert -jarfile build/app/outputs/bundle/release/app-release.aab
 ```
 
-Verify the bundle signature and matching upload-certificate SHA-256. Self-signed trust-chain or
-missing-timestamp warnings are expected; unsigned entries/digest failures are not. Then validate
-installation, startup, upgrades and purchases through Play testing.
+Compare the displayed SHA-256 with the registered upload certificate. If you have its public PEM file,
+inspect it with `keytool -printcert -file upload_certificate.pem` from the directory containing it. Fix
+any signature or digest verification failures before uploading.
 
-For providers identifying Play-installed apps, use the Play **app-signing** certificate fingerprint,
-which can differ from the upload certificate. See [device checks](development.md#builds-and-device-checks).
+## Play distribution
+
+For a local device check, `flutter build apk --release` writes the APK under
+`build/app/outputs/flutter-apk/`. Install over existing data only when the installed and candidate APKs
+have the same signing certificate. To test an upgrade from a Play build, use a Play-distributed
+candidate. Providers that identify installs from Play should be configured with the **Play app-signing**
+certificate fingerprint.
+
+On the optimized release, verify launch from a stopped process and an upgrade over existing app data.
+[The R8 rules](../android/app/proguard-rules.pro) retain the Room constructor WorkManager needs during
+startup. Check cold launch if release startup fails before Flutter renders. See
+[store update verification](release.md#store-update-gate) for the Play track setup.

@@ -1,63 +1,31 @@
-# Third-party licensing review
+# Third-party notices
 
-Reviewed on 2026-10-23.
-
-[Histae's proprietary source-access terms](LICENSE.md) apply only to original Histae
-materials. Dependencies, SDKs, fonts, container images and other third-party materials
-retain their own licenses and rights, including reuse rights those licenses grant.
+The [Histae source-access terms](LICENSE.md) apply to original Histae materials. Dependencies, SDKs and
+fonts keep their upstream licenses and terms.
 
 ## Fonts and SDKs
 
-The bundled Inter and Source Serif 4 fonts retain SIL Open Font License
-1.1. Their original texts are preserved at:
+The app bundles Inter and Source Serif 4 under the SIL Open Font License 1.1. Their upstream texts are
+available at [Inter OFL](assets/fonts/inter/OFL.txt) and
+[Source Serif 4 OFL](assets/fonts/source_serif_4/OFL.txt). Bootstrap registers these texts in Flutter's
+license registry. Preserve that registration and Flutter's generated license data in release builds.
 
-- [Inter](assets/fonts/inter/OFL.txt)
-- [Source Serif 4](assets/fonts/source_serif_4/OFL.txt)
+DM Serif Display is no longer bundled. Its [OFL text](assets/fonts/dm_serif_display/OFL.txt) is retained
+as a historical notice. The dated inventory also contains Cupertino Icons, which is no longer a
+dependency.
 
-DM Serif Display is no longer bundled. Its [original license](assets/fonts/dm_serif_display/OFL.txt)
-is retained as a historical notice. The dated package inventory below also retains Cupertino Icons,
-which was subsequently removed from the app's dependencies.
+Flutter and its SDK packages retain the Flutter BSD license. The Android update integration uses
+`com.google.android.play:app-update:2.1.0` under the
+[Play Core SDK terms](https://developer.android.com/guide/playcore/license).
 
-Flutter and its SDK packages retain the Flutter BSD license. Flutter's generated license
-data and the existing font-license registration must be kept in release builds.
-The resolved desktop packages `dbus` 0.7.15, `geoclue` 0.1.1 and `gsettings` 0.2.8 declare
-MPL-2.0. Their presence in resolution does not prove they ship in Android or iOS binaries.
-MPL file-level obligations must be retained where applicable.
+## Inventory and releases
 
-This review does not resolve every native SDK/framework, CocoaPods, Gradle artifact,
-advertising/service agreement or platform-specific binary. Verify those against each
-actual release. Fonts and platform SDKs are not included in the package count below.
+[THIRD_PARTY_LICENSES.json](THIRD_PARTY_LICENSES.json) records 135 resolved package-version entries
+reviewed on 2026-10-23. The snapshot includes build, test and optional platform dependencies. For
+example, the resolved desktop packages `dbus`, `geoclue` and `gsettings` declare MPL-2.0. Check the
+shipped artifacts before drawing conclusions from the resolved tree.
 
-References: [OFL FAQ](https://openfontlicense.org/ofl-faq/),
-[MPL FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/).
-
-## Recorded package metadata
-
-Native update integration added on 2026-10-30: `com.google.android.play:app-update:2.1.0`.
-Its Maven POM declares the [Play Core SDK Terms of Service](https://developer.android.com/guide/playcore/license).
-This SDK and its native dependencies retain their upstream terms; Histae's proprietary source
-restrictions do not replace them. This addition does not change the dated Dart inventory below.
-
-135 package-version entries are recorded in [THIRD_PARTY_LICENSES.json](THIRD_PARTY_LICENSES.json). These counts include build/test and optional packages and may repeat a package across nested tools. They do not describe the contents of a production artifact.
-
-| Declared license expression | Entries |
-| --- | ---: |
-| `Apache-2.0` | 8 |
-| `BSD-3-Clause` | 106 |
-| `MIT` | 18 |
-| `MPL-2.0` | 3 |
-
-## Release responsibilities and limits
-
-This review records declared licenses, not a complete attribution or license-text bundle.
-Keep upstream copyright statements, LICENSE/NOTICE files and required attribution with
-distributed components. Meet applicable source-availability and other copyleft requirements;
-do not strip existing generated license information or third-party notices from bundles.
-An `AND` expression requires satisfying both licenses; an `OR` expression allows a choice
-subject to its terms. Unusual or custom expressions need the corresponding upstream text.
-
-Before a release, review the actual dependency versions and shipped platform artifacts,
-collect their full required texts and document any modifications. Base-image packages,
-external service contracts, model weights and unpinned Python transitive packages have not
-received a complete artifact-level review. No compatibility, ownership or legal-compliance
-certification is asserted. This report does not revoke any earlier valid license grant.
+When updating a dependency or preparing a release, review the actual versions in `pubspec.lock` and the
+native components packaged by Gradle and Xcode. Keep the upstream license texts, copyright lines and
+attribution required by the shipped components. Check source-availability terms where they apply. Record
+native SDK terms and distribution obligations separately when they fall outside the Dart inventory.

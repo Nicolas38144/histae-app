@@ -1,116 +1,76 @@
 # Product flows
 
-[Documentation](README.md#documentation) · [Architecture](ARCHITECTURE.md) · [Roadmap](roadmap.md)
-
-The [Rust contract](../histae-api-rust/docs/api/http-contract.md) owns access rules, limits and DTOs.
-This guide describes user behavior; cache, retries and ownership belong in Architecture.
+[Documentation](README.md#documentation) · [Architecture](ARCHITECTURE.md)
 
 ## Registration and consent
 
-Registration collects profile, preferences and explicit consent choices before phone/OTP.
-Drafts stay in memory until verification; closing the flow discards them. Returning users go
-directly to phone verification. Birthdate uses an adult-only calendar; sex defaults to male.
-Preference sliders start at ages 18–50 and 50 km. France (+33) is the supported phone selector.
+Sign-up collects the profile, discovery preferences and four consent choices before phone verification.
+The draft stays in memory during the flow. Sex requires an explicit selection. Returning users go
+straight to phone verification. Both flows use a generic code-send response to protect account
+membership.
 
-Both flows use generic OTP acknowledgement. An already registered sign-up number or unknown
-sign-in number opens code entry without sending SMS. Neither response reveals membership or
-proves delivery. Resend cooldown remains separate from code verification.
+After verification, the app rereads the legal documents before submitting choices and creating the
+profile and preferences. It preserves an existing account. An interrupted save can resume after checking
+current server state. Terms and the privacy notice remain separate from consent to sensitive-data use
+and location. The latter choices can be withdrawn from privacy settings. OS location permission is
+requested separately.
 
-Public legal metadata comes from `GET /api/legal/documents`. After verification the app checks
-it again, saves choices and permitted profile/preferences, and preserves an existing account.
-Interrupted saves resume manually after checking server state. Terms acceptance and privacy-notice
-acknowledgement are required; sensitive-data and location agreements are separate and withdrawable.
-Sex/preferences are omitted without sensitive-data agreement. Native GPS permission is separate.
+## Profile and Feed
 
-Withdrawal can remove affected fields or presence and make discovery unavailable. Privacy,
-logout, export and deletion remain accessible where authorized. Document acceptance is not yet
-atomic with publication; see the roadmap.
+The profile contains identity, an introduction, traits and up to three ordered answers. Saving answers
+replaces the list. Owners see moderation state, while public views use the approved text. The owner's
+preview shows their photo with a reminder that it stays private in the Feed.
 
-## Profile and discovery
+A private photo and recent location are among the discovery prerequisites. The Feed explains what is
+missing and offers an explicit location action when needed. Camera or gallery selection opens a crop
+with a live avatar preview. Confirming the crop stages the image. Save uploads it. Pausing discovery
+hides new profiles and likes while keeping conversations accessible.
 
-Profiles contain identity, biography, traits and up to three ordered answers. Saving answers
-replaces the whole list. Public projections show approved text; owners see text moderation state.
-A private photo is required for discovery, becomes available after upload, and stays hidden from
-the feed. Camera/gallery selection opens a local portrait crop with drag/pinch, accessible zoom,
-rotation/reset and a live circular avatar preview. Confirming stages the framed photo; only explicit
-Save uploads it. Processing strips metadata and bounds decoded dimensions and final JPEG size.
-Cancelling preserves an earlier staged choice; replacement affects authorized reveals.
-The owner preview reuses public components without inventing a distance or partner photo.
-It also shows the owner's private photo above the text, with a small reminder that the photo stays
-out of the actual feed. Expired owner-photo links renew only the profile resource.
+The reading delay unlocks like and pass. The buttons provide the same actions as double tap to like and
+the upward gesture at the end of a profile to pass. Reporting and blocking remain available during
+reading. A mutual like becomes a match after the API confirms it.
 
-Readiness explains missing steps. Requesting location obtains one fresh position, with no
-background tracking. Expired presence hides old candidates and refreshes readiness once;
-GPS still requires a deliberate action. Pause hides new discovery/likes while retaining chats.
-
-Feed presents first name, age, server distance, biography, traits and answers. Three visible
-seconds unlock like/pass; a thin bar shows progress and pauses when hidden. Double tap likes;
-an upward gesture at the end passes. Buttons provide equivalent actions. Confirmed decisions
-animate briefly into the next profile; reduced motion uses static feedback. Reporting/blocking
-remain immediately available. Only a server-confirmed reciprocal decision creates a match.
-
-For Free accounts, an available native ad appears as its own swipeable card after every 15
-confirmed profile choices. Swipe up or tap Skip ad to reveal the next profile. Skipping an
-ad leaves the next profile unreviewed. Premium has an ad-free feed.
+After the last available profile, the Feed shows an empty state. Pull down to check for more profiles.
+This refresh uses the current location. Preferences remain accessible from the toolbar. For eligible
+Free accounts, an available sponsored card can appear between profiles at the interval supplied by the
+API. Skipping it leaves the next profile unreviewed. Premium users have an ad-free Feed.
 
 ## Conversations and photos
 
-`active`/`confirmed` matches allow sending; `awaiting_continuation` keeps history readable.
-Ended/inaccessible matches leave the list. Search and archives use loaded rows, with explicit
-pagination. Unread counts appear on match rows; receipts depend on visible received messages.
-The composer stays editable during queued sends; uncertain retries preserve the original message.
-While awaiting continuation, its send action becomes the shared credit/Premium confirmation. An empty
-balance opens Credits; an accepted choice waits for the partner. Server events reopen composition
-and remove the continuation section from match details once both have agreed.
+Matches shows recent conversations with unread counts and access to archives. While a conversation
+awaits continuation, the chat preserves the history and offers confirmation from the composer area. A
+user can continue with an eligible credit or subscription. Sending becomes available again once the API
+reports that both people have agreed. Archive, expiry and action availability follow the server's status
+and deadlines.
 
-Confirmed chats archive after 10 days without a new message, receive a warning at day 23 and are
-deleted with their messages at day 30. A new message unarchives/resets the deadline without another
-credit; reading, login and replay do not. Free and Premium follow the same rule.
+Messages in flight keep their pending status until acknowledged. The composer remains editable, and
+interrupted sends can resume using the original intent. See
+[message queue ownership](ARCHITECTURE.md#state-and-navigation) before changing this behavior.
 
-Mutual photo agreement is confirmed by the API. Either participant can withdraw: both photos
-and thumbnails disappear while messages and the other agreement remain. Re-agreement can restore
-sharing. Replacing a photo updates mutually authorized matches. Thumbnails appear beside the name;
-tapping the name opens the profile. From shared-photo details, Back returns directly to chat.
-Ending a match and blocking are distinct; unblocking does not recreate it.
+Both people must agree before the app shows shared photos. Either can withdraw, which removes both
+shared views and leaves the conversation available. Replacing a profile photo updates eligible shares.
+Tapping the partner's name opens their profile. From shared-photo details, Back returns to the
+conversation. Blocking and ending a match are separate actions.
 
-## Credits, ads and subscriptions
+## Credits and subscriptions
 
-Continuation confirmation rereads the match/quota and presents the applicable cost. A changed
-offer needs renewed confirmation. The API owns balances, reservations and entitlements.
+Matches provides a credit summary and a link to Credits. The app shows included and ad-earned credits
+separately and takes balances, eligibility and limits from the API. Eligible Free users can watch a
+rewarded video when stock allows it. A reached weekly continuation cap sends the user to subscriptions.
+UMP manages advertising preferences, and only a verified reward adds a credit.
 
-Matches shows a compact credit disclosure linking to Credits. Included/ad balances remain separate;
-the next renewal uses local date/time, while the API owns the Monday reset. Once included credits
-run out, eligible Free users can watch an optional video if stock has room. Reaching the weekly
-continuation cap takes priority and opens subscriptions; new reward videos are blocked. Existing
-proofs can settle. Reservations alone do not count as confirmed continuations.
-
-UMP handles ad preferences separately; only server reward validation grants credit.
-Google Play/StoreKit supply purchase UI and prices, with server verification before completion.
-Restoring purchases preserves the Histae owner. Monthly is the initial carousel selection.
-Users manage their subscriptions through the store where they purchased them.
+Google Play and StoreKit present prices and handle checkout. Restoration verifies the existing account
+association. Users manage subscriptions in their purchase store.
 
 ## Help, notifications and privacy
 
-A guide opens at the first usable feed and can reopen from Help and contact in Profile. Local
-encrypted drafts recover unsent messages and unpublished answers, excluding biographies, and clear
-on logout. Pending sends persist separately with their original keys before contacting the API;
-reopening their conversation resumes the queue without creating new messages from old drafts.
-Recoverable connection failures use bounded retries and resume on realtime reconnection, leaving
-the next draft and keyboard alone. Abrupt termination may interrupt a pending local write.
+The Feed guide appears when discovery first becomes usable and is available again from Help in Profile.
+Support and privacy requests have their own threads. Notification settings include account-wide
+categories and discreet display. A conversation can be muted for a limited period or indefinitely while
+retaining unread counts. Account preferences operate within the device's OS permission and app opt-out.
 
-Push needs platform configuration, permission and API registration. OS alerts are for background
-delivery; open-app messages/counters use realtime state. Removing a push device does not revoke
-its login session. Support opens the email app using `SUPPORT_EMAIL`.
-
-Account notification choices cover messages, matches, continuations, photo sharing, deadlines and
-account/security events. Discreet display hides first names. The chat menu can mute one conversation
-for an hour, until tomorrow's local midnight or indefinitely; unread counters remain available.
-These choices persist across devices in the API and never override device permission/opt-outs.
-Android exposes matching system channels for sound/vibration; iOS opens app settings. There are no
-scheduled quiet hours. The matching API migration and worker deployment are required.
-
-Privacy groups documents, choices, sessions, devices, blocks, correction requests, export and
-deletion. Requests require a precise description and do not immediately modify data. Exports use
-temporary files and explicit sharing; external copies cannot be recalled. Confirmed deletion
-acceptance closes access while cleanup proceeds; a lost response closes local access without
-claiming erasure finished.
+Privacy groups document choices, sessions, devices, blocks, requests, export and account deletion.
+Account corrections are handled through requests. Withdrawal can make discovery unavailable while
+account controls remain accessible. Export creates a temporary copy for explicit sharing. Accepted
+deletion closes access while cleanup proceeds. If the submission result is uncertain, the app closes
+local access without claiming erasure has finished.

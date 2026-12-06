@@ -2,85 +2,50 @@
 
 [Documentation](README.md#documentation)
 
-## Identity and shared components
+## Theme and components
 
-Use the website's open-book logo, night-blue surfaces, lavender/apricot accents and serif headings.
-Take colors and dimensions from [HistaeTokens](lib/core/theme/histae_tokens.dart) and the
-[theme](lib/app/theme.dart). Screen backgrounds stay solid during tab transitions.
+Histae pairs an open-book mark and night-blue surfaces with apricot and lavender accents. Inter is used
+for controls and body text. Source Serif 4 is used for headings. Read colors, spacing and radii from
+[HistaeTokens](lib/core/theme/histae_tokens.dart) and the [app theme](lib/app/theme.dart). Font
+attributions are listed in [third-party notices](THIRD_PARTY_NOTICES.md#fonts-and-sdks).
 
-Inter is used for body text and controls; Source Serif 4 for headings. Respect both font licenses:
-[Inter](assets/fonts/inter/OFL.txt), [Source Serif 4](assets/fonts/source_serif_4/OFL.txt).
-Panels use the shared radius and a thin border. Primary actions use the coral-to-lavender
-gradient and dark text. Secondary outlined actions use the same surface as cards.
+Use [HistaeButton](lib/core/widgets/histae_button.dart) for standard actions. Primary actions use the
+coral-to-lavender gradient and dark text. Secondary outlined actions use the same surface as panels,
+with a thin border. Use the existing compact controls for toolbars, steppers and offer selectors. Reuse
+`pagePadding` and `panelPadding`, accounting for the internal space already reserved by cards and
+buttons when setting gaps.
 
-Use [`HistaeButton`](lib/core/widgets/histae_button.dart) for standard actions. Keep row and wrap
-gaps explicit. Toolbars, steppers and offer selectors use compact controls.
+The [bottom bar](lib/app/main_navigation_bar.dart) uses a translucent gradient and a light backdrop
+blur. The selected tab uses the wordmark color for its filled icon and stronger label, without a
+circular indicator. Keep enough bottom inset for the last item to scroll clear of the bar. Vertical
+reading and interactive sliders should remain usable when horizontal tab paging is available.
 
-The [book SVG](assets/branding/histae-logo.svg) is the logo. The Histae wordmark is optional.
-[`AppOpening`](lib/app/app_opening.dart) reveals the letters from **H.**, then the book.
-Reduced motion skips the animation. Suspension finishes it without resetting app state.
-Launcher icons follow platform padding, including Android adaptive and monochrome layers.
-See the [iOS launch assets](ios/Runner/Assets.xcassets/LaunchImage.imageset/README.md).
+## Layout and interaction
 
-To regenerate the assets with the [Node.js and Sharp script](tool/generate_brand_assets.cjs), supply the
-approved `symbole.svg`, `logo-sombre.svg` and `logo-clair.svg` sources in
-`pictures/logos/nouvelle-da/02-les-pages/`. The `--site <path>` option also exports website assets.
+Reuse [PreferenceField](lib/core/widgets/preference_field.dart) for preference controls and
+[BirthdateField](lib/features/profile/presentation/birthdate_field.dart) where a birthdate can be
+entered. Keep form errors close to the fields. Editing an existing profile presents identity as
+read-only and links corrections to the privacy flow. Preserve the biography draft when it exceeds the
+allowed length and disable saving until it fits.
 
-## Spacing
+The [reading settings sheet](lib/features/reading/presentation/reading_settings_sheet.dart) changes
+profile prose while preserving system text scaling. Preview and reset keep the current profile visible.
+Keep long bios readable, maintain the visibility of the reading indicator, and leave the equivalent
+buttons available for like and pass.
 
-Reuse `pagePadding` and `panelPadding`. Reading, offer and balance panels can use page insets.
-Use compact content spacing for consent and balance controls.
+Use clear labels and localized accessibility copy. French UI copy addresses users formally. Aim for 48
+logical pixel touch targets, visible focus, and layouts that work with the keyboard, system insets and
+200% text scaling. Keep reduced-motion behavior when changing animations. Verify with
+[visual previews](docs/development.md#visual-previews).
 
-Count the vertical spacing already reserved by cards and standard buttons when adding gaps.
-Put the spacing around standalone photos in their parent. Keep compact control geometry,
-reading line height, touch targets and system insets independent of page spacing.
+## Brand assets
 
-## Copy and screen hierarchy
+The Flutter header uses the [book mark](assets/branding/histae-logo.svg) alongside the wordmark.
+[AppOpening](lib/app/app_opening.dart) reveals the lettering and the book on startup. Reduced motion
+skips the sequence. Android launcher assets include adaptive and monochrome layers. iOS has separate
+[native launch images](ios/Runner/Assets.xcassets/LaunchImage.imageset/README.md).
 
-Use concrete, welcoming language and address people formally in French. Describe actions in the
-user's terms and show uncertainty until the server confirms the outcome. Preserve personal text.
-See the [product flows](resume.md) for action availability and interactions.
-
-- **Feed** prioritizes long profiles and keeps the reading bar visible. Require a deliberate
-  upward gesture to pass at the end of a biography. Keep commercial buttons outside profile cards.
-- **Matches** shows conversations before the compact credits disclosure. Place unread counts
-  beneath the row arrow and give unknown balances a distinct state.
-- **Chat** places receipts and pending dots below the latest sent or read message, at the right edge.
-  Tapping briefly reveals the date above the bubble and preserves text selection.
-- **Profile** groups introduction, answers, preview, pause and settings. Show Premium for Free,
-  subscription management for paid users, with a neutral loading state. The account UUID belongs
-  only here. Help follows the other settings entries.
-- **Photos** lists Take a photo before Choose a photo. Photo feedback reflects availability.
-- **Privacy** keeps optional switches separate from terms and privacy acknowledgements. Use
-  disclosures for explanations and request history.
-
-## Forms and navigation
-
-Reuse [`PreferenceField`](lib/core/widgets/preference_field.dart) and sliders for registration
-and saved preferences. Use full-size headings and adjacent value badges. Disable steppers at bounds.
-On saved preferences, keep Save visible and enable it when values change. Onboarding keeps its
-continuation available.
-
-Use [`BirthdateField`](lib/features/profile/presentation/birthdate_field.dart) for registration
-and profile creation. On an existing profile, show first name, birthdate and sex as plain label
-and value text. Keep the biography editable and route identity corrections through privacy requests.
-At the biography limit, use a coral outline and a glow that respects reduced motion. Keep the full
-draft and disable Save until it fits the API limit.
-
-The [main navigation bar](lib/app/main_navigation_bar.dart) uses a translucent surface and
-blurs the content scrolling behind it. Keep the final item in each list clear of the bar.
-Use the wordmark color for the selected icon and label. Feed is the initial center tab.
-Require a deliberate horizontal drag to preserve vertical reading. Detail carousels keep their
-own gestures.
-
-Space subscription cards, reveal neighboring offers and use the action gradient for the selected
-control. Provide previous and next controls with a localized position label. Adapt the height to
-the selected card and text size.
-
-The [Aa controls](lib/features/reading/presentation/reading_settings_sheet.dart) apply to profile
-prose and preserve system text scaling. Preview and reset preserve the current profile, and the
-sheet pauses its reading delay.
-
-Keep touch targets at least 48 px and respect system text scaling. Preserve focus, disabled
-states, semantics and scrolling on small screens, with keyboard insets and at 200% text. Follow the
-[visual preview checks](docs/development.md#visual-previews).
+The checked-in assets are sufficient for normal builds. If the source art changes, place the approved
+`symbole.svg`, `logo-sombre.svg` and `logo-clair.svg` under `pictures/logos/nouvelle-da/02-les-pages/`.
+Run `node tool/generate_brand_assets.cjs` with Sharp available on Node's module path and review the
+generated app assets. The iOS launch images have their own asset catalog.
