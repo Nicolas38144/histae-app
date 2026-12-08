@@ -12,16 +12,31 @@ const candidateThree = traitOne;
 Map<String, dynamic> discoveryStatusJson({
   bool ready = true,
   DateTime? expiresAt,
-}) => {
-  'ready': ready,
-  'required_actions': ready ? <Object?>[] : ['fresh_presence'],
-  'presence_expires_at':
+  bool legacy = false,
+}) {
+  final deadline =
       (expiresAt ??
               (ready
                   ? DateTime.now().toUtc().add(const Duration(minutes: 30))
                   : null))
-          ?.toIso8601String(),
-};
+          ?.toIso8601String();
+  return {
+    'ready': ready,
+    'required_actions': ready ? <Object?>[] : ['fresh_presence'],
+    'presence_expires_at': deadline,
+    if (!legacy)
+      'location': {
+        'status': ready
+            ? 'valid_zone'
+            : expiresAt == null
+            ? 'missing'
+            : 'expired',
+        'fresh_until': null,
+        'discovery_until': deadline,
+      },
+  };
+}
+
 Map<String, dynamic> candidateJson(
   String id, {
   String name = 'Léa',
@@ -32,7 +47,7 @@ Map<String, dynamic> candidateJson(
   'age': 27,
   'sex': 'female',
   'bio': bio,
-  'distance_km': 3.2,
+  'distance_km': 5,
   'traits': ['Curieuse', 'Attentionnée', 'Contemplative'],
   'profile_answers': [
     {

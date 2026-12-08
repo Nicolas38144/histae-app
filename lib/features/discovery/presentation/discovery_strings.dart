@@ -42,40 +42,55 @@ class DiscoveryStrings {
       strings.messages.discoveryStringsLocationWasInterruptedYouCanRequest,
   };
 
-  String actionBody(DiscoveryAction action) => switch (action) {
-    DiscoveryAction.photo => strings.messages.discoveryPhotoBody,
-    DiscoveryAction.biography => strings.messages.discoveryBiographyBody,
-    DiscoveryAction.traits => strings.messages.discoveryTraitsBody,
-    DiscoveryAction.conversationStarters =>
-      strings.messages.discoveryAnswersBody,
-    DiscoveryAction.profile =>
-      strings.messages.discoveryStringsAddYourFirstNameDateOf,
-    DiscoveryAction.resumeDiscovery =>
-      strings.messages.discoveryStringsYourProfileIsHiddenFromNew,
-    DiscoveryAction.sex => strings.messages.discoveryIdentityCorrectionNeeded,
-    DiscoveryAction.preferences =>
-      strings.messages.discoveryStringsChooseThePeopleAgesAndDistance,
-    DiscoveryAction.sensitiveConsent =>
-      strings.messages.discoveryStringsUsingSexAndPreferencesRequiresYour,
-    DiscoveryAction.locationConsent =>
-      strings.messages.discoveryStringsDecideWhetherHistaeCanUseYour,
-    DiscoveryAction.freshPresence =>
-      strings.messages.discoveryStringsOneLocationReadingIsEnoughYour,
-  };
+  String actionBody(DiscoveryAction action, {required bool locationExpired}) =>
+      switch (action) {
+        DiscoveryAction.photo => strings.messages.discoveryPhotoBody,
+        DiscoveryAction.biography => strings.messages.discoveryBiographyBody,
+        DiscoveryAction.traits => strings.messages.discoveryTraitsBody,
+        DiscoveryAction.conversationStarters =>
+          strings.messages.discoveryAnswersBody,
+        DiscoveryAction.profile =>
+          strings.messages.discoveryStringsAddYourFirstNameDateOf,
+        DiscoveryAction.resumeDiscovery =>
+          strings.messages.discoveryStringsYourProfileIsHiddenFromNew,
+        DiscoveryAction.sex =>
+          strings.messages.discoveryIdentityCorrectionNeeded,
+        DiscoveryAction.preferences =>
+          strings.messages.discoveryStringsChooseThePeopleAgesAndDistance,
+        DiscoveryAction.sensitiveConsent =>
+          strings.messages.discoveryStringsUsingSexAndPreferencesRequiresYour,
+        DiscoveryAction.locationConsent =>
+          strings.messages.discoveryStringsDecideWhetherHistaeCanUseYour,
+        DiscoveryAction.freshPresence =>
+          locationExpired
+              ? strings.messages.discoveryLocationExpiredBody
+              : strings.messages.discoveryLocationMissingBody,
+      };
 
   String notice(String? code) => switch (code) {
-    'location_approximate' =>
-      strings.messages.discoveryStringsApproximateLocationUsedDistancesMayBe,
-    'presence_uncertain' =>
-      strings.messages.discoveryStringsLocationSubmissionIsUncertainItsStatus,
+    'location_approximate' => strings.messages.discoveryLocationApproximateFix,
     'blocked' => strings.messages.discoveryStringsThisProfileIsBlockedYouCan,
     'candidate_unavailable' =>
       strings.messages.discoveryStringsThisProfileWasRemovedFromDiscovery,
     _ => '',
   };
 
+  String locationUpdateFailure(ApiFailure error) {
+    if (error.code == 'presence_update_limited') {
+      return strings.messages.discoveryLocationUpdateLimited;
+    }
+    return switch (error.kind) {
+      ApiFailureKind.timeout ||
+      ApiFailureKind.network ||
+      ApiFailureKind.server ||
+      ApiFailureKind.unavailable =>
+        strings.messages.discoveryLocationUpdateUnconfirmed,
+      _ => failure(error),
+    };
+  }
+
   String distance(double km) =>
-      strings.messages.distanceKm(strings.decimal(km));
+      strings.messages.discoveryApproximateDistance(strings.decimal(km));
 
   String pending(PendingAction action) => switch (action) {
     PendingAction.like => strings.messages.discoveryStringsResumeTheSameLike,

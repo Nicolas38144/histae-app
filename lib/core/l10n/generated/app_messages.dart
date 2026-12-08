@@ -1722,7 +1722,7 @@ abstract class AppMessages {
   /// Interface: lib/features/discovery/presentation/discovery_page.dart
   ///
   /// In fr, this message translates to:
-  /// **'Histae utilisera une mesure ponctuelle pour les rencontres à proximité. Aucun suivi en arrière-plan. Votre position exacte ne sera pas montrée aux autres personnes.'**
+  /// **'Histae relève votre position une seule fois pour vous proposer des profils à proximité. Seule une zone approximative est conservée. Aucun suivi en arrière-plan.'**
   String get discoveryPageHistaeWillTakeAOneOff;
 
   /// Interface: lib/features/discovery/presentation/discovery_page.dart
@@ -1782,8 +1782,8 @@ abstract class AppMessages {
   /// Interface: lib/features/discovery/presentation/discovery_page.dart
   ///
   /// In fr, this message translates to:
-  /// **'Nous cherchons les rencontres près de vous…'**
-  String get discoveryPageFindingARecentLocation;
+  /// **'Recherche de votre position…'**
+  String get discoveryLocationFinding;
 
   /// Interface: lib/features/discovery/presentation/discovery_page.dart
   ///
@@ -2004,13 +2004,13 @@ abstract class AppMessages {
   /// Interface: lib/features/discovery/presentation/discovery_strings.dart
   ///
   /// In fr, this message translates to:
-  /// **'L’accès à la position a été refusé. Vous pourrez le redemander lorsque vous le souhaitez.'**
+  /// **'Autorisez l’accès à votre position pour l’actualiser. Vous pouvez toujours consulter vos conversations.'**
   String get discoveryStringsLocationAccessWasDeniedYouCan;
 
   /// Interface: lib/features/discovery/presentation/discovery_strings.dart
   ///
   /// In fr, this message translates to:
-  /// **'L’accès à la position doit être autorisé dans les réglages de l’appareil.'**
+  /// **'Autorisez la localisation dans les réglages de votre appareil pour actualiser votre position. Vos conversations restent accessibles.'**
   String get discoveryStringsAllowLocationAccessInYourDevice;
 
   /// Interface: lib/features/discovery/presentation/discovery_strings.dart
@@ -2073,11 +2073,29 @@ abstract class AppMessages {
   /// **'Votre choix de localisation'**
   String get discoveryStringsYourLocationChoice;
 
+  /// Copy for updating discovery location
+  ///
+  /// In fr, this message translates to:
+  /// **'Actualisez votre position'**
+  String get discoveryLocationExpiredTitle;
+
+  /// Copy for updating discovery location
+  ///
+  /// In fr, this message translates to:
+  /// **'Vous pourrez à nouveau découvrir des personnes près de vous.'**
+  String get discoveryLocationExpiredBody;
+
+  /// Copy for updating discovery location
+  ///
+  /// In fr, this message translates to:
+  /// **'Vous venez de changer de zone. Patientez avant d’actualiser de nouveau votre position.'**
+  String get discoveryLocationUpdateLimited;
+
   /// Interface: lib/features/discovery/presentation/discovery_strings.dart
   ///
   /// In fr, this message translates to:
-  /// **'Une position récente'**
-  String get discoveryStringsARecentLocation;
+  /// **'Votre position'**
+  String get discoveryLocationTitle;
 
   /// Interface: lib/features/discovery/presentation/discovery_strings.dart
   ///
@@ -2112,20 +2130,20 @@ abstract class AppMessages {
   /// Interface: lib/features/discovery/presentation/discovery_strings.dart
   ///
   /// In fr, this message translates to:
-  /// **'Une mesure ponctuelle suffit. Votre position exacte n’apparaît pas sur les profils.'**
-  String get discoveryStringsOneLocationReadingIsEnoughYour;
+  /// **'Votre position nous permet de vous proposer des profils à proximité.'**
+  String get discoveryLocationMissingBody;
 
   /// Interface: lib/features/discovery/presentation/discovery_strings.dart
   ///
   /// In fr, this message translates to:
-  /// **'Position approximative utilisée. Les distances peuvent être moins précises.'**
-  String get discoveryStringsApproximateLocationUsedDistancesMayBe;
+  /// **'Votre position approximative a été utilisée.'**
+  String get discoveryLocationApproximateFix;
 
   /// Interface: lib/features/discovery/presentation/discovery_strings.dart
   ///
   /// In fr, this message translates to:
-  /// **'L’envoi de la position reste incertain. Son état est relu auprès de Histae ; aucun renvoi automatique.'**
-  String get discoveryStringsLocationSubmissionIsUncertainItsStatus;
+  /// **'Votre position n’a pas pu être confirmée. Vérifiez votre connexion, puis réessayez si nécessaire.'**
+  String get discoveryLocationUpdateUnconfirmed;
 
   /// Interface: lib/features/discovery/presentation/discovery_strings.dart
   ///
@@ -4409,8 +4427,8 @@ abstract class AppMessages {
   /// Localized interface copy
   ///
   /// In fr, this message translates to:
-  /// **'À {distance} km'**
-  String distanceKm(String distance);
+  /// **'Dans un rayon d’environ {distance} km'**
+  String discoveryApproximateDistance(String distance);
 
   /// Localized interface copy
   ///
@@ -5495,7 +5513,7 @@ abstract class AppMessages {
   /// Local drafts, feed guidance, help, local match search and weekly renewal.
   ///
   /// In fr, this message translates to:
-  /// **'Vérifiez les étapes indiquées dans le feed : votre profil, votre photo, vos préférences, vos consentements et une position récente. Si tout est prêt, aucun autre profil compatible n’est peut-être disponible pour le moment. Vous pouvez ajuster vos préférences ou actualiser le feed.'**
+  /// **'Vérifiez les étapes indiquées dans le feed, comme le profil, la photo, les préférences et la localisation. Si tout est prêt, aucun profil compatible n’est peut-être disponible pour le moment. Vous pouvez ajuster vos préférences ou actualiser le feed.'**
   String get helpFeedAnswer;
 
   /// Local drafts, feed guidance, help, local match search and weekly renewal.

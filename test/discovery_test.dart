@@ -874,7 +874,7 @@ void main() {
       expect(source.calls, 0);
       expect(find.byType(FeedProfileCard), findsNothing);
       expect(find.byType(DiscoveryReadinessCard), findsOneWidget);
-      expect(find.text('Une position récente'), findsOneWidget);
+      expect(find.text('Actualisez votre position'), findsOneWidget);
       expect(
         find.text('Cette page a expiré. Actualisez les profils.'),
         findsNothing,

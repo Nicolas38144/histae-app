@@ -46,6 +46,7 @@ final class ApiDiscoveryRepository implements DiscoveryRepository {
     Object? body,
     Map<String, String>? query,
     int status = 200,
+    void Function(DateTime)? onServerDate,
   }) => _reads.mutate(
     path.startsWith('/api/users/me/blocks')
         ? {DataResource.blocks, DataResource.matches, DataResource.messages}
@@ -60,6 +61,7 @@ final class ApiDiscoveryRepository implements DiscoveryRepository {
       expectedStatus: status,
       replayAfterRefresh: true,
       cancellation: scope,
+      onServerDate: onServerDate,
     ),
   );
 
@@ -68,9 +70,14 @@ final class ApiDiscoveryRepository implements DiscoveryRepository {
     RequestCancellation scope, {
     ReadPolicy profileDetailsPolicy = ReadPolicy.refresh,
   }) async {
-    final status = DiscoveryStatus.fromJson(
-      await _request('GET', '/api/users/me/discovery-status', scope),
+    DateTime? serverDate;
+    final result = await _request(
+      'GET',
+      '/api/users/me/discovery-status',
+      scope,
+      onServerDate: (date) => serverDate = date,
     );
+    final status = DiscoveryStatus.fromJson(result, serverDate: serverDate);
     if (status.requiredActions.contains(DiscoveryAction.profile)) return status;
 
     final missing = await Future.wait([
@@ -93,12 +100,7 @@ final class ApiDiscoveryRepository implements DiscoveryRepository {
                 : DiscoveryAction.conversationStarters,
           ),
     ]);
-    final actions = {...status.requiredActions, ...missing.nonNulls};
-    return DiscoveryStatus(
-      actions.isEmpty,
-      List.unmodifiable(actions),
-      status.presenceExpiresAt,
-    );
+    return status.withAdditionalActions(missing.nonNulls);
   }
 
   @override

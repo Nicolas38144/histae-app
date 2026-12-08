@@ -58,14 +58,42 @@ subscription state. Event handlers refresh the affected resource. After reconnec
 resynchronize their state. Private photos use a separate HTTPS transport with signed URLs and no API
 Bearer token. See [private data](../ARCHITECTURE.md#private-data).
 
-`GET /api/feed` supplies a page of profiles and optional native-ad metadata. Recheck
-`GET /api/users/me/discovery-status` when prerequisites change. The app submits a new fix to
-`PATCH /api/users/me/presence` with `latitude` and `longitude`. Profile data, messages and account
-management use authenticated repositories under [features](../lib/features/). Use the repository models
-to check the response fields for the feature you are changing.
+Profile data, messages and account management use authenticated repositories under
+[features](../lib/features/). Use the repository models to check the response fields for the feature
+you are changing.
 
 `GET /api/plans` provides the public catalogue. When billing is enabled, the app reads provider product
 IDs from `GET /api/billing/store-products` and verifies purchases through the account subscription
 routes. The API remains authoritative for eligibility and balances. Use the
 [catalogue smoke check](development.md#checks-against-an-api) and
 [provider configuration](configuration.md) when diagnosing missing data in an environment.
+
+## Discovery area
+
+`GET /api/users/me/discovery-status` reports `ready`, `required_actions`, and the account's
+`location` when supported. The location status and UTC dates describe the same server observation.
+Keep checking the other discovery prerequisites in `required_actions`.
+
+| Location status | Client behavior |
+| --- | --- |
+| `recent` or `valid_zone` | Allow discovery when the other prerequisites are met. Keep the current card when freshness ends. |
+| `expired` or `missing` | Offer a voluntary location update. |
+| `consent_required` | Open the existing consent screen before asking for a fix. |
+
+`fresh_until` describes the age of the last fix. Use `discovery_until` for the Feed deadline and
+fall back to `presence_expires_at` when the new deadline is absent. The current API puts the same
+discovery deadline in both fields. With an older API the fallback retains its shorter validity.
+Unknown states and malformed responses show a retry and gate discovery. Deploy the API and its
+maintenance first, then verify both client versions against the status and Feed routes.
+
+The client uses the HTTP `Date` header when available and counts elapsed time locally. On expiry
+it drops candidate cards, stops new swipes and rereads status. A swipe already sent can still
+settle according to its response. Foreground return also checks status. Temporary read failures
+can retain a previously confirmed area up to its original deadline.
+
+A voluntary fix goes to `PATCH /api/users/me/presence` as `latitude` and `longitude`. The app uses
+the status read after the write to confirm eligibility. `429 presence_update_limited` and
+`Retry-After` delay another location attempt while any still-valid area remains usable. The client
+uses the Feed's `distance_km` as an approximate upper tier between areas. The current API rounds
+up in steps of 5 km, with a minimum of 5 km, and exposes neither candidate coordinates nor update
+times. Area data remains personal data.

@@ -196,6 +196,7 @@ class ApiClient {
     String? idempotencyKey,
     int? expectedStatus,
     RequestCancellation? cancellation,
+    void Function(DateTime)? onServerDate,
   }) async {
     if (_closed || (cancellation?.isCancelled ?? false)) {
       throw const ApiFailure(ApiFailureKind.cancelled);
@@ -279,6 +280,11 @@ class ApiClient {
             requestId: diagnosticId,
           );
         }
+        if (onServerDate != null) {
+          if (_httpDate(response.headers['date']) case final date?) {
+            onServerDate(date);
+          }
+        }
         return body;
       }
       final error = body is Map<String, dynamic> ? body['error'] : null;
@@ -321,6 +327,11 @@ class ApiClient {
       if (seconds > latest.difference(now).inSeconds) return latest;
       return now.add(Duration(seconds: seconds));
     }
+    return _httpDate(value);
+  }
+
+  static DateTime? _httpDate(String? value) {
+    if (value == null) return null;
     try {
       return HttpDate.parse(value).toUtc();
     } on FormatException {

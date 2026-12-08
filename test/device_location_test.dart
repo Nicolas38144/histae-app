@@ -67,6 +67,7 @@ void main() {
       expect(settings.forceLocationManager, isFalse);
       expect(settings.foregroundNotificationConfig, isNull);
       expect(settings.maxUpdateAge, Duration.zero);
+      expect(settings.accuracy, LocationAccuracy.medium);
       device.positions.add(
         Position(
           longitude: 2.35,

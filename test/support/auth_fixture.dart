@@ -112,12 +112,14 @@ SessionController testSession(
   MemorySessionVault? vault,
   ApiLanguage Function()? language,
   Listenable? languageChanges,
+  DateTime Function()? now,
 }) => SessionController(
   AuthRepository(
     ApiClient(
       origin: Uri.parse('https://api.example'),
       client: MockClient(handle),
       language: language,
+      now: now,
     ),
   ),
   vault ?? MemorySessionVault(),

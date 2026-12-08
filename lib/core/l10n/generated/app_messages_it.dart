@@ -1057,7 +1057,7 @@ class AppMessagesIt extends AppMessages {
 
   @override
   String get discoveryPageHistaeWillTakeAOneOff =>
-      'Histae userà una rilevazione singola per incontri nelle vicinanze. Nessun tracciamento in background. La posizione esatta non verrà mostrata ad altri.';
+      'Histae rileva la posizione una sola volta per suggerirti profili nelle vicinanze. Viene conservata solo un’area approssimativa. Nessun tracciamento in background.';
 
   @override
   String get discoveryPageLocateThisDevice => 'Localizza questo dispositivo';
@@ -1091,8 +1091,7 @@ class AppMessagesIt extends AppMessages {
   String get discoveryPageLoadingDiscovery => 'Caricamento della scoperta';
 
   @override
-  String get discoveryPageFindingARecentLocation =>
-      'Cerchiamo persone vicino a voi…';
+  String get discoveryLocationFinding => 'Ricerca della tua posizione…';
 
   @override
   String get discoveryPageSavingYourChoice => 'Trasmettiamo la vostra scelta…';
@@ -1232,11 +1231,11 @@ class AppMessagesIt extends AppMessages {
 
   @override
   String get discoveryStringsLocationAccessWasDeniedYouCan =>
-      'L’accesso alla posizione è stato negato. Puoi richiederlo di nuovo quando vuoi.';
+      'Consenti l’accesso alla posizione per aggiornarla. Puoi continuare a consultare le tue conversazioni.';
 
   @override
   String get discoveryStringsAllowLocationAccessInYourDevice =>
-      'Autorizza l’accesso alla posizione nelle impostazioni del dispositivo.';
+      'Consenti l’accesso alla posizione nelle impostazioni del dispositivo per aggiornarla. Puoi continuare a consultare le tue conversazioni.';
 
   @override
   String get discoveryStringsYourLocationWasNotFoundIn =>
@@ -1275,7 +1274,18 @@ class AppMessagesIt extends AppMessages {
       'La tua scelta sulla posizione';
 
   @override
-  String get discoveryStringsARecentLocation => 'Una posizione recente';
+  String get discoveryLocationExpiredTitle => 'Aggiorna la tua posizione';
+
+  @override
+  String get discoveryLocationExpiredBody =>
+      'Potrai tornare a scoprire persone vicino a te.';
+
+  @override
+  String get discoveryLocationUpdateLimited =>
+      'Hai cambiato zona da poco. Aspetta un po’ prima di aggiornare di nuovo la posizione.';
+
+  @override
+  String get discoveryLocationTitle => 'La tua posizione';
 
   @override
   String get discoveryStringsAddYourFirstNameDateOf =>
@@ -1298,16 +1308,16 @@ class AppMessagesIt extends AppMessages {
       'Decidi se Histae può usare la posizione per incontri nelle vicinanze.';
 
   @override
-  String get discoveryStringsOneLocationReadingIsEnoughYour =>
-      'Basta una rilevazione singola. La posizione esatta non appare sui profili.';
+  String get discoveryLocationMissingBody =>
+      'La tua posizione ci aiuta a suggerirti profili nelle vicinanze.';
 
   @override
-  String get discoveryStringsApproximateLocationUsedDistancesMayBe =>
-      'Posizione approssimativa utilizzata. Le distanze potrebbero essere meno precise.';
+  String get discoveryLocationApproximateFix =>
+      'È stata usata la tua posizione approssimativa.';
 
   @override
-  String get discoveryStringsLocationSubmissionIsUncertainItsStatus =>
-      'L’invio della posizione è incerto. Lo stato viene verificato con Histae; nessun reinvio automatico.';
+  String get discoveryLocationUpdateUnconfirmed =>
+      'Non siamo riusciti a confermare l’aggiornamento della posizione. Controlla la connessione e riprova se necessario.';
 
   @override
   String get discoveryStringsThisProfileIsBlockedYouCan =>
@@ -2677,8 +2687,8 @@ class AppMessagesIt extends AppMessages {
   }
 
   @override
-  String distanceKm(String distance) {
-    return 'A $distance km';
+  String discoveryApproximateDistance(String distance) {
+    return 'Entro circa $distance km';
   }
 
   @override
@@ -3331,7 +3341,7 @@ class AppMessagesIt extends AppMessages {
 
   @override
   String get helpFeedAnswer =>
-      'Controlla i passaggi indicati nel feed: profilo, foto, preferenze, consensi e posizione recente. Se è tutto pronto, al momento potrebbero non esserci altri profili compatibili. Puoi modificare le preferenze o aggiornare il feed.';
+      'Controlla i passaggi nel feed, come il profilo, la foto, le preferenze e la posizione. Se è tutto pronto, può darsi che al momento non ci siano profili compatibili. Puoi modificare le preferenze o aggiornare il feed.';
 
   @override
   String get helpPhotoQuestion => 'Chi può vedere la mia foto?';

@@ -110,7 +110,7 @@ void main() {
   });
 
   testWidgets(
-    'private tabs retain data without reads on navigation or focus and stay usable at 200 percent text',
+    'private tabs retain data and only recheck discovery status on foreground return at 200 percent text',
     (tester) async {
       tester.view.physicalSize = const Size(320, 568);
       tester.view.devicePixelRatio = 1;
@@ -119,9 +119,13 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final reads = <String, int>{};
+      final zoneDeadline = DateTime.now().toUtc().add(const Duration(hours: 8));
       final session = testSession((r) async {
         if (r.method == 'GET' && !r.url.path.endsWith('/events')) {
           reads.update(r.url.path, (count) => count + 1, ifAbsent: () => 1);
+        }
+        if (r.url.path == '/api/users/me/discovery-status') {
+          return jsonResponse(discoveryStatusJson(expiresAt: zoneDeadline));
         }
         return defaultContinuationResponse(r);
       });
@@ -166,6 +170,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(matches.active, isTrue);
       expect(find.text('Mon profil'), findsOneWidget);
+      expect(reads, initialReads);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(reads, initialReads);
       for (final state in [
         AppLifecycleState.inactive,
         AppLifecycleState.hidden,
@@ -193,7 +202,11 @@ void main() {
         expect(size.width, greaterThanOrEqualTo(48));
         expect(size.height, greaterThanOrEqualTo(48));
       }
-      expect(reads, initialReads);
+      expect(reads, {
+        ...initialReads,
+        '/api/users/me/discovery-status':
+            initialReads['/api/users/me/discovery-status']! + 1,
+      });
       // Profile has no manual reload; navigation retains its cached snapshot.
       await tester.tap(find.byKey(const Key('main-tab-profile')));
       await tester.pumpAndSettle();

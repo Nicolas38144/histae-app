@@ -307,6 +307,7 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
     int expectedStatus = 200,
     bool replayAfterRefresh = true,
     RequestCancellation? cancellation,
+    void Function(DateTime)? onServerDate,
   }) async {
     final generation = _generation;
     final requestLanguage = language ?? this.language;
@@ -353,6 +354,7 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
               bearer: tokens.accessToken,
               cancellation: combined,
               expectedStatus: expectedStatus,
+              onServerDate: onServerDate,
             );
       if (generation != _generation || _loggingOut || _disposed) {
         if (result is ApiEventStream) result.close();
@@ -402,6 +404,7 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
     required int expectedStatus,
     required bool replayAfterRefresh,
     RequestCancellation? cancellation,
+    void Function(DateTime)? onServerDate,
   }) {
     return _authorized(
       method,
@@ -414,6 +417,7 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
       expectedStatus: expectedStatus,
       replayAfterRefresh: replayAfterRefresh,
       cancellation: cancellation,
+      onServerDate: onServerDate,
     );
   }
 

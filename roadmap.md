@@ -17,6 +17,9 @@ environment, device, OS and outcome for each new candidate.
   protection and Recents masking. Exercise location permission, the native location-services prompt and
   the cancelled or interrupted picker. Test notification permission on Android 13 and later, channel
   settings and background and stopped-process delivery.
+- **Discovery area:** On both platforms, test a fix with approximate permission, foreground return
+  before and after the area deadline, and a rejected location update while the previous area is valid.
+  Confirm that active conversations remain usable when the Feed needs a location update.
 - **Ads and purchases:** With Free and Premium test accounts, check a sponsored card, skip, no
   inventory, declined consent and continued Feed navigation. Verify reward settlement, store purchase
   and owner-bound restoration on each enabled provider.

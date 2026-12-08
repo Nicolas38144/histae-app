@@ -23,33 +23,91 @@ enum DiscoveryAction {
       values.firstWhere((a) => a.wireName == value, orElse: invalidResponse);
 }
 
+enum DiscoveryLocationStatus {
+  recent('recent'),
+  validZone('valid_zone'),
+  expired('expired'),
+  missing('missing'),
+  consentRequired('consent_required');
+
+  const DiscoveryLocationStatus(this.wireName);
+  final String wireName;
+
+  bool get usable => this == recent || this == validZone;
+}
+
+class DiscoveryLocation {
+  const DiscoveryLocation._(this.status, this.freshUntil, this.discoveryUntil);
+
+  factory DiscoveryLocation.fromJson(Object? value) {
+    final json = jsonObject(value);
+    final status = DiscoveryLocationStatus.values.firstWhere(
+      (status) => status.wireName == json['status'],
+      orElse: invalidResponse,
+    );
+    final fresh = json['fresh_until'];
+    final discovery = json['discovery_until'];
+    final freshUntil = fresh == null ? null : wireTime(fresh);
+    final discoveryUntil = discovery == null ? null : wireTime(discovery);
+    if (freshUntil != null &&
+        discoveryUntil != null &&
+        freshUntil.isAfter(discoveryUntil)) {
+      invalidResponse();
+    }
+    return DiscoveryLocation._(status, freshUntil, discoveryUntil);
+  }
+
+  final DiscoveryLocationStatus status;
+  final DateTime? freshUntil, discoveryUntil;
+}
+
 class DiscoveryStatus {
-  const DiscoveryStatus(
-    this.ready,
+  const DiscoveryStatus._(
     this.requiredActions,
-    this.presenceExpiresAt,
+    this.location,
+    this.discoveryUntil,
+    this.serverDate,
   );
 
-  factory DiscoveryStatus.fromJson(Object? value) {
+  factory DiscoveryStatus.fromJson(Object? value, {DateTime? serverDate}) {
     final j = jsonObject(value);
     final ready = jsonField<bool>(j, 'ready');
     final actions = jsonField<List<dynamic>>(
       j,
       'required_actions',
     ).map(DiscoveryAction.parse).toList();
-    final expires = j['presence_expires_at'] == null
+    final location = j['location'] == null
         ? null
-        : wireTime(j['presence_expires_at']);
+        : DiscoveryLocation.fromJson(j['location']);
+    final legacyExpiry = j['presence_expires_at'];
+    final expires =
+        location?.discoveryUntil ??
+        (legacyExpiry == null ? null : wireTime(legacyExpiry));
     if (ready != actions.isEmpty ||
         actions.toSet().length != actions.length ||
-        (ready && expires == null)) {
+        (ready && (expires == null || location?.status.usable == false))) {
       invalidResponse();
     }
-    return DiscoveryStatus(ready, List.unmodifiable(actions), expires);
+    return DiscoveryStatus._(
+      List.unmodifiable(actions),
+      location,
+      expires,
+      serverDate,
+    );
   }
-  final bool ready;
+
+  bool get ready => requiredActions.isEmpty;
   final List<DiscoveryAction> requiredActions;
-  final DateTime? presenceExpiresAt;
+  final DiscoveryLocation? location;
+  final DateTime? discoveryUntil, serverDate;
+
+  DiscoveryStatus withAdditionalActions(Iterable<DiscoveryAction> actions) =>
+      DiscoveryStatus._(
+        List.unmodifiable({...requiredActions, ...actions}),
+        location,
+        discoveryUntil,
+        serverDate,
+      );
 }
 
 class FeedProfile {

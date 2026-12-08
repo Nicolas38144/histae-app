@@ -17,6 +17,10 @@ routes, forms, layout and behavior across features. Both run locally with fake t
 adapters from `test/support/`. The repository has no Flutter `integration_test/` suite for live devices
 or providers.
 
+[Discovery location tests](../test/discovery_location_test.dart) exercise the HTTP contract and Feed
+with a simulated location service and controllable time. They cover discovery between freshness and
+expiry, foreground return, rate limits, consent changes, account switching and distance labels.
+
 For a focused run, pass one or more files to `flutter test`. Useful starting points are
 [session and OTP](../test/session_test.dart), [HTTP failures](../test/api_client_test.dart),
 [discovery](../test/discovery_test.dart), [message recovery](../test/message_recovery_test.dart),

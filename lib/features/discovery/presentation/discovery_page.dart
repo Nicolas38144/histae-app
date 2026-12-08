@@ -56,7 +56,8 @@ class DiscoveryPage extends StatefulWidget {
   State<DiscoveryPage> createState() => _DiscoveryPageState();
 }
 
-class _DiscoveryPageState extends State<DiscoveryPage> {
+class _DiscoveryPageState extends State<DiscoveryPage>
+    with WidgetsBindingObserver {
   DiscoveryController get c => widget.controller;
   late final _key = c.session.resourceKey;
   late final _billing = BillingRepository(c.session);
@@ -145,6 +146,7 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Visibility is shared with Profile; do not notify an already mounted
     // sibling while PageView is constructing this page during layout.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -158,8 +160,24 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     c.deactivate(notify: false);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.resumed:
+        c.setForeground(true);
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        c.setForeground(false);
+      case AppLifecycleState.inactive:
+        // A system permission dialog can make the app briefly inactive.
+        break;
+    }
   }
 
   Future<void> _open(Widget page) async {
@@ -259,20 +277,30 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
   }
 
   Future<void> _locate() async {
-    if (!c.locationConsent) {
-      await _open(ConsentsPage(session: c.session));
-      return;
+    if (_opening || !c.canUpdateLocation) return;
+    setState(() {
+      _opening = true;
+      _message = null;
+    });
+    try {
+      if (!c.locationConsent) {
+        await _open(ConsentsPage(session: c.session));
+        return;
+      }
+      if (await confirmAction(
+            context,
+            AppStrings.of(context).messages.discoveryPageUseYourLocation,
+            AppStrings.of(context).messages.discoveryPageHistaeWillTakeAOneOff,
+            action: AppStrings.of(context)
+                .messages
+                .discoveryPageLocateThisDevice,
+          ) &&
+          mounted) {
+        await c.publishLocation();
+      }
+    } finally {
+      if (mounted) setState(() => _opening = false);
     }
-    if (!await confirmAction(
-          context,
-          AppStrings.of(context).messages.discoveryPageUseYourLocation,
-          AppStrings.of(context).messages.discoveryPageHistaeWillTakeAOneOff,
-          action: AppStrings.of(context).messages.discoveryPageLocateThisDevice,
-        ) ||
-        !mounted) {
-      return;
-    }
-    await c.publishLocation();
   }
 
   Future<void> _refreshFromPull() async {
@@ -377,18 +405,25 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
         if (detailsChanged) _scheduleProfileRefresh();
         final ready = !detailsChanged && c.ready;
         final profile = detailsChanged ? null : c.current;
-        final required = c.requiredActions;
+        final needsLocationConsent = c.requiredActions.contains(
+          DiscoveryAction.locationConsent,
+        );
+        final required = c.requiredActions
+            .where(
+              (action) =>
+                  action != DiscoveryAction.freshPresence ||
+                  !needsLocationConsent,
+            )
+            .toList();
         final text = AppStrings.of(context).messages;
         final showFeedStatus =
             ready && profile == null && !c.loading && c.failure == null;
         final showExhaustedState = showFeedStatus && c.exhausted;
         final feedAvailable =
             ready &&
+            c.canShowProfiles &&
             !_pullRefreshing &&
-            !c.locating &&
-            c.locationIssue == null &&
-            (c.pending == null || (c.sending && !c.uncertain)) &&
-            c.failure == null;
+            (c.pending == null || (c.sending && !c.uncertain));
         final showFeed = feedAvailable && profile != null;
         final enabled =
             !detailsChanged &&
@@ -421,12 +456,16 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
             !detailsChanged &&
             !ready &&
             required.contains(DiscoveryAction.freshPresence);
-        final locationFeedback = c.locationIssue == null
-            ? null
-            : DiscoveryLocationFeedback(
-                issue: c.locationIssue!,
+        final locationFeedback =
+            c.locating || c.locationIssue != null || c.locationFailure != null
+            ? DiscoveryLocationFeedback(
+                issue: c.locationIssue,
+                failure: c.locationFailure,
+                retrySeconds: c.locationRetrySeconds,
+                locating: c.locating,
                 onOpenSettings: enabled ? _openLocationSettings : null,
-              );
+              )
+            : null;
         final retryFeed = c.failure != null && c.pending == null;
         final statusBody = <Widget>[
           if (!detailsChanged &&
@@ -439,14 +478,22 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
                   .discoveryStringsThisPageHasExpiredRefreshProfiles,
             ),
           if (!detailsChanged && !ready && c.status != null) ...[
-            DiscoveryReadinessIntro(
-              paused: required.contains(DiscoveryAction.resumeDiscovery),
-            ),
+            if (!locationInCard || required.length > 1)
+              DiscoveryReadinessIntro(
+                paused: required.contains(DiscoveryAction.resumeDiscovery),
+              ),
             for (final action in required)
               DiscoveryReadinessCard(
                 action: action,
                 sensitiveAllowed: widget.profile.sensitiveAllowed,
-                onRepair: enabled && !_opening ? () => _repair(action) : null,
+                locationExpired: c.locationExpired,
+                onRepair:
+                    enabled &&
+                        !_opening &&
+                        (action != DiscoveryAction.freshPresence ||
+                            c.canUpdateLocation)
+                    ? () => _repair(action)
+                    : null,
                 feedback: action == DiscoveryAction.freshPresence
                     ? locationFeedback
                     : null,
@@ -465,7 +512,9 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
               uncertain: c.uncertain,
               onResume: enabled && c.canResume ? _retry : null,
             ),
-          if (c.busy || (detailsChanged && c.retrySeconds == 0)) ...[
+          if (c.loading ||
+              c.sending ||
+              (detailsChanged && c.retrySeconds == 0)) ...[
             const SizedBox(height: 16),
             LinearProgressIndicator(
               semanticsLabel: AppStrings.of(context)
@@ -474,11 +523,7 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
             ),
             const SizedBox(height: 12),
             Text(
-              c.locating
-                  ? AppStrings.of(context)
-                        .messages
-                        .discoveryPageFindingARecentLocation
-                  : c.sending
+              c.sending
                   ? AppStrings.of(context)
                         .messages
                         .discoveryPageSavingYourChoice
@@ -614,11 +659,12 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
                         enabled: enabled,
                         child: Text(text.discoveryPageRefreshFeed),
                       ),
-                      PopupMenuItem(
-                        value: 'location',
-                        enabled: enabled,
-                        child: Text(text.discoveryPageRefreshMyLocation),
-                      ),
+                      if (!locationInCard && !needsLocationConsent)
+                        PopupMenuItem(
+                          value: 'location',
+                          enabled: c.canUpdateLocation && enabled && !_opening,
+                          child: Text(text.discoveryPageRefreshMyLocation),
+                        ),
                       if (adCard == null && profile != null)
                         PopupMenuItem(
                           value: 'report',
@@ -662,6 +708,21 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
                                 child: FeedProfileTransition(child: card),
                               ),
                             ),
+                            if (locationFeedback != null || c.failure != null)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 24,
+                                ),
+                                child:
+                                    locationFeedback ??
+                                    Semantics(
+                                      liveRegion: true,
+                                      child: Text(
+                                        DiscoveryStrings(AppStrings.of(context))
+                                            .failure(c.failure!),
+                                      ),
+                                    ),
+                              ),
                             if (c.notice != null)
                               Padding(
                                 padding: const EdgeInsets.symmetric(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/l10n/app_strings.dart';
+import '../../../core/network/api_failure.dart';
 import '../../../core/theme/histae_tokens.dart';
 import '../../../core/widgets/editorial_card.dart';
 import '../../../core/widgets/histae_button.dart';
@@ -37,18 +38,21 @@ class DiscoveryReadinessCard extends StatelessWidget {
     required this.action,
     required this.onRepair,
     required this.sensitiveAllowed,
+    required this.locationExpired,
     this.feedback,
   });
   final DiscoveryAction action;
   final VoidCallback? onRepair;
   final bool sensitiveAllowed;
+  final bool locationExpired;
   final Widget? feedback;
 
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     final text = strings.messages;
-    final summary = DiscoveryStrings(strings).actionBody(action);
+    final summary = DiscoveryStrings(strings)
+        .actionBody(action, locationExpired: locationExpired);
     final section = switch (action) {
       DiscoveryAction.profile ||
       DiscoveryAction.biography => ProfileSection.introduction.describe(
@@ -82,7 +86,9 @@ class DiscoveryReadinessCard extends StatelessWidget {
         icon: Icons.location_on_outlined,
       ),
       DiscoveryAction.freshPresence => (
-        title: text.discoveryStringsARecentLocation,
+        title: locationExpired
+            ? text.discoveryLocationExpiredTitle
+            : text.discoveryLocationTitle,
         action: text.discoveryPageRefreshMyLocation,
         icon: Icons.location_on_outlined,
       ),
@@ -118,33 +124,53 @@ class DiscoveryLocationFeedback extends StatelessWidget {
   const DiscoveryLocationFeedback({
     super.key,
     required this.issue,
+    required this.failure,
+    required this.retrySeconds,
+    required this.locating,
     required this.onOpenSettings,
   });
 
-  final LocationIssue issue;
+  final LocationIssue? issue;
+  final ApiFailure? failure;
+  final int retrySeconds;
+  final bool locating;
   final VoidCallback? onOpenSettings;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Semantics(
-          liveRegion: true,
-          child: Text(DiscoveryStrings(AppStrings.of(context)).location(issue)),
-        ),
-      ),
-      if (issue == LocationIssue.deniedForever ||
-          issue == LocationIssue.disabled)
-        HistaeButton.outlined(
-          onPressed: onOpenSettings,
-          child: Text(
-            AppStrings.of(context).messages.discoveryPageOpenSettings,
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    final copy = DiscoveryStrings(strings);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (locating)
+          LinearProgressIndicator(
+            semanticsLabel: strings.messages.discoveryLocationFinding,
           ),
-        ),
-    ],
-  );
+        if (issue != null || failure != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                issue != null
+                    ? copy.location(issue!)
+                    : copy.locationUpdateFailure(failure!),
+              ),
+            ),
+          ),
+        if (retrySeconds > 0)
+          Text(strings.messages.appStringsTryAgainInS(retrySeconds)),
+        if (issue == LocationIssue.deniedForever ||
+            issue == LocationIssue.disabled)
+          HistaeButton.outlined(
+            onPressed: onOpenSettings,
+            child: Text(strings.messages.discoveryPageOpenSettings),
+          ),
+      ],
+    );
+  }
 }
 
 class DiscoveryPendingChoiceCard extends StatelessWidget {

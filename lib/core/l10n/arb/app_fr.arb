@@ -1187,7 +1187,7 @@
   "@discoveryPageUseYourLocation": {
     "description": "Interface: lib/features/discovery/presentation/discovery_page.dart"
   },
-  "discoveryPageHistaeWillTakeAOneOff": "Histae utilisera une mesure ponctuelle pour les rencontres à proximité. Aucun suivi en arrière-plan. Votre position exacte ne sera pas montrée aux autres personnes.",
+  "discoveryPageHistaeWillTakeAOneOff": "Histae relève votre position une seule fois pour vous proposer des profils à proximité. Seule une zone approximative est conservée. Aucun suivi en arrière-plan.",
   "@discoveryPageHistaeWillTakeAOneOff": {
     "description": "Interface: lib/features/discovery/presentation/discovery_page.dart"
   },
@@ -1227,8 +1227,8 @@
   "@discoveryPageLoadingDiscovery": {
     "description": "Interface: lib/features/discovery/presentation/discovery_page.dart"
   },
-  "discoveryPageFindingARecentLocation": "Nous cherchons les rencontres près de vous…",
-  "@discoveryPageFindingARecentLocation": {
+  "discoveryLocationFinding": "Recherche de votre position…",
+  "@discoveryLocationFinding": {
     "description": "Interface: lib/features/discovery/presentation/discovery_page.dart"
   },
   "discoveryPageSavingYourChoice": "Nous transmettons votre choix…",
@@ -1390,11 +1390,11 @@
   "@discoveryStringsDeviceLocationIsDisabledEnableIt": {
     "description": "Interface: lib/features/discovery/presentation/discovery_strings.dart"
   },
-  "discoveryStringsLocationAccessWasDeniedYouCan": "L’accès à la position a été refusé. Vous pourrez le redemander lorsque vous le souhaitez.",
+  "discoveryStringsLocationAccessWasDeniedYouCan": "Autorisez l’accès à votre position pour l’actualiser. Vous pouvez toujours consulter vos conversations.",
   "@discoveryStringsLocationAccessWasDeniedYouCan": {
     "description": "Interface: lib/features/discovery/presentation/discovery_strings.dart"
   },
-  "discoveryStringsAllowLocationAccessInYourDevice": "L’accès à la position doit être autorisé dans les réglages de l’appareil.",
+  "discoveryStringsAllowLocationAccessInYourDevice": "Autorisez la localisation dans les réglages de votre appareil pour actualiser votre position. Vos conversations restent accessibles.",
   "@discoveryStringsAllowLocationAccessInYourDevice": {
     "description": "Interface: lib/features/discovery/presentation/discovery_strings.dart"
   },
@@ -1438,8 +1438,20 @@
   "@discoveryStringsYourLocationChoice": {
     "description": "Interface: lib/features/discovery/presentation/discovery_strings.dart"
   },
-  "discoveryStringsARecentLocation": "Une position récente",
-  "@discoveryStringsARecentLocation": {
+  "discoveryLocationExpiredTitle": "Actualisez votre position",
+  "@discoveryLocationExpiredTitle": {
+    "description": "Copy for updating discovery location"
+  },
+  "discoveryLocationExpiredBody": "Vous pourrez à nouveau découvrir des personnes près de vous.",
+  "@discoveryLocationExpiredBody": {
+    "description": "Copy for updating discovery location"
+  },
+  "discoveryLocationUpdateLimited": "Vous venez de changer de zone. Patientez avant d’actualiser de nouveau votre position.",
+  "@discoveryLocationUpdateLimited": {
+    "description": "Copy for updating discovery location"
+  },
+  "discoveryLocationTitle": "Votre position",
+  "@discoveryLocationTitle": {
     "description": "Interface: lib/features/discovery/presentation/discovery_strings.dart"
   },
   "discoveryStringsAddYourFirstNameDateOf": "Ajoutez votre prénom, votre date de naissance et votre présentation.",
@@ -1462,16 +1474,16 @@
   "@discoveryStringsDecideWhetherHistaeCanUseYour": {
     "description": "Interface: lib/features/discovery/presentation/discovery_strings.dart"
   },
-  "discoveryStringsOneLocationReadingIsEnoughYour": "Une mesure ponctuelle suffit. Votre position exacte n’apparaît pas sur les profils.",
-  "@discoveryStringsOneLocationReadingIsEnoughYour": {
+  "discoveryLocationMissingBody": "Votre position nous permet de vous proposer des profils à proximité.",
+  "@discoveryLocationMissingBody": {
     "description": "Interface: lib/features/discovery/presentation/discovery_strings.dart"
   },
-  "discoveryStringsApproximateLocationUsedDistancesMayBe": "Position approximative utilisée. Les distances peuvent être moins précises.",
-  "@discoveryStringsApproximateLocationUsedDistancesMayBe": {
+  "discoveryLocationApproximateFix": "Votre position approximative a été utilisée.",
+  "@discoveryLocationApproximateFix": {
     "description": "Interface: lib/features/discovery/presentation/discovery_strings.dart"
   },
-  "discoveryStringsLocationSubmissionIsUncertainItsStatus": "L’envoi de la position reste incertain. Son état est relu auprès de Histae ; aucun renvoi automatique.",
-  "@discoveryStringsLocationSubmissionIsUncertainItsStatus": {
+  "discoveryLocationUpdateUnconfirmed": "Votre position n’a pas pu être confirmée. Vérifiez votre connexion, puis réessayez si nécessaire.",
+  "@discoveryLocationUpdateUnconfirmed": {
     "description": "Interface: lib/features/discovery/presentation/discovery_strings.dart"
   },
   "discoveryStringsThisProfileIsBlockedYouCan": "Ce profil est bloqué. Vous ne pourrez plus vous rencontrer ni échanger.",
@@ -3129,8 +3141,8 @@
       }
     }
   },
-  "distanceKm": "À {distance} km",
-  "@distanceKm": {
+  "discoveryApproximateDistance": "Dans un rayon d’environ {distance} km",
+  "@discoveryApproximateDistance": {
     "description": "Localized interface copy",
     "placeholders": {
       "distance": {
@@ -3753,7 +3765,7 @@
   "@helpFeedQuestion": {
     "description": "Local drafts, feed guidance, help, local match search and weekly renewal."
   },
-  "helpFeedAnswer": "Vérifiez les étapes indiquées dans le feed : votre profil, votre photo, vos préférences, vos consentements et une position récente. Si tout est prêt, aucun autre profil compatible n’est peut-être disponible pour le moment. Vous pouvez ajuster vos préférences ou actualiser le feed.",
+  "helpFeedAnswer": "Vérifiez les étapes indiquées dans le feed, comme le profil, la photo, les préférences et la localisation. Si tout est prêt, aucun profil compatible n’est peut-être disponible pour le moment. Vous pouvez ajuster vos préférences ou actualiser le feed.",
   "@helpFeedAnswer": {
     "description": "Local drafts, feed guidance, help, local match search and weekly renewal."
   },

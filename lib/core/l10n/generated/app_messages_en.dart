@@ -1050,7 +1050,7 @@ class AppMessagesEn extends AppMessages {
 
   @override
   String get discoveryPageHistaeWillTakeAOneOff =>
-      'Histae will take a one-off location reading for nearby encounters. No background tracking. Your exact location will not be shown to others.';
+      'Histae takes a one-off location reading to suggest nearby profiles. Only an approximate area is kept. There’s no background tracking.';
 
   @override
   String get discoveryPageLocateThisDevice => 'Locate this device';
@@ -1083,7 +1083,7 @@ class AppMessagesEn extends AppMessages {
   String get discoveryPageLoadingDiscovery => 'Loading discovery';
 
   @override
-  String get discoveryPageFindingARecentLocation => 'Finding people near you…';
+  String get discoveryLocationFinding => 'Finding your location…';
 
   @override
   String get discoveryPageSavingYourChoice => 'Sending your choice…';
@@ -1221,11 +1221,11 @@ class AppMessagesEn extends AppMessages {
 
   @override
   String get discoveryStringsLocationAccessWasDeniedYouCan =>
-      'Location access was denied. You can request it again whenever you wish.';
+      'Allow location access to update your position. You can still open your conversations.';
 
   @override
   String get discoveryStringsAllowLocationAccessInYourDevice =>
-      'Allow location access in your device settings.';
+      'Allow location access in your device settings to update your position. You can still open your conversations.';
 
   @override
   String get discoveryStringsYourLocationWasNotFoundIn =>
@@ -1262,7 +1262,18 @@ class AppMessagesEn extends AppMessages {
   String get discoveryStringsYourLocationChoice => 'Your location choice';
 
   @override
-  String get discoveryStringsARecentLocation => 'A recent location';
+  String get discoveryLocationExpiredTitle => 'Update your location';
+
+  @override
+  String get discoveryLocationExpiredBody =>
+      'You’ll be able to discover people near you again.';
+
+  @override
+  String get discoveryLocationUpdateLimited =>
+      'You recently changed areas. Wait a little before updating your location again.';
+
+  @override
+  String get discoveryLocationTitle => 'Your location';
 
   @override
   String get discoveryStringsAddYourFirstNameDateOf =>
@@ -1285,16 +1296,16 @@ class AppMessagesEn extends AppMessages {
       'Decide whether Histae can use your location for nearby encounters.';
 
   @override
-  String get discoveryStringsOneLocationReadingIsEnoughYour =>
-      'One location reading is enough. Your exact location is not shown on profiles.';
+  String get discoveryLocationMissingBody =>
+      'Your location helps us suggest profiles near you.';
 
   @override
-  String get discoveryStringsApproximateLocationUsedDistancesMayBe =>
-      'Approximate location used. Distances may be less accurate.';
+  String get discoveryLocationApproximateFix =>
+      'We used your approximate location.';
 
   @override
-  String get discoveryStringsLocationSubmissionIsUncertainItsStatus =>
-      'Location submission is uncertain. Its status is being checked with Histae; it will not be resent automatically.';
+  String get discoveryLocationUpdateUnconfirmed =>
+      'We couldn’t confirm your location update. Check your connection and try again if needed.';
 
   @override
   String get discoveryStringsThisProfileIsBlockedYouCan =>
@@ -2643,8 +2654,8 @@ class AppMessagesEn extends AppMessages {
   }
 
   @override
-  String distanceKm(String distance) {
-    return '$distance km away';
+  String discoveryApproximateDistance(String distance) {
+    return 'Within about $distance km';
   }
 
   @override
@@ -3294,7 +3305,7 @@ class AppMessagesEn extends AppMessages {
 
   @override
   String get helpFeedAnswer =>
-      'Check the steps shown in your feed: your profile, photo, preferences, consents and a recent location. If everything is ready, there may be no other compatible profiles available right now. You can adjust your preferences or refresh the feed.';
+      'Check the steps shown in your feed, such as your profile, photo, preferences and location. If everything is ready, there may be no compatible profiles available right now. You can adjust your preferences or refresh the feed.';
 
   @override
   String get helpPhotoQuestion => 'Who can see my photo?';

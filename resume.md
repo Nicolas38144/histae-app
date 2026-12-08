@@ -21,10 +21,12 @@ The profile contains identity, an introduction, traits and up to three ordered a
 replaces the list. Owners see moderation state, while public views use the approved text. The owner's
 preview shows their photo with a reminder that it stays private in the Feed.
 
-A private photo and recent location are among the discovery prerequisites. The Feed explains what is
-missing and offers an explicit location action when needed. Camera or gallery selection opens a crop
-with a live avatar preview. Confirming the crop stages the image. Save uploads it. Pausing discovery
-hides new profiles and likes while keeping conversations accessible.
+A private photo and valid discovery area are among the Feed prerequisites. The Feed keeps working
+while the area is valid. When an update is needed, it explains why and offers the location action.
+The same action is available in the Feed menu after a move. Candidate distances are approximate.
+Camera or gallery selection opens a crop with a live avatar preview. Confirming the crop stages the
+image. Save uploads it. Pausing discovery hides new profiles and likes while keeping conversations
+accessible.
 
 The reading delay unlocks like and pass. The buttons provide the same actions as double tap to like and
 the upward gesture at the end of a profile to pass. Reporting and blocking remain available during

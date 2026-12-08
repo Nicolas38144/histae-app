@@ -87,21 +87,23 @@ class DeviceLocation implements LocationSource {
       }
       final accuracy = await Geolocator.getLocationAccuracy();
       _check(cancellation);
+      // Discovery needs the current area. The API reduces each fix to a zone.
+      const desiredAccuracy = LocationAccuracy.medium;
       final LocationSettings settings = android
           ? AndroidSettings(
-              accuracy: LocationAccuracy.high,
+              accuracy: desiredAccuracy,
               maxUpdateAge: Duration.zero,
               timeLimit: const Duration(seconds: 25),
             )
           : defaultTargetPlatform == TargetPlatform.iOS
           ? AppleSettings(
-              accuracy: LocationAccuracy.high,
+              accuracy: desiredAccuracy,
               allowBackgroundLocationUpdates: false,
               pauseLocationUpdatesAutomatically: true,
               timeLimit: const Duration(seconds: 25),
             )
           : const LocationSettings(
-              accuracy: LocationAccuracy.high,
+              accuracy: desiredAccuracy,
               timeLimit: Duration(seconds: 25),
             );
       final first = Completer<Position>();

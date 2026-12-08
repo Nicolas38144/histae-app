@@ -69,6 +69,7 @@ abstract interface class AuthenticatedSession implements Listenable {
     required int expectedStatus,
     required bool replayAfterRefresh,
     RequestCancellation? cancellation,
+    void Function(DateTime)? onServerDate,
   });
 
   Future<ApiEventStream> openEvents(RequestCancellation cancellation);
