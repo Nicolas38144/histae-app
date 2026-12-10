@@ -86,13 +86,17 @@ class DeviceLocation implements LocationSource {
           permission != LocationPermission.whileInUse) {
         throw const LocationFailure(LocationIssue.denied);
       }
-      final accuracy = await Geolocator.getLocationAccuracy();
-      final approximate = accuracy == LocationAccuracyStatus.reduced;
+      final approximate =
+          await Geolocator.getLocationAccuracy() ==
+          LocationAccuracyStatus.reduced;
       _check(cancellation);
-      if (android) {
-        return await _readAndroidFix(cancellation, approximate: approximate);
-      }
-      final settings = defaultTargetPlatform == TargetPlatform.iOS
+      final settings = android
+          ? AndroidSettings(
+              accuracy: LocationAccuracy.high,
+              maxUpdateAge: Duration.zero,
+              timeLimit: _fixTimeout,
+            )
+          : defaultTargetPlatform == TargetPlatform.iOS
           ? AppleSettings(
               accuracy: LocationAccuracy.medium,
               allowBackgroundLocationUpdates: false,
@@ -117,38 +121,6 @@ class DeviceLocation implements LocationSource {
     }
   }
 
-  Future<LocationFix> _readAndroidFix(
-    RequestCancellation cancellation, {
-    required bool approximate,
-  }) async {
-    try {
-      return await _readFix(
-        _androidSettings(LocationAccuracy.medium),
-        cancellation,
-        approximate: approximate,
-      );
-    } catch (error) {
-      if (error is! TimeoutException &&
-          error is! PositionUpdateException &&
-          (error is! LocationFailure || error.issue != LocationIssue.stale)) {
-        rethrow;
-      }
-      // Android still limits the result to the accuracy the user granted.
-      return _readFix(
-        _androidSettings(LocationAccuracy.high),
-        cancellation,
-        approximate: approximate,
-      );
-    }
-  }
-
-  AndroidSettings _androidSettings(LocationAccuracy accuracy) =>
-      AndroidSettings(
-        accuracy: accuracy,
-        maxUpdateAge: Duration.zero,
-        timeLimit: _fixTimeout,
-      );
-
   Future<LocationFix> _readFix(
     LocationSettings settings,
     RequestCancellation cancellation, {
@@ -156,8 +128,8 @@ class DeviceLocation implements LocationSource {
   }) async {
     _check(cancellation);
     final first = Completer<Position>();
-    final subscription = Geolocator.getPositionStream(locationSettings: settings)
-        .listen(
+    final subscription =
+        Geolocator.getPositionStream(locationSettings: settings).listen(
           (position) {
             if (!first.isCompleted) first.complete(position);
           },

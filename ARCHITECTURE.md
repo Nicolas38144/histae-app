@@ -68,10 +68,12 @@ applies to those app-owned copies. A user can retain a copy shared to another ap
 ## Permissions and native services
 
 Location requires the applicable account consent and the OS grant. An explicit Feed action requests
-one cancellable fix with medium accuracy and submits it to the presence route. The app keeps the
-confirmed area status and deadlines in memory for the current session. It discards the fix after the
-request and cancels native collection on backgrounding, consent change or sign-out. Android can prompt
-to enable location services, while iOS and devices without a native resolution prompt offer settings.
+one cancellable fix and submits it to the presence route. Android requests high accuracy from the
+start, while iOS requests medium accuracy. Acquisition has a 25-second timeout and respects the
+permission granted by the OS. The app keeps the confirmed area status and deadlines in memory for the
+current session. It discards the fix after the request and cancels native collection on backgrounding,
+consent change or sign-out. Android can prompt to enable location services, while iOS and devices
+without a native resolution prompt offer settings.
 The [Feed contract](docs/api.md#discovery-area) describes expiry and foreground checks.
 
 Camera and photo selection use platform pickers. Cancelling leaves the current photo or staged edit

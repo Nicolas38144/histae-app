@@ -8,22 +8,15 @@ import 'package:histae_app/features/discovery/data/device_location.dart';
 
 class _Device extends GeolocatorPlatform {
   final started = Completer<void>();
-  final retryStarted = Completer<void>();
   late final positions = StreamController<Position>(
-    onCancel: () => cancellations++,
-  );
-  late final retryPositions = StreamController<Position>(
     onCancel: () => cancellations++,
   );
   LocationPermission permission = LocationPermission.whileInUse;
   LocationAccuracyStatus accuracy = LocationAccuracyStatus.precise;
-  int serviceChecks = 0, permissionChecks = 0, cancellations = 0;
+  int serviceChecks = 0, permissionChecks = 0, requests = 0, cancellations = 0;
   LocationSettings? settings;
 
-  void dispose() {
-    unawaited(positions.close());
-    unawaited(retryPositions.close());
-  }
+  void dispose() => unawaited(positions.close());
 
   @override
   Future<bool> isLocationServiceEnabled() async {
@@ -43,11 +36,8 @@ class _Device extends GeolocatorPlatform {
   @override
   Stream<Position> getPositionStream({LocationSettings? locationSettings}) {
     settings = locationSettings;
-    if (started.isCompleted) {
-      retryStarted.complete();
-      return retryPositions.stream;
-    }
-    started.complete();
+    requests++;
+    if (!started.isCompleted) started.complete();
     return positions.stream;
   }
 }
@@ -81,63 +71,63 @@ void main() {
     device.dispose();
   });
 
-  test(
-    'Android reaches native service activation and takes one fresh fix',
-    () async {
-      final locating = DeviceLocation().locate(RequestCancellation());
-      await device.started.future;
-      expect(device.serviceChecks, 0);
-      final settings = device.settings! as AndroidSettings;
-      expect(settings.forceLocationManager, isFalse);
-      expect(settings.foregroundNotificationConfig, isNull);
-      expect(settings.maxUpdateAge, Duration.zero);
-      expect(settings.accuracy, LocationAccuracy.medium);
-      device.positions.add(_position());
-      final fix = await locating;
-      expect(fix.freshAt(DateTime.now()), isTrue);
-      expect(device.cancellations, 1);
-    },
-  );
-
-  test('Android retries a timeout with the current permission', () async {
+  test('Android requests one fresh fix in high accuracy with the granted permission', () async {
     device.accuracy = LocationAccuracyStatus.reduced;
     final locating = DeviceLocation().locate(RequestCancellation());
     await device.started.future;
-    device.positions.addError(TimeoutException('no fresh position'));
-    await device.retryStarted.future;
+    expect(device.serviceChecks, 0);
     final settings = device.settings! as AndroidSettings;
-    expect(settings.accuracy, LocationAccuracy.high);
+    expect(settings.forceLocationManager, isFalse);
+    expect(settings.foregroundNotificationConfig, isNull);
     expect(settings.maxUpdateAge, Duration.zero);
-    expect(device.cancellations, 1);
-    expect(device.permissionChecks, 1);
-
-    device.retryPositions.add(_position());
+    expect(settings.accuracy, LocationAccuracy.high);
+    expect(settings.timeLimit, const Duration(seconds: 25));
+    device.positions.add(_position());
     final fix = await locating;
+    expect(fix.freshAt(DateTime.now()), isTrue);
     expect(fix.approximate, isTrue);
-    expect(device.cancellations, 2);
+    expect(device.permissionChecks, 1);
+    expect(device.requests, 1);
+    expect(device.cancellations, 1);
   });
 
-  test('Android retries a stale fix and honors cancellation', () async {
-    final scope = RequestCancellation();
-    final locating = DeviceLocation().locate(scope);
+  test('Android closes the only request when its timeout expires', () async {
+    final locating = DeviceLocation().locate(RequestCancellation());
     final failure = expectLater(
       locating,
       throwsA(
         isA<LocationFailure>().having(
           (e) => e.issue,
           'issue',
-          LocationIssue.cancelled,
+          LocationIssue.timeout,
+        ),
+      ),
+    );
+    await device.started.future;
+    expect(device.settings!.timeLimit, const Duration(seconds: 25));
+    device.positions.addError(TimeoutException('no fresh position'));
+    await failure;
+    expect(device.requests, 1);
+    expect(device.cancellations, 1);
+  });
+
+  test('Android rejects a stale fix without restarting the request', () async {
+    final locating = DeviceLocation().locate(RequestCancellation());
+    final failure = expectLater(
+      locating,
+      throwsA(
+        isA<LocationFailure>().having(
+          (e) => e.issue,
+          'issue',
+          LocationIssue.stale,
         ),
       ),
     );
     await device.started.future;
     device.positions.add(_position(age: const Duration(minutes: 3)));
-    await device.retryStarted.future;
-    final settings = device.settings! as AndroidSettings;
-    expect(settings.accuracy, LocationAccuracy.high);
-    scope.cancel();
     await failure;
-    expect(device.cancellations, 2);
+    expect(device.requests, 1);
+    expect(device.cancellations, 1);
   });
 
   test('declining native activation returns a disabled issue and closes the stream', () async {
@@ -155,8 +145,8 @@ void main() {
     await device.started.future;
     device.positions.addError(const LocationServiceDisabledException());
     await failure;
+    expect(device.requests, 1);
     expect(device.cancellations, 1);
-    expect(device.retryStarted.isCompleted, isFalse);
   });
 
   test('cancellation during native activation cancels acquisition', () async {
