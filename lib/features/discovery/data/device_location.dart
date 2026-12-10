@@ -55,13 +55,14 @@ abstract class LocationSource {
 }
 
 class DeviceLocation implements LocationSource {
+  static const _fixTimeout = Duration(seconds: 25);
+
   void _check(RequestCancellation scope) {
     if (scope.isCancelled) throw const LocationFailure(LocationIssue.cancelled);
   }
 
   @override
   Future<LocationFix> locate(RequestCancellation cancellation) async {
-    StreamSubscription<Position>? subscription;
     try {
       _check(cancellation);
       final android =
@@ -86,55 +87,23 @@ class DeviceLocation implements LocationSource {
         throw const LocationFailure(LocationIssue.denied);
       }
       final accuracy = await Geolocator.getLocationAccuracy();
+      final approximate = accuracy == LocationAccuracyStatus.reduced;
       _check(cancellation);
-      // Discovery needs the current area. The API reduces each fix to a zone.
-      const desiredAccuracy = LocationAccuracy.medium;
-      final LocationSettings settings = android
-          ? AndroidSettings(
-              accuracy: desiredAccuracy,
-              maxUpdateAge: Duration.zero,
-              timeLimit: const Duration(seconds: 25),
-            )
-          : defaultTargetPlatform == TargetPlatform.iOS
+      if (android) {
+        return await _readAndroidFix(cancellation, approximate: approximate);
+      }
+      final settings = defaultTargetPlatform == TargetPlatform.iOS
           ? AppleSettings(
-              accuracy: desiredAccuracy,
+              accuracy: LocationAccuracy.medium,
               allowBackgroundLocationUpdates: false,
               pauseLocationUpdatesAutomatically: true,
-              timeLimit: const Duration(seconds: 25),
+              timeLimit: _fixTimeout,
             )
           : const LocationSettings(
-              accuracy: desiredAccuracy,
-              timeLimit: Duration(seconds: 25),
+              accuracy: LocationAccuracy.medium,
+              timeLimit: _fixTimeout,
             );
-      final first = Completer<Position>();
-      subscription = Geolocator.getPositionStream(locationSettings: settings)
-          .listen(
-            (position) {
-              if (!first.isCompleted) first.complete(position);
-            },
-            onError: (Object error) {
-              if (!first.isCompleted) first.completeError(error);
-            },
-          );
-      // One fix only. Cancellation stops the native subscription on leave,
-      // backgrounding, consent changes or logout. No last-known location.
-      final position = await Future.any<Position>([
-        first.future,
-        cancellation.whenCancelled.then<Position>(
-          (_) => throw const LocationFailure(LocationIssue.cancelled),
-        ),
-      ]).timeout(const Duration(seconds: 25));
-      _check(cancellation);
-      final fix = LocationFix(
-        position.latitude,
-        position.longitude,
-        position.timestamp,
-        approximate: accuracy == LocationAccuracyStatus.reduced,
-      );
-      if (!fix.freshAt(DateTime.now())) {
-        throw const LocationFailure(LocationIssue.stale);
-      }
-      return fix;
+      return await _readFix(settings, cancellation, approximate: approximate);
     } on LocationFailure {
       rethrow;
     } on TimeoutException {
@@ -145,8 +114,77 @@ class DeviceLocation implements LocationSource {
       throw const LocationFailure(LocationIssue.denied);
     } catch (_) {
       throw const LocationFailure(LocationIssue.unavailable);
+    }
+  }
+
+  Future<LocationFix> _readAndroidFix(
+    RequestCancellation cancellation, {
+    required bool approximate,
+  }) async {
+    try {
+      return await _readFix(
+        _androidSettings(LocationAccuracy.medium),
+        cancellation,
+        approximate: approximate,
+      );
+    } catch (error) {
+      if (error is! TimeoutException &&
+          error is! PositionUpdateException &&
+          (error is! LocationFailure || error.issue != LocationIssue.stale)) {
+        rethrow;
+      }
+      // Android still limits the result to the accuracy the user granted.
+      return _readFix(
+        _androidSettings(LocationAccuracy.high),
+        cancellation,
+        approximate: approximate,
+      );
+    }
+  }
+
+  AndroidSettings _androidSettings(LocationAccuracy accuracy) =>
+      AndroidSettings(
+        accuracy: accuracy,
+        maxUpdateAge: Duration.zero,
+        timeLimit: _fixTimeout,
+      );
+
+  Future<LocationFix> _readFix(
+    LocationSettings settings,
+    RequestCancellation cancellation, {
+    required bool approximate,
+  }) async {
+    _check(cancellation);
+    final first = Completer<Position>();
+    final subscription = Geolocator.getPositionStream(locationSettings: settings)
+        .listen(
+          (position) {
+            if (!first.isCompleted) first.complete(position);
+          },
+          onError: (Object error) {
+            if (!first.isCompleted) first.completeError(error);
+          },
+        );
+    try {
+      final position = await Future.any<Position>([
+        first.future,
+        cancellation.whenCancelled.then<Position>(
+          (_) => throw const LocationFailure(LocationIssue.cancelled),
+        ),
+      ]).timeout(_fixTimeout);
+      _check(cancellation);
+      final fix = LocationFix(
+        position.latitude,
+        position.longitude,
+        position.timestamp,
+        approximate: approximate,
+      );
+      if (!fix.freshAt(DateTime.now())) {
+        throw const LocationFailure(LocationIssue.stale);
+      }
+      return fix;
     } finally {
-      await subscription?.cancel();
+      await subscription.cancel();
     }
   }
 
