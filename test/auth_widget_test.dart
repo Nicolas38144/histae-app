@@ -221,6 +221,15 @@ void main() {
         find.textContaining('Nous n’avons pas pu confirmer la demande.'),
         findsOneWidget,
       );
+      expect(
+        find.ancestor(
+          of: find.textContaining('Nous n’avons pas pu confirmer la demande.'),
+          matching: find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.liveRegion == true,
+          ),
+        ),
+        findsOneWidget,
+      );
       await revealAndTap(tester, find.text('Réessayer la demande'));
       expect(keys, hasLength(2));
       expect(keys.first, isNotNull);

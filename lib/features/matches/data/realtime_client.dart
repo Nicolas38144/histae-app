@@ -28,7 +28,8 @@ class MobileSignal {
 // multiline data. Incomplete frames are discarded on disconnect, never replayed.
 
 class MobileEventDecoder {
-  String _line = '', _event = '', _id = '';
+  final _line = StringBuffer();
+  String _event = '', _id = '';
   final _data = <String>[];
   int _size = 0;
   bool _cr = false, _first = true;
@@ -49,7 +50,7 @@ class MobileEventDecoder {
         final signal = _consumeLine();
         if (signal != null) signals.add(signal);
       } else {
-        _line += String.fromCharCode(c);
+        _line.writeCharCode(c);
         if (_line.length > 16384) {
           throw const ApiFailure(ApiFailureKind.invalidResponse);
         }
@@ -69,8 +70,8 @@ class MobileEventDecoder {
   }
 
   MobileSignal? _consumeLine() {
-    final line = _line;
-    _line = '';
+    final line = _line.toString();
+    _line.clear();
     if (line.isEmpty) {
       final event = _event, id = _id, data = _data.join('\n');
       _event = '';
@@ -180,11 +181,13 @@ class RealtimeClient {
         await for (final chunk in stream.bytes.transform(utf8.decoder)) {
           if (life.isCancelled || !_wanted || _disposed) break;
           for (final signal in decoder.add(chunk)) {
+            if (life.isCancelled) break;
             if (signal.id case final id?) {
               if (!_recent.add(id)) continue;
               if (_recent.length > 128) _recent.remove(_recent.first);
             }
             if (signal.type == 'connected') onState?.call(true, null);
+            if (life.isCancelled) break;
             onSignal?.call(signal);
           }
         }
@@ -212,10 +215,10 @@ class RealtimeClient {
       );
       final retry =
           failure?.retryAt?.difference(DateTime.now()) ?? Duration.zero;
-      final elapsed = Completer<void>();
-      final timer = Timer(retry > backoff ? retry : backoff, elapsed.complete);
+      final delay = RequestCancellation.linked(life);
+      final timer = Timer(retry > backoff ? retry : backoff, delay.cancel);
       try {
-        await Future.any([elapsed.future, life.whenCancelled]);
+        await delay.whenCancelled;
       } finally {
         timer.cancel();
       }

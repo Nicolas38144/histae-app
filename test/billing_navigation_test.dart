@@ -50,12 +50,12 @@ void main() {
       );
       addTearDown(c.dispose);
       final plans = catalogJson();
-      (plans['plans'] as List).firstWhere(
+      (plans['plans'] as List).cast<Map<String, dynamic>>().firstWhere(
         (p) => p['code'] == 'premium',
       )['annual_price_cents'] = 12345;
-      final annualOffer = (plans['offers'] as List).firstWhere(
-        (p) => p['billing_period'] == 'annual',
-      );
+      final annualOffer = (plans['offers'] as List)
+          .cast<Map<String, dynamic>>()
+          .firstWhere((p) => p['billing_period'] == 'annual');
       annualOffer['price_cents'] = 12345;
       final annualChoice = 'Choisir ${annualOffer['display_name']}';
       final catalog = CatalogRepository(

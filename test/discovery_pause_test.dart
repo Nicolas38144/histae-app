@@ -73,7 +73,8 @@ void main() {
       if (r.url.path.endsWith('/discovery-settings')) {
         if (r.method == 'PATCH') {
           writes++;
-          paused = jsonDecode(r.body)['paused'] as bool;
+          paused =
+              (jsonDecode(r.body) as Map<String, dynamic>)['paused'] as bool;
           if (pending != null) return pending.future;
           if (lostResponse) return apiError(503, 'service_unavailable');
         }
@@ -122,7 +123,8 @@ void main() {
       final session = testSession((r) async {
         if (r.url.path.endsWith('/discovery-settings')) {
           if (r.method == 'PATCH') {
-            paused = jsonDecode(r.body)['paused'] as bool;
+            paused =
+                (jsonDecode(r.body) as Map<String, dynamic>)['paused'] as bool;
             writes.add(paused);
           }
           return jsonResponse({'paused': paused});

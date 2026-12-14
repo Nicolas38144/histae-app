@@ -39,9 +39,10 @@ invalidate affected reads even if the response is lost.
 
 The outbox stores a submitted message's match, text and original key before sending it. Messages go
 out in order while the composer stays editable. Server confirmation removes the pending send.
-[MessageRetryScheduler](lib/features/matches/application/message_retry_scheduler.dart) limits retries
-and cancels work on suspension. Reopening a chat or reconnecting can resume a recoverable send. When
-handling a lost response, refresh the affected conversation so the user can keep working in it.
+After a network failure, [MessageRetryScheduler](lib/features/matches/application/message_retry_scheduler.dart)
+schedules up to four retries after 2, 5, 10 and 20 seconds. Reconnecting can bring the next attempt
+forward. It uses the same key and counts toward the same limit. Suspension cancels the timer.
+Reopening the conversation checks its current state before resuming the outbox.
 
 ## Private data
 
@@ -55,11 +56,20 @@ language and reading settings have their own stores. See
 
 Private photos use signed URLs and a separate [downloader](lib/core/network/signed_photo_loader.dart)
 that sends no API credentials and follows no redirects. HTTPS applies outside the
-[debug storage exception](docs/configuration.md#signed-photo-urls-in-development). If a link expires,
-the app can reload the owning resource once while access is valid. The
-[photo cache](lib/core/media/private_photo_cache.dart) keeps authorized images in memory and drops
-them on backgrounding, sign-out or loss of access. Cropping prepares a JPEG with metadata stripped.
-Saving uploads it and preserves the staged bytes for a supported retry.
+[debug storage exception](docs/configuration.md#signed-photo-urls-in-development). A stale link or a
+storage response of 401, 403 or 410 can trigger one fresh read of the owner's or match's photo grant.
+The app checks access again before downloading. Network errors, cancellations and invalid images
+do not trigger that read.
+
+The downloader limits a file to 5,000,000 bytes and checks JPEG, PNG or WebP signatures against
+the declared media type when present. Flutter validates the image during decoding. Each
+[photo cache](lib/core/media/private_photo_cache.dart) budgets the file plus one RGBA frame at the
+requested dimensions. The default 8 MiB limit applies to retained entries in that cache. Visible
+widgets, temporary buffers and the engine can use additional memory. Backgrounding, sign-out and
+access revocation invalidate cached images and pending work.
+
+Cropping prepares a JPEG with metadata stripped. Saving uploads it and preserves the staged bytes
+for a supported retry.
 
 Android uses `FLAG_SECURE` and masks the Recents view. iOS masks the app switcher and detected capture,
 while still allowing an active screenshot. The app cleans up its temporary export files. Copies the

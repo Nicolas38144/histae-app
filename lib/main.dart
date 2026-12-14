@@ -7,9 +7,11 @@ import 'core/l10n/locale_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   final locale = LocaleController(store: const SecureLocalePreferenceStore());
-  await locale.restore();
+  await Future.wait([
+    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]),
+    locale.restore(),
+  ]);
   final dependencies = await bootstrap(locale: locale);
   await dependencies.reading?.load();
   runApp(

@@ -181,9 +181,13 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
   Future<void> start() => _start ??= _restore();
 
   Future<void> _restore() async {
+    if (hasSession || _establishing || _loggingOut || _disposed) return;
+    final generation = _generation;
+    bool stale() => !_canAuthorize(generation) || _establishing;
     try {
-      final record = SessionRecord.decode(await _vault.read());
-      if (_disposed) return;
+      final raw = await _vault.read();
+      if (stale() || hasSession) return;
+      final record = SessionRecord.decode(raw);
       if (record == null || record.phase == 'signed_out') {
         phase = SessionPhase.signedOut;
       } else if (record.origin == _origin && record.phase == 'closing') {
@@ -197,6 +201,7 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
         if (hasSession) await synchronize();
       }
     } on ApiFailure catch (error) {
+      if (stale()) return;
       if (_pendingRefresh != null) {
         phase = error.kind == ApiFailureKind.secureStorage
             ? SessionPhase.storageFailure
@@ -210,6 +215,7 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
         await _invalidate(error);
       }
     } catch (_) {
+      if (stale()) return;
       phase = SessionPhase.storageFailure;
       failure = const ApiFailure(ApiFailureKind.secureStorage);
     }
@@ -217,26 +223,34 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
   }
 
   Future<void> establish(TokenPair tokens) async {
-    if (_disposed || _establishing || _loggingOut || hasSession) return;
+    if (_disposed ||
+        _establishing ||
+        _loggingOut ||
+        _rotation != null ||
+        hasSession) {
+      return;
+    }
+    final generation = _generation;
     _establishing = true;
     failure = null;
     notice = null;
     try {
-      await _write('ready', tokens.refreshToken);
-      if (_disposed) return;
+      await _write('ready', tokens.refreshToken, null, generation);
+      if (!_canAuthorize(generation)) return;
       _generation++;
       _scope.cancel();
       _scope = RequestCancellation();
       _tokens = tokens;
       await synchronize();
     } on ApiFailure catch (error) {
+      if (!_canAuthorize(generation)) return;
       // Do not publish credentials if their secure persistence failed.
       try {
         await repository.logout(tokens);
       } on ApiFailure {
         /* Best effort. */
       }
-      await _invalidate(error);
+      if (_canAuthorize(generation)) await _invalidate(error);
     } finally {
       _establishing = false;
     }
@@ -322,6 +336,9 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
   }) async {
     final generation = _generation;
     final requestLanguage = language ?? this.language;
+    if (cancellation?.isCancelled == true) {
+      throw const ApiFailure(ApiFailureKind.cancelled);
+    }
     if (_rotation case final pending?) await pending;
     // A sealed refresh can still be in memory during terminal closure.
     // Recovering it here would overwrite the durable closing marker.
@@ -337,13 +354,6 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
       throw const ApiFailure(ApiFailureKind.unauthenticated);
     }
     final scope = _scope;
-    final combined = RequestCancellation();
-    unawaited(
-      Future.any([
-        scope.whenCancelled,
-        if (cancellation != null) cancellation.whenCancelled,
-      ]).then((_) => combined.cancel()),
-    );
     Future<Object?> send(TokenPair tokens) async {
       if (scope.isCancelled || (cancellation?.isCancelled ?? false)) {
         throw const ApiFailure(ApiFailureKind.cancelled);
@@ -351,13 +361,15 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
       final result = download
           ? await repository.api.openDataExport(
               bearer: tokens.accessToken,
-              cancellation: combined,
+              cancellation: cancellation ?? scope,
+              sessionScope: scope,
               assistedExportId: query?['assisted_export_id'],
             )
           : events
           ? await repository.api.openEvents(
               bearer: tokens.accessToken,
-              cancellation: combined,
+              cancellation: cancellation ?? scope,
+              sessionScope: scope,
             )
           : await repository.api.requestJson(
               method,
@@ -368,11 +380,12 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
               photo: photo,
               idempotencyKey: idempotencyKey,
               bearer: tokens.accessToken,
-              cancellation: combined,
+              cancellation: cancellation,
+              sessionScope: scope,
               expectedStatus: expectedStatus,
               onServerDate: onServerDate,
             );
-      if (!_canAuthorize(generation)) {
+      if (!_canAuthorize(generation) || cancellation?.isCancelled == true) {
         if (result is ApiEventStream) result.close();
         throw const ApiFailure(ApiFailureKind.cancelled);
       }
@@ -386,6 +399,9 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
       if (error.statusCode == 401 &&
           error.code == 'invalid_or_expired_access_token' &&
           replayAfterRefresh) {
+        if (cancellation?.isCancelled == true) {
+          throw const ApiFailure(ApiFailureKind.cancelled);
+        }
         if (_tokens?.accessToken == used.accessToken) {
           await _rotate(used.refreshToken);
         }

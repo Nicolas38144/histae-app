@@ -125,7 +125,7 @@ class _PreferencesEditorState extends ProfileEditorState<PreferencesEditor> {
     ],
     saveEnabled: controller.preferences == null || hasUnsavedChanges,
     saveInFooter: true,
-    save: () {
+    save: () async {
       final p = Preferences(min, max, distance, looking ?? '');
       final error = p.validate();
       if (error != null) {
@@ -134,7 +134,7 @@ class _PreferencesEditorState extends ProfileEditorState<PreferencesEditor> {
         });
         return;
       }
-      submit(() => controller.savePreferences(p));
+      await submit(() => controller.savePreferences(p));
     },
   );
 }

@@ -141,7 +141,10 @@ void main() {
     var paused = false;
     final session = testSession((r) async {
       if (r.url.path.endsWith('/discovery-settings')) {
-        if (r.method == 'PATCH') paused = jsonDecode(r.body)['paused'] as bool;
+        if (r.method == 'PATCH') {
+          paused =
+              (jsonDecode(r.body) as Map<String, dynamic>)['paused'] as bool;
+        }
         return jsonResponse({'paused': paused});
       }
       if (r.url.path.endsWith('/consents')) {

@@ -49,7 +49,15 @@ class _SubscriptionPageState extends State<SubscriptionPage>
       _catalog = CatalogController(repository);
       unawaited(_catalog!.ensureLoaded());
     }
-    unawaited(c.activate(refresh: widget.notificationFlow));
+    // Activation also notifies the screens underneath this route.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          ModalRoute.isCurrentOf(context) == false ||
+          (!widget.notificationFlow && _push?.coversMainFlow == true)) {
+        return;
+      }
+      unawaited(c.activate(refresh: widget.notificationFlow));
+    });
   }
 
   @override

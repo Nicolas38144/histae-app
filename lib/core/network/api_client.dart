@@ -41,19 +41,23 @@ class ApiClient {
   Future<ApiEventStream> openEvents({
     required String bearer,
     required RequestCancellation cancellation,
+    RequestCancellation? sessionScope,
   }) => _openAuthenticatedStream(
     bearer: bearer,
     cancellation: cancellation,
+    sessionScope: sessionScope,
     dataExport: false,
   );
 
   Future<ApiDownload> openDataExport({
     required String bearer,
     required RequestCancellation cancellation,
+    RequestCancellation? sessionScope,
     String? assistedExportId,
   }) async => await _openAuthenticatedStream(
     bearer: bearer,
     cancellation: cancellation,
+    sessionScope: sessionScope,
     dataExport: true,
     assistedExportId: assistedExportId,
   ) as ApiDownload;
@@ -61,13 +65,16 @@ class ApiClient {
   Future<ApiEventStream> _openAuthenticatedStream({
     required String bearer,
     required RequestCancellation cancellation,
+    RequestCancellation? sessionScope,
     required bool dataExport,
     String? assistedExportId,
   }) async {
-    if (_closed || cancellation.isCancelled) {
+    if (_closed ||
+        cancellation.isCancelled ||
+        sessionScope?.isCancelled == true) {
       throw const ApiFailure(ApiFailureKind.cancelled);
     }
-    final abort = RequestCancellation();
+    final abort = RequestCancellation.linked(cancellation, sessionScope);
     _active.add(abort);
     final id = newUuidV4();
     void close() {
@@ -85,10 +92,7 @@ class ApiClient {
                   ? '/api/users/me/data-export'
                   : '/api/users/me/assisted-exports/${Uri.encodeComponent(assistedExportId)}',
             ),
-            abortTrigger: Future.any([
-              abort.whenCancelled,
-              cancellation.whenCancelled,
-            ]),
+            abortTrigger: abort.whenCancelled,
           )
           ..followRedirects = false
           ..headers.addAll({
@@ -196,9 +200,12 @@ class ApiClient {
     String? idempotencyKey,
     int? expectedStatus,
     RequestCancellation? cancellation,
+    RequestCancellation? sessionScope,
     void Function(DateTime)? onServerDate,
   }) async {
-    if (_closed || (cancellation?.isCancelled ?? false)) {
+    if (_closed ||
+        cancellation?.isCancelled == true ||
+        sessionScope?.isCancelled == true) {
       throw const ApiFailure(ApiFailureKind.cancelled);
     }
     if (!path.startsWith('/api/') ||
@@ -207,48 +214,45 @@ class ApiClient {
         path.contains('#')) {
       throw ArgumentError('Expected a complete API path');
     }
-    final abort = RequestCancellation();
-    _active.add(abort);
-    final requestId = newUuidV4();
-    final trigger = cancellation == null
-        ? abort.whenCancelled
-        : Future.any([abort.whenCancelled, cancellation.whenCancelled]);
     if (photo != null &&
         (photo.isEmpty || photo.length > 500000 || body != null)) {
-      _active.remove(abort);
       throw const ApiFailure(ApiFailureKind.payloadTooLarge);
     }
-    final http.BaseRequest request;
     final uri = origin.resolve(path).replace(queryParameters: query);
-    if (photo != null) {
-      request =
-          http.AbortableMultipartRequest(method, uri, abortTrigger: trigger)
-            ..files.add(
-              http.MultipartFile.fromBytes(
-                'photo',
-                photo,
-                filename: 'photo.jpg',
-                contentType: MediaType('image', 'jpeg'),
-              ),
-            );
-    } else {
-      request = http.AbortableRequest(method, uri, abortTrigger: trigger);
-      if (body != null) {
-        request.headers['Content-Type'] = 'application/json';
-        (request as http.Request).body = jsonEncode(body);
-      }
-    }
-    request.followRedirects = false;
-    request.headers.addAll({
-      'Accept': 'application/json',
-      'Accept-Language': (language ?? this.language).code,
-      'X-Request-ID': requestId,
-    });
-    if (bearer != null) request.headers['Authorization'] = 'Bearer $bearer';
-    if (idempotencyKey != null) {
-      request.headers['Idempotency-Key'] = idempotencyKey;
-    }
+    final requestId = newUuidV4();
+    final abort = RequestCancellation.linked(cancellation, sessionScope);
+    _active.add(abort);
     try {
+      final trigger = abort.whenCancelled;
+      final http.BaseRequest request;
+      if (photo != null) {
+        request =
+            http.AbortableMultipartRequest(method, uri, abortTrigger: trigger)
+              ..files.add(
+                http.MultipartFile.fromBytes(
+                  'photo',
+                  photo,
+                  filename: 'photo.jpg',
+                  contentType: MediaType('image', 'jpeg'),
+                ),
+              );
+      } else {
+        request = http.AbortableRequest(method, uri, abortTrigger: trigger);
+        if (body != null) {
+          request.headers['Content-Type'] = 'application/json';
+          (request as http.Request).body = jsonEncode(body);
+        }
+      }
+      request.followRedirects = false;
+      request.headers.addAll({
+        'Accept': 'application/json',
+        'Accept-Language': (language ?? this.language).code,
+        'X-Request-ID': requestId,
+      });
+      if (bearer != null) request.headers['Authorization'] = 'Bearer $bearer';
+      if (idempotencyKey != null) {
+        request.headers['Idempotency-Key'] = idempotencyKey;
+      }
       final response = await _read(request).timeout(
         timeout,
         onTimeout: () {
@@ -258,10 +262,10 @@ class ApiClient {
       );
       final serverId = response.headers['x-request-id'];
       final diagnosticId = isUuidV4(serverId) ? serverId : requestId;
-      Object? body;
+      Object? responseBody;
       try {
         if (response.statusCode != 204) {
-          body = jsonDecode(utf8.decode(response.bodyBytes));
+          responseBody = jsonDecode(utf8.decode(response.bodyBytes));
         }
       } on FormatException {
         if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -285,9 +289,11 @@ class ApiClient {
             onServerDate(date);
           }
         }
-        return body;
+        return responseBody;
       }
-      final error = body is Map<String, dynamic> ? body['error'] : null;
+      final error = responseBody is Map<String, dynamic>
+          ? responseBody['error']
+          : null;
       final code = error is Map<String, dynamic> && error['code'] is String
           ? error['code'] as String
           : null;
@@ -309,6 +315,7 @@ class ApiClient {
     } on IOException {
       throw ApiFailure(ApiFailureKind.network, requestId: requestId);
     } finally {
+      abort.detach();
       _active.remove(abort);
     }
   }

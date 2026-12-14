@@ -86,9 +86,10 @@ class _MainShellState extends State<MainShell> {
 
   void _reloadDiscovery() {
     _discovery.deactivate();
-    if (!_covered) {
-      Future.microtask(_discovery.activate);
-    }
+    if (_covered) return;
+    scheduleMicrotask(() {
+      if (mounted && !_covered) unawaited(_discovery.activate());
+    });
   }
 
   @override
@@ -112,6 +113,7 @@ class _MainShellState extends State<MainShell> {
   }
 
   void _select(int index) {
+    if (!_pages.hasClients) return;
     _initialMatchId = null;
     if (MediaQuery.disableAnimationsOf(context)) {
       _pages.jumpToPage(index);
@@ -153,6 +155,7 @@ class _MainShellState extends State<MainShell> {
     _pages.dispose();
     _matches.dispose();
     _discovery.dispose();
+    _visibility.removeListener(_visibilityChanged);
     _visibility.dispose();
     _profile.removeListener(_profilePhotoChanged);
     _profile.dispose();

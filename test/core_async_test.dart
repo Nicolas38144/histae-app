@@ -2,9 +2,24 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/core/async/serial_executor.dart';
+import 'package:histae_app/core/network/request_cancellation.dart';
 import 'package:histae_app/core/network/retry_after.dart';
 
 void main() {
+  test('linked requests detach on completion and cancel from either owner', () {
+    final session = RequestCancellation(), page = RequestCancellation();
+    final done = RequestCancellation.linked(session, page)..detach();
+    final active = RequestCancellation.linked(session, page);
+    final other = RequestCancellation.linked(session);
+    page.cancel();
+    expect(active.isCancelled, isTrue);
+    expect(other.isCancelled, isFalse);
+    expect(RequestCancellation.linked(session, page).isCancelled, isTrue);
+    session.cancel();
+    expect(other.isCancelled, isTrue);
+    expect(done.isCancelled, isFalse);
+  });
+
   test('serialized storage failure reaches its caller and does not bypass or poison the next operation', () async {
     final executor = SerialExecutor();
     final release = Completer<void>();

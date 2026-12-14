@@ -6,9 +6,13 @@ After [setting up the project](../README.md#getting-started), format the Dart fi
 `dart format` and run these from the root.
 
 ```bash
-flutter analyze
-flutter test
+dart format --output=none --set-exit-if-changed lib test tool
+flutter analyze --fatal-infos --fatal-warnings
+flutter test --coverage
 ```
+
+The formatter targets source directories so it skips generated Android build trees. Flutter writes
+line coverage to `coverage/lcov.info`. Compare runs with the same test selection and generated files.
 
 Unit and widget tests use fake transports and platform adapters from `test/support/`. They exercise
 controllers, storage and HTTP behavior as well as screens, forms and navigation. Device permissions,
@@ -23,7 +27,8 @@ For a quick check while editing, pass file paths to `flutter test`.
 | Support or privacy replies | [Casework recovery](../test/casework_recovery_test.dart) |
 | Location or Feed eligibility | [Discovery location](../test/discovery_location_test.dart), [discovery](../test/discovery_test.dart) |
 | Interrupted message sends | [Message recovery](../test/message_recovery_test.dart) |
-| Photo delivery or loss of access | [Signed downloads](../test/signed_photo_loader_test.dart), [photo sharing](../test/photo_sharing_test.dart), [cache lifecycle](../test/cache_lifecycle_regressions_test.dart) |
+| Photo delivery or loss of access | [Signed downloads](../test/signed_photo_loader_test.dart), [photo sharing](../test/photo_sharing_test.dart), [private cache](../test/private_photo_cache_test.dart), [cache lifecycle](../test/cache_lifecycle_regressions_test.dart) |
+| Purchases or subscription routing | [Verification queue](../test/billing_test.dart), [subscription navigation](../test/billing_navigation_test.dart), [benefits](../test/benefits_navigation_test.dart) |
 | Push preferences or store updates | [Notifications](../test/notification_preferences_test.dart), [store updates](../test/store_updates_test.dart) |
 
 For translations, follow the [catalogue and native resource checks](../lib/core/l10n/README.md).

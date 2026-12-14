@@ -198,14 +198,16 @@ class _ConsentsPageState extends State<ConsentsPage> {
                                         (consent.current &&
                                             !consent.type.withdrawable)
                                     ? null
-                                    : (value) {
+                                    : (value) async {
                                         if (!value &&
                                             consent.granted &&
                                             consent.type.withdrawable) {
-                                          _withdraw(consent, state);
+                                          await _withdraw(consent, state);
                                         } else if (managing &&
                                             consent.type.withdrawable) {
-                                          _save({consent.type: value}, state);
+                                          await _save({
+                                            consent.type: value,
+                                          }, state);
                                         } else {
                                           setState(() {
                                             _choices[consent.type] = value;

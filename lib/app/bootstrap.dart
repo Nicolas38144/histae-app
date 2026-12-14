@@ -6,12 +6,19 @@ import '../core/l10n/locale_controller.dart';
 import '../features/privacy/data/private_export_store.dart';
 import 'app_dependencies.dart';
 
-Future<AppDependencies> bootstrap({LocaleController? locale}) async {
+Future<void> _cleanExports() async {
   try {
     await PrivateExportStore().clean();
   } catch (_) {
     // The privacy hub exposes cleanup failure and permits a later retry.
   }
+}
+
+bool _licensesRegistered = false;
+
+void _registerLicenses() {
+  if (_licensesRegistered) return;
+  _licensesRegistered = true;
   LicenseRegistry.addLicense(() async* {
     for (final font in [
       ('Inter', 'assets/fonts/inter/OFL.txt'),
@@ -22,11 +29,17 @@ Future<AppDependencies> bootstrap({LocaleController? locale}) async {
       ], await rootBundle.loadString(font.$2));
     }
   });
+}
+
+Future<AppDependencies> bootstrap({LocaleController? locale}) async {
+  _registerLicenses();
+  final cleanup = _cleanExports();
   try {
     return AppDependencies.fromConfig(
       AppConfig.fromDotEnv(
         await rootBundle.loadString('.env'),
         isDebug: kDebugMode,
+        isRelease: kReleaseMode,
       ),
       locale: locale,
     );
@@ -36,5 +49,7 @@ Future<AppDependencies> bootstrap({LocaleController? locale}) async {
   } on FlutterError {
     // Missing assets have no fallback host or credentials.
     return const AppDependencies();
+  } finally {
+    await cleanup;
   }
 }

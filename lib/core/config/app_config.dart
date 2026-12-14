@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../network/photo_url_policy.dart';
 import 'billing_config.dart';
 import 'public_env.dart';
@@ -18,7 +20,11 @@ class AppConfig {
     this.support,
   );
 
-  factory AppConfig.fromDotEnv(String source, {required bool isDebug}) {
+  factory AppConfig.fromDotEnv(
+    String source, {
+    required bool isDebug,
+    bool isRelease = false,
+  }) {
     // Keep accepting existing public assets. Reward intents supply the units.
     const legacyRewardedUnitKeys = {
       'ADMOB_ANDROID_REWARDED_AD_UNIT',
@@ -50,6 +56,9 @@ class AppConfig {
       billing: BillingConfig.fromValues(values),
       support: SupportConfig.fromValues(values),
     );
+    if (isRelease && config.environment == AppEnvironment.development) {
+      throw const FormatException('Development configuration in release build');
+    }
     final adUnitFormat = RegExp(r'^ca-app-pub-\d{16}/\d{10}$');
     for (final key in legacyRewardedUnitKeys) {
       final unit = values[key];
@@ -77,7 +86,10 @@ class AppConfig {
         uri == null ||
         !uri.hasAuthority ||
         uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty ||
+        uri.authority.contains('@') ||
+        uri.host.contains('%') ||
+        uri.port < 1 ||
+        uri.port > 65535 ||
         uri.hasQuery ||
         uri.hasFragment ||
         (uri.path.isNotEmpty && uri.path != '/') ||
@@ -87,6 +99,15 @@ class AppConfig {
     if (uri.scheme == 'http' &&
         (!isDebug || env.single != AppEnvironment.development)) {
       throw const FormatException('HTTPS required');
+    }
+    if (env.single == AppEnvironment.production) {
+      final host = uri.host.replaceFirst(RegExp(r'\.$'), '');
+      if (host == 'localhost' ||
+          host.endsWith('.localhost') ||
+          host == '10.0.2.2' ||
+          InternetAddress.tryParse(host)?.isLoopback == true) {
+        throw const FormatException('Local API origin in production');
+      }
     }
     String? appId(String value) {
       if (value.isEmpty) return null;
@@ -106,6 +127,9 @@ class AppConfig {
       if (storageOrigin == null ||
           !storageOrigin.hasAuthority ||
           storageOrigin.host.isEmpty ||
+          storageOrigin.host.contains('%') ||
+          storageOrigin.port < 1 ||
+          storageOrigin.port > 65535 ||
           storageOrigin.authority.contains('@') ||
           storageOrigin.hasQuery ||
           storageOrigin.hasFragment ||

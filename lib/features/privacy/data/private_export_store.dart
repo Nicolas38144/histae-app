@@ -121,6 +121,10 @@ class PrivateExportStore {
       await target.close();
       file = null;
       await File(partial).rename(path);
+      if (scope.isCancelled) {
+        partial = path;
+        throw const ApiFailure(ApiFailureKind.cancelled);
+      }
       partial = null;
       return path;
     } on ApiFailure {

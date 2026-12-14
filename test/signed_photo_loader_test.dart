@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -31,6 +32,9 @@ class _PhotoClient extends http.BaseClient {
 }
 
 void main() {
+  final pixels = base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jLZkAAAAASUVORK5CYII=',
+  );
   test('models and downloader agree on the configured debug photo origin and preserve the signed URL', () async {
     const origin = 'http://10.0.2.2:8333';
     const signedUrl =
@@ -50,7 +54,7 @@ API_BASE_URL=https://api.example
 PHOTO_STORAGE_ORIGIN=$storage
 ''', isDebug: debug);
       final client = _PhotoClient(
-        () async => http.StreamedResponse(Stream.value([1, 2, 3]), 200),
+        () async => http.StreamedResponse(Stream.value(pixels), 200),
       );
       final loader = SignedPhotoLoader(
         clientFactory: () => client,
@@ -74,7 +78,7 @@ PHOTO_STORAGE_ORIGIN=$storage
         if (accepted) {
           expect(owner().photo, url);
           expect(match().partner.photo, url);
-          expect(await loader.load(url).bytes, [1, 2, 3]);
+          expect(await loader.load(url).bytes, pixels);
           expect(client.request!.url.toString(), url);
           expect(client.request!.headers.containsKey('Authorization'), isFalse);
           expect(client.request!.followRedirects, isFalse);
@@ -91,7 +95,7 @@ PHOTO_STORAGE_ORIGIN=$storage
 
   test('signed photos use no Bearer or redirects, enforce the stream budget and reject responses arriving after cancellation', () async {
     final client = _PhotoClient(
-      () async => http.StreamedResponse(Stream.value([1, 2, 3]), 200),
+      () async => http.StreamedResponse(Stream.value(pixels), 200),
     );
     final loader = SignedPhotoLoader(clientFactory: () => client);
     expect(
@@ -102,7 +106,7 @@ PHOTO_STORAGE_ORIGIN=$storage
     final download = loader.load(
       'https://storage.example/photo?signature=synthetic',
     );
-    expect(await download.bytes, [1, 2, 3]);
+    expect(await download.bytes, pixels);
     expect(client.request!.headers.containsKey('Authorization'), isFalse);
     expect(client.request!.followRedirects, isFalse);
     expect(client.closed, isTrue);

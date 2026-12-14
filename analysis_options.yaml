@@ -17,6 +17,9 @@ analyzer:
 linter:
   rules:
     always_declare_return_types: true
+    avoid_dynamic_calls: true
+    avoid_void_async: true
+    discarded_futures: true
     avoid_print: true
     cancel_subscriptions: true
     close_sinks: true

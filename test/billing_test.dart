@@ -108,10 +108,16 @@ void main() {
     await flush();
     expect(gateway.completed, isEmpty);
     expect(calls, contains('/api/users/me/subscription/google-play/verify'));
+    gateway.stream.add([storePurchase(), storePurchase(id: 'second')]);
+    expect(calls.where((path) => path.endsWith('/verify')), hasLength(1));
     premium = true;
     verification.complete(http.Response('', 204));
     await flush();
-    expect(gateway.completed, hasLength(1));
+    expect(gateway.completed.map((purchase) => purchase.reference), [
+      'receipt',
+      'second',
+    ]);
+    expect(calls.where((path) => path.endsWith('/verify')), hasLength(2));
     expect(c.subscription!.accessGranted, isTrue);
     expect(
       calls.where(

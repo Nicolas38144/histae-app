@@ -16,15 +16,21 @@ final class MessageRetryScheduler {
     ApiFailureKind.network ||
     ApiFailureKind.timeout ||
     ApiFailureKind.server ||
-    ApiFailureKind.unavailable ||
-    ApiFailureKind.cancelled => true,
+    ApiFailureKind.unavailable => true,
     _ => false,
   };
 
   void schedule() {
-    cancel();
-    if (_attempt >= _delays.length) return;
+    if (isActive || _attempt >= _delays.length) return;
     _timer = Timer(Duration(seconds: _delays[_attempt++]), onRetry);
+  }
+
+  // Reconnection can bring a scheduled retry forward, without granting
+  // a fresh budget each time the connection drops.
+  void retryOnReconnect() {
+    if (!isActive) return;
+    cancel();
+    onRetry();
   }
 
   void cancel() => _timer?.cancel();

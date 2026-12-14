@@ -82,6 +82,41 @@ void main() {
       );
     }
   });
+  test(
+    'release rejects development and production rejects local or invalid hosts',
+    () {
+      AppConfig release(String env, String host) => AppConfig.fromDotEnv(
+        'APP_ENV=$env\nAPI_BASE_URL=https://$host',
+        isDebug: false,
+        isRelease: true,
+      );
+      expect(
+        () => release('development', 'api.example'),
+        throwsFormatException,
+      );
+      expect(
+        release('staging', 'api.example').environment,
+        AppEnvironment.staging,
+      );
+      for (final host in [
+        'localhost',
+        'api.localhost.',
+        '127.0.0.1',
+        '[::1]',
+        '10.0.2.2',
+        'invalid host',
+        'api.example:65536',
+        'api.example:0',
+      ]) {
+        expect(
+          () => release('production', host),
+          throwsFormatException,
+          reason: host,
+        );
+      }
+    },
+  );
+
   test('production and distributed builds require HTTPS', () {
     for (final env in ['development', 'staging', 'production']) {
       expect(

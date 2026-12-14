@@ -19,7 +19,39 @@ import 'support/auth_fixture.dart';
 import 'support/discovery_fixture.dart';
 import 'support/privacy_fixture.dart';
 
+class _CancelOnRename extends RequestCancellation {
+  _CancelOnRename(this.folder);
+  final Directory folder;
+
+  @override
+  bool get isCancelled =>
+      folder.existsSync() &&
+      folder.listSync().any((file) => file.path.endsWith('.json'));
+}
+
 void main() {
+  test('an export cancelled during rename leaves no shareable file', () async {
+    final dir = await Directory.systemTemp.createTemp('histae-rename-');
+    final store = PrivateExportStore(temporaryDirectory: () async => dir);
+    final folder = Directory(
+      '${dir.path}${Platform.pathSeparator}histae_private_exports',
+    );
+    final download = ApiDownload(Stream.value([123, 125]), () {}, 2);
+    await expectLater(
+      store.save(download, _CancelOnRename(folder)),
+      throwsA(
+        isA<ApiFailure>().having(
+          (e) => e.kind,
+          'kind',
+          ApiFailureKind.cancelled,
+        ),
+      ),
+    );
+    expect(await folder.list().toList(), isEmpty);
+    await folder.delete();
+    await dir.delete();
+  });
+
   test('report 201 validates owner and match, while 429 blocks repeated sends until Retry-After', () async {
     var limited = false, calls = 0;
     final session = testSession((r) async {
@@ -261,50 +293,57 @@ void main() {
     }
   }
 
-  test('logout-all rotates an access token about to expire before closing', () async {
-    final vault = MemorySessionVault();
-    final calls = <(String, String?, String)>[];
-    final serverTime = DateTime.utc(2026, 12, 14, 12);
-    final expires = serverTime.add(const Duration(seconds: 5));
-    final claims = base64Url.encode(
-      utf8.encode(jsonEncode({'exp': expires.millisecondsSinceEpoch ~/ 1000})),
-    );
-    final tokens = TokenPair(
-      'header.$claims.signature',
-      testTokens.refreshToken,
-    );
-    var closing = false;
-    final session = testSession((request) async {
-      final path = request.url.path;
-      if (closing) {
-        final phase = SessionRecord.decode(vault.value)!.phase;
-        calls.add((path, request.headers['Authorization'], phase));
-        if (path == '/api/auth/me') {
-          return jsonResponse(
-            identityJson(complete: true),
-            200,
-            {'date': HttpDate.format(serverTime)},
-          );
+  test(
+    'logout-all rotates an access token about to expire before closing',
+    () async {
+      final vault = MemorySessionVault();
+      final calls = <(String, String?, String)>[];
+      final serverTime = DateTime.utc(2026, 12, 14, 12);
+      final expires = serverTime.add(const Duration(seconds: 5));
+      final claims = base64Url.encode(
+        utf8.encode(
+          jsonEncode({'exp': expires.millisecondsSinceEpoch ~/ 1000}),
+        ),
+      );
+      final tokens = TokenPair(
+        'header.$claims.signature',
+        testTokens.refreshToken,
+      );
+      var closing = false;
+      final session = testSession((request) async {
+        final path = request.url.path;
+        if (closing) {
+          final phase = SessionRecord.decode(vault.value)!.phase;
+          calls.add((path, request.headers['Authorization'], phase));
+          if (path == '/api/auth/me') {
+            return jsonResponse(identityJson(complete: true), 200, {
+              'date': HttpDate.format(serverTime),
+            });
+          }
+          if (path == '/api/auth/logout-all') {
+            return jsonResponse({'revoked_sessions': 1});
+          }
         }
-        if (path == '/api/auth/logout-all') {
-          return jsonResponse({'revoked_sessions': 1});
-        }
-      }
-      return defaultPrivacyResponse(request);
-    }, vault: vault);
-    addTearDown(session.dispose);
-    await session.establish(tokens);
-    closing = true;
+        return defaultPrivacyResponse(request);
+      }, vault: vault);
+      addTearDown(session.dispose);
+      await session.establish(tokens);
+      closing = true;
 
-    await session.logoutEverywhere();
+      await session.logoutEverywhere();
 
-    expect(calls, [
-      ('/api/auth/me', 'Bearer ${tokens.accessToken}', 'ready'),
-      ('/api/auth/refresh', null, 'refreshing'),
-      ('/api/auth/logout-all', 'Bearer ${rotatedTokens.accessToken}', 'closing'),
-    ]);
-    expect(session.notice, 'logout_all_confirmed');
-  });
+      expect(calls, [
+        ('/api/auth/me', 'Bearer ${tokens.accessToken}', 'ready'),
+        ('/api/auth/refresh', null, 'refreshing'),
+        (
+          '/api/auth/logout-all',
+          'Bearer ${rotatedTokens.accessToken}',
+          'closing',
+        ),
+      ]);
+      expect(session.notice, 'logout_all_confirmed');
+    },
+  );
 
   test('failed access preflight keeps the durable session and sends no terminal mutation', () async {
     final vault = MemorySessionVault();
@@ -678,10 +717,11 @@ void main() {
     final dir = await Directory.systemTemp.createTemp('histae-export-cancel-');
     final store = PrivateExportStore(temporaryDirectory: () async => dir);
     final scope = RequestCancellation();
-    final chunks = StreamController<List<int>>();
+    final listening = Completer<void>();
+    final chunks = StreamController<List<int>>(onListen: listening.complete);
     final saving = store.save(ApiDownload(chunks.stream, () {}, 4), scope);
+    await listening.future;
     chunks.add([123]);
-    await Future<void>.delayed(const Duration(milliseconds: 10));
     scope.cancel();
     final failure = expectLater(saving, throwsA(isA<ApiFailure>()));
     chunks.add([125]);

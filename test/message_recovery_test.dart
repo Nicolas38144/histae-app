@@ -50,6 +50,41 @@ void main() {
     expect(c.pendingMessages, isEmpty);
   });
 
+  test(
+    'repeated reconnects share the same bounded retry budget and key',
+    () async {
+      final keys = <String>[];
+      final session = testSession((r) async {
+        if (r.method == 'POST' && r.url.path.endsWith('/messages')) {
+          keys.add(r.headers['Idempotency-Key']!);
+          throw http.ClientException('Synthetic outage');
+        }
+        return defaultMatchesResponse(r);
+      });
+      addTearDown(session.dispose);
+      await session.establish(testTokens);
+      final realtime = QuietRealtime(session);
+      final c = MatchesController(
+        MatchesRepository(session),
+        realtime: realtime,
+      );
+      addTearDown(c.dispose);
+      await c.activate();
+      await c.openChat(testMatch);
+      await c.send('Offline');
+      for (var i = 0; i < 7; i++) {
+        realtime.onState?.call(false, null);
+        realtime.onState?.call(true, null);
+        await pumpEventQueue();
+      }
+      expect(keys, hasLength(5));
+      expect(c.pendingMessages, hasLength(1));
+      await c.resumeSend();
+      expect(keys, hasLength(6));
+      expect(keys.toSet(), hasLength(1));
+    },
+  );
+
   test('process loss restores ordered send keys, including a message queued before the lower limit', () async {
     final vault = MemoryDraftVault();
     final lostResponse = Completer<http.Response>();

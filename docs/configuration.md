@@ -18,6 +18,11 @@ On a phone, use an address the phone can reach over the network. On iOS, the deb
 networking exception in App Transport Security. The app accepts HTTP only in debug with
 `APP_ENV=development`. Use HTTPS for staging, production and distributed builds.
 
+Release builds refuse to start a session with `APP_ENV=development`, even over HTTPS. Production
+also rejects loopback addresses, `localhost` and its subdomains, and the Android emulator host
+`10.0.2.2`. Check the actual domain before publishing. The app cannot tell whether a public HTTPS
+hostname points to the intended deployment.
+
 If the app opens on the service unavailable screen, check that `.env` is at the root and has one
 `KEY=value` entry per line. Lines starting with `#` and quoted values are supported. Duplicate keys,
 unknown keys and invalid origins fail validation. Stop and relaunch after editing the file so Flutter

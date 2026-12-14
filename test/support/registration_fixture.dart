@@ -38,7 +38,8 @@ class RegistrationFixture {
       case '/api/users/me/consents':
         if (request.method == 'PUT') {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
-          for (final change in body['consents'] as List) {
+          for (final change
+              in (body['consents'] as List).cast<Map<String, dynamic>>()) {
             final type = ConsentType.parse(change['consent_type'] as String);
             if (type != ConsentType.sensitive || !omitSensitiveGrant) {
               grants[type] = change['granted'] as bool;

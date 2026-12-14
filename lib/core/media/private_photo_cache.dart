@@ -21,6 +21,7 @@ class PrivatePhotoCache with WidgetsBindingObserver {
   final PhotoUrlPolicy photoUrls;
   final _entries = <String, _PhotoEntry>{};
   final _pending = <String, _PhotoLoad>{};
+  final _renewals = <Object, ({String key, String resource})>{};
   int _bytes = 0;
   bool _observing = false, _disposed = false;
 
@@ -70,7 +71,7 @@ class PrivatePhotoCache with WidgetsBindingObserver {
         pending.width == width) {
       return pending.result;
     }
-    invalidate(key);
+    if (pending != null) invalidate(key);
     final request = SignedPhotoLoader(
       clientFactory: photoClient,
       photoUrls: photoUrls,
@@ -97,13 +98,28 @@ class PrivatePhotoCache with WidgetsBindingObserver {
     if (_fresh(access.readAt)) {
       try {
         return await download(access.url);
-      } catch (_) {
-        if (renewAccess == null) rethrow;
+      } on ApiFailure catch (error) {
+        // A storage rejection may indicate an expired signature. It never
+        // authorizes a retry by itself; re-read the server grant first.
+        if (renewAccess == null ||
+            !const {401, 403, 410}.contains(error.statusCode)) {
+          rethrow;
+        }
+        if (readAccess() == null) return null;
       }
     }
 
     if (renewAccess == null) throw const ApiFailure(ApiFailureKind.expired);
-    await renewAccess();
+    if (_disposed || !_foreground) return null;
+    _observe();
+    final ticket = Object();
+    _renewals[ticket] = (key: key, resource: signedPhotoResource(access.url));
+    try {
+      await renewAccess();
+      if (!_renewals.containsKey(ticket)) return null;
+    } finally {
+      _renewals.remove(ticket);
+    }
     final renewed = readAccess();
     if (renewed == null) return null;
     if (!_fresh(renewed.readAt)) throw const ApiFailure(ApiFailureKind.expired);
@@ -120,15 +136,17 @@ class PrivatePhotoCache with WidgetsBindingObserver {
       if (_disposed || !_foreground || !identical(_pending[key], task)) {
         throw const ApiFailure(ApiFailureKind.cancelled);
       }
-      final image = ResizeImage(MemoryImage(bytes), width: task.width);
-      if (bytes.length <= maxBytes && maxEntries > 0) {
-        _entries[key] = _PhotoEntry(
-          task.resource,
-          task.width,
-          image,
-          bytes.length,
-        );
-        _bytes += bytes.length;
+      final image = ResizeImage(
+        MemoryImage(bytes),
+        width: task.width,
+        height: task.width,
+        policy: ResizeImagePolicy.fit,
+      );
+      // Budget an upper bound for one decoded RGBA frame as well as the file.
+      final cost = bytes.length + task.width * task.width * 4;
+      if (cost <= maxBytes && maxEntries > 0) {
+        _entries[key] = _PhotoEntry(task.resource, task.width, image, cost);
+        _bytes += cost;
         while (_entries.length > maxEntries || _bytes > maxBytes) {
           _evict(_entries.keys.first);
         }
@@ -147,12 +165,17 @@ class PrivatePhotoCache with WidgetsBindingObserver {
   }
 
   void invalidate(String key) {
+    _renewals.removeWhere((_, grant) => grant.key == key);
     _pending.remove(key)?.request.cancel();
     _evict(key);
   }
 
   /// Only the controller decides which current server grants remain usable.
   void retainAuthorized(Map<String, String> photos) {
+    _renewals.removeWhere((_, grant) {
+      final url = photos[grant.key];
+      return url == null || signedPhotoResource(url) != grant.resource;
+    });
     for (final key in {..._entries.keys, ..._pending.keys}) {
       final url = photos[key];
       final resource = _entries[key]?.resource ?? _pending[key]?.resource;
@@ -161,6 +184,7 @@ class PrivatePhotoCache with WidgetsBindingObserver {
   }
 
   void clear() {
+    _renewals.clear();
     for (final key in {..._entries.keys, ..._pending.keys}) {
       invalidate(key);
     }

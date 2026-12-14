@@ -60,6 +60,11 @@ class _OtpFormState extends State<OtpForm> {
         final controller = _controller;
         final enabled = !controller.busy && controller.retrySeconds == 0;
         final canSend = enabled && controller.resendSeconds == 0;
+        Future<void> send() async {
+          _otp.clear();
+          await controller.send(_normalizedPhone);
+        }
+
         return AutofillGroup(
           child: ListView(
             padding: HistaeTokens.pagePadding,
@@ -130,10 +135,15 @@ class _OtpFormState extends State<OtpForm> {
                 ),
                 const SizedBox(height: HistaeTokens.contentSpacing),
               ],
-              if (controller.verificationUncertain)
-                Text(strings.verificationUncertain),
-              if (controller.canRetrySend)
-                Text(strings.messages.otpSendUnconfirmed),
+              if (controller.verificationUncertain || controller.canRetrySend)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    controller.verificationUncertain
+                        ? strings.verificationUncertain
+                        : strings.messages.otpSendUnconfirmed,
+                  ),
+                ),
               if (controller.requested) ...[
                 const SizedBox(height: HistaeTokens.contentSpacing),
                 TextField(
@@ -167,22 +177,12 @@ class _OtpFormState extends State<OtpForm> {
                 Text(strings.messages.otpResendIn(controller.resendSeconds)),
               if (!controller.hasIntention)
                 HistaeButton(
-                  onPressed: canSend
-                      ? () {
-                          _otp.clear();
-                          controller.send(_normalizedPhone);
-                        }
-                      : null,
+                  onPressed: canSend ? send : null,
                   child: Text(strings.sendOtp),
                 )
               else
                 HistaeButton.outlined(
-                  onPressed: canSend
-                      ? () {
-                          _otp.clear();
-                          controller.send(_normalizedPhone);
-                        }
-                      : null,
+                  onPressed: canSend ? send : null,
                   child: Text(strings.resendOtp),
                 ),
               if (controller.canRetrySend)

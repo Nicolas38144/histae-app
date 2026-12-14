@@ -5,12 +5,108 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/core/network/api_failure.dart';
 import 'package:histae_app/features/auth/application/session_controller.dart';
 import 'package:histae_app/features/auth/data/session_vault.dart';
+import 'package:histae_app/features/auth/domain/auth_models.dart';
 import 'package:histae_app/features/consents/domain/consent_state.dart';
 import 'package:http/http.dart' as http;
 
 import 'support/auth_fixture.dart';
 
+class _DelayedRead extends MemorySessionVault {
+  final pending = Completer<String?>();
+  @override
+  Future<String?> read() => pending.future;
+}
+
+class _DelayedWrite extends MemorySessionVault {
+  final started = Completer<void>();
+  final release = Completer<void>();
+  @override
+  Future<void> write(String next) async {
+    if (SessionRecord.decode(next)?.phase == 'ready') {
+      started.complete();
+      await release.future;
+    }
+    await super.write(next);
+  }
+}
+
 void main() {
+  test('logout wins while the first credential is being persisted', () async {
+    final vault = _DelayedWrite();
+    final requests = <String>[];
+    final session = testSession((r) async {
+      requests.add(r.url.path);
+      return defaultAuthResponse(r, complete: true);
+    }, vault: vault);
+    addTearDown(session.dispose);
+    final login = session.establish(testTokens);
+    await vault.started.future;
+    final logout = session.logout();
+    vault.release.complete();
+    await Future.wait([login, logout]);
+    expect(requests, isEmpty);
+    expect(session.hasSession, isFalse);
+    expect(session.phase, SessionPhase.signedOut);
+    expect(SessionRecord.decode(vault.value)?.phase, 'signed_out');
+  });
+
+  test('malformed tokens never reach storage or refresh', () async {
+    for (final invalid in ['', ' ', 'a\r\nb']) {
+      expect(
+        () => TokenPair.fromJson({
+          'access_token': invalid,
+          'refresh_token': 'ok',
+        }),
+        throwsA(isA<ApiFailure>()),
+      );
+      final vault = MemorySessionVault()
+        ..value = SessionRecord(
+          'https://api.example',
+          'ready',
+          invalid,
+        ).encode();
+      final session = testSession(
+        (_) async => fail('unexpected network request'),
+        vault: vault,
+      );
+      addTearDown(session.dispose);
+      await session.start();
+      expect(session.phase, SessionPhase.signedOut);
+      expect(session.failure?.kind, ApiFailureKind.sessionUncertain);
+      expect(SessionRecord.decode(vault.value)?.phase, 'signed_out');
+    }
+  });
+
+  test('a late vault read cannot overwrite a newer login', () async {
+    for (final raw in [
+      null,
+      'corrupt',
+      SessionRecord(
+        'https://api.example',
+        'ready',
+        testTokens.refreshToken,
+      ).encode(),
+    ]) {
+      final vault = _DelayedRead();
+      final calls = <String>[];
+      final session = testSession((r) async {
+        calls.add(r.url.path);
+        return defaultAuthResponse(r, complete: true);
+      }, vault: vault);
+      addTearDown(session.dispose);
+      final startup = session.start();
+      await session.establish(rotatedTokens);
+      vault.pending.complete(raw);
+      await startup;
+      expect(session.phase, SessionPhase.ready);
+      expect(calls, ['/api/auth/me', '/api/users/me/consents']);
+      expect(
+        SessionRecord.decode(vault.value)?.refreshToken,
+        rotatedTokens.refreshToken,
+      );
+    }
+  });
+
   test('new account stays outside the private space until server consent completion', () async {
     final vault = MemorySessionVault();
     final calls = <http.Request>[];

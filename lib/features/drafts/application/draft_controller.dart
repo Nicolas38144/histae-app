@@ -46,7 +46,7 @@ class DraftController extends ChangeNotifier {
     if (session.phase == SessionPhase.signedOut ||
         !session.hasSession && session.phase == SessionPhase.storageFailure) {
       _owner = null;
-      _epoch++;
+      final epoch = ++_epoch;
       _debounce?.cancel();
       _messages.clear();
       _pending.clear();
@@ -55,11 +55,11 @@ class DraftController extends ChangeNotifier {
       _ready = _queue.run(() async {
         try {
           await vault.write(null);
-          storageFailed = false;
+          if (_alive(epoch)) storageFailed = false;
         } catch (_) {
-          storageFailed = true;
+          if (_alive(epoch)) storageFailed = true;
         }
-        _notify();
+        if (_alive(epoch)) _notify();
       });
       _notify();
       return;

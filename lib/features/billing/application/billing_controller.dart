@@ -102,6 +102,8 @@ class BillingController extends ChangeNotifier {
       _realtime.stop();
       _expiry?.cancel();
       _queue.clear();
+      _processing = false;
+      _invalidated = false;
       subscription = null;
       offers = [];
       failure = null;
@@ -165,7 +167,9 @@ class BillingController extends ChangeNotifier {
         }
       }
       if (config.available && await gateway.available()) {
+        if (!_alive(epoch)) return;
         final products = await repository.products(gateway.provider, _scope);
+        if (!_alive(epoch)) return;
         final available = await gateway.products(products);
         if (!_alive(epoch)) return;
         offers = available;
@@ -297,12 +301,13 @@ class BillingController extends ChangeNotifier {
     _processing = true;
     final epoch = _epoch;
     try {
-      for (final reference in _queue.keys.toList()) {
-        if (!_alive(epoch)) return;
-        final purchase = _queue[reference]!;
+      // Store events can arrive while a different receipt is being verified.
+      while (_alive(epoch) && _queue.isNotEmpty) {
+        final reference = _queue.keys.first;
         try {
           await repository.verify(gateway.provider, reference, _scope);
           if (!_alive(epoch)) return;
+          final purchase = _queue[reference]!;
           if (purchase.pendingCompletePurchase) {
             await gateway.complete(purchase);
           }
@@ -322,8 +327,9 @@ class BillingController extends ChangeNotifier {
         }
       }
     } finally {
-      _processing = false;
+      if (epoch == _epoch) _processing = false;
       if (_alive(epoch)) {
+        if ((busy || loading) && _queue.isEmpty) _invalidated = true;
         _notify();
         if (!busy && !loading && active && _queue.isEmpty) await load();
       }

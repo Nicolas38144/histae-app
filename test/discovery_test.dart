@@ -350,7 +350,7 @@ void main() {
             return jsonResponse(ownerJson(bio: bio));
           case '/api/users/me/profile':
             saves++;
-            bio = jsonDecode(r.body)['bio'] as String;
+            bio = (jsonDecode(r.body) as Map<String, dynamic>)['bio'] as String;
           case '/api/feed':
             feedReads++;
         }
@@ -518,7 +518,11 @@ void main() {
             return http.Response('', 204);
           case '/api/users/me/profile-answers':
             if (r.method == 'PUT') {
-              final draft = (jsonDecode(r.body)['answers'] as List).single;
+              final draft =
+                  ((jsonDecode(r.body) as Map<String, dynamic>)['answers']
+                              as List)
+                          .single
+                      as Map<String, dynamic>;
               answers = [answerJson(questionOne, draft['answer'] as String, 0)];
             }
             return jsonResponse({'answers': answers});

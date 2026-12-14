@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -63,7 +64,17 @@ class SignedPhotoDownload {
     try {
       return await _read(uri).timeout(const Duration(seconds: 15));
     } on TimeoutException {
-      throw const ApiFailure(ApiFailureKind.timeout);
+      throw ApiFailure(
+        _closed ? ApiFailureKind.cancelled : ApiFailureKind.timeout,
+      );
+    } on http.ClientException {
+      throw ApiFailure(
+        _closed ? ApiFailureKind.cancelled : ApiFailureKind.network,
+      );
+    } on IOException {
+      throw ApiFailure(
+        _closed ? ApiFailureKind.cancelled : ApiFailureKind.network,
+      );
     } finally {
       cancel();
     }
@@ -74,9 +85,24 @@ class SignedPhotoDownload {
       http.Request('GET', uri)..followRedirects = false,
     );
     if (_closed) throw const ApiFailure(ApiFailureKind.cancelled);
-    if (response.statusCode != 200 ||
-        (response.contentLength ?? 0) > maxBytes) {
-      throw const ApiFailure(ApiFailureKind.unavailable);
+    if (response.statusCode != 200) {
+      throw ApiFailure(
+        ApiFailure.classify(response.statusCode, null),
+        statusCode: response.statusCode,
+      );
+    }
+    if ((response.contentLength ?? 0) > maxBytes) {
+      throw const ApiFailure(ApiFailureKind.payloadTooLarge);
+    }
+    final mime = response.headers['content-type']
+        ?.split(';')
+        .first
+        .trim()
+        .toLowerCase();
+    if (mime != null &&
+        mime != 'application/octet-stream' &&
+        !const {'image/jpeg', 'image/png', 'image/webp'}.contains(mime)) {
+      throw const ApiFailure(ApiFailureKind.invalidResponse);
     }
     final buffer = BytesBuilder(copy: false);
     await for (final chunk in response.stream) {
@@ -87,7 +113,22 @@ class SignedPhotoDownload {
       buffer.add(chunk);
     }
     if (_closed) throw const ApiFailure(ApiFailureKind.cancelled);
-    return buffer.takeBytes();
+    final bytes = buffer.takeBytes();
+    // Storage can omit Content-Type. Check the signature before caching;
+    // Flutter's codec still validates the full image when it is displayed.
+    final format = switch (bytes) {
+      [0xff, 0xd8, 0xff, ...] => 'image/jpeg',
+      [137, 80, 78, 71, 13, 10, 26, 10, ...] => 'image/png',
+      [82, 73, 70, 70, _, _, _, _, 87, 69, 66, 80, ...] => 'image/webp',
+      _ => null,
+    };
+    if (format == null ||
+        (mime != null &&
+            mime != 'application/octet-stream' &&
+            mime != format)) {
+      throw const ApiFailure(ApiFailureKind.invalidResponse);
+    }
+    return bytes;
   }
 
   void cancel() {

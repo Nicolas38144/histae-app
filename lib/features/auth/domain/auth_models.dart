@@ -22,15 +22,22 @@ class OtpSendReceipt {
   final String challengeId;
 }
 
+// Treat tokens as opaque, but reject whitespace and control characters
+// before persisting a credential or including it in an HTTP header.
+bool isSessionToken(Object? value) =>
+    value is String &&
+    value.isNotEmpty &&
+    value.codeUnits.every((c) => c >= 33 && c <= 126);
+
 class TokenPair {
   const TokenPair(this.accessToken, this.refreshToken);
 
   factory TokenPair.fromJson(Object? value) {
     final json = jsonObject(value);
-    return TokenPair(
-      jsonString(json, 'access_token'),
-      jsonString(json, 'refresh_token'),
-    );
+    final access = jsonString(json, 'access_token');
+    final refresh = jsonString(json, 'refresh_token');
+    if (!isSessionToken(access) || !isSessionToken(refresh)) invalidResponse();
+    return TokenPair(access, refresh);
   }
   final String accessToken, refreshToken;
 

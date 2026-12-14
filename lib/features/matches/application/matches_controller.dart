@@ -39,7 +39,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
       if (connected &&
           MessageRetryScheduler.isRecoverable(sendFailure) &&
           canSend) {
-        unawaited(resumeSend());
+        _sendRetry.retryOnReconnect();
       }
       _notify();
     };
@@ -807,7 +807,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
       if (!accessible || session.resourceKey != owner) return;
       _restoreDrafts(drafts);
     }
-    _sendRetry.cancel();
+    _sendRetry.reset();
     _chatEpoch++;
     _chatScope.cancel();
     _chatScope = RequestCancellation();

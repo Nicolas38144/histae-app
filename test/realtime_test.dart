@@ -120,6 +120,30 @@ void main() {
     expect(revoked.hasSession, isFalse);
   });
 
+  test('stopping in a callback discards the rest of the SSE chunk', () async {
+    final session = testSession(
+      (r) async => defaultAuthResponse(r, complete: true),
+    );
+    addTearDown(session.dispose);
+    await session.establish(testTokens);
+    final bytes = utf8.encode(
+      'event: connected\ndata: {"server_time":"2026-10-16T12:00:00Z"}\n\nid: $outgoingId\nevent: match.created\ndata: {"match_id":"$testMatch"}\n\n',
+    );
+    final client = RealtimeClient(
+      session,
+      open: (_) async => ApiEventStream(Stream.value(bytes), () {}),
+    );
+    addTearDown(client.dispose);
+    final received = <String>[];
+    client.onSignal = (signal) {
+      received.add(signal.type);
+      client.stop();
+    };
+    client.start();
+    await pumpEventQueue();
+    expect(received, ['connected']);
+  });
+
   test('rapid realtime start/stop keeps one useful connection, decodes fragmented UTF8, deduplicates IDs and stops reconnect timers', () async {
     final session = testSession(
       (r) async => defaultAuthResponse(r, complete: true),

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../../core/network/api_failure.dart';
+import '../domain/auth_models.dart';
 
 abstract interface class SessionVault {
   Future<String?> read();
@@ -67,9 +68,10 @@ class SessionRecord {
       if (value is! Map<String, dynamic> ||
           value['origin'] is! String ||
           value['phase'] is! String ||
-          (value['phase'] == 'ready' && value['refresh_token'] is! String) ||
+          (value['phase'] == 'ready' &&
+              !isSessionToken(value['refresh_token'])) ||
           (value['phase'] == 'refreshing' &&
-              (value['refresh_token'] is! String ||
+              (!isSessionToken(value['refresh_token']) ||
                   value['attempt_id'] is! String ||
                   !RegExp(
                     r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',

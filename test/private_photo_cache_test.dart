@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/core/media/private_photo_cache.dart';
+import 'package:histae_app/core/network/api_failure.dart';
 import 'package:histae_app/core/widgets/private_photo.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -13,6 +14,92 @@ void main() {
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jLZkAAAAASUVORK5CYII=',
   );
   const url = 'https://photos.example/portrait?X-Amz-Signature=one';
+
+  testWidgets('network, server and malformed responses never renew a grant', (
+    tester,
+  ) async {
+    final cache = PrivatePhotoCache();
+    addTearDown(cache.dispose);
+    var renewals = 0;
+    for (final (kind, response) in <(ApiFailureKind, http.Response?)>[
+      (ApiFailureKind.network, null),
+      (ApiFailureKind.server, http.Response('', 500)),
+      (ApiFailureKind.notFound, http.Response('', 404)),
+      (ApiFailureKind.invalidResponse, http.Response('error', 200)),
+      (
+        ApiFailureKind.invalidResponse,
+        http.Response.bytes(
+          pixels,
+          200,
+          headers: {'content-type': 'text/html'},
+        ),
+      ),
+      (
+        ApiFailureKind.invalidResponse,
+        http.Response.bytes(
+          pixels,
+          200,
+          headers: {'content-type': 'image/jpeg'},
+        ),
+      ),
+      (ApiFailureKind.invalidResponse, http.Response.bytes([], 200)),
+    ]) {
+      final image = cache.loadWithRenewal(
+        key: 'id',
+        width: 144,
+        readAccess: () => (url: url, readAt: DateTime.now()),
+        renewAccess: () async {
+          renewals++;
+        },
+        photoClient: () => MockClient(
+          (_) async => response ?? (throw http.ClientException('offline')),
+        ),
+      );
+      await expectLater(
+        image,
+        throwsA(isA<ApiFailure>().having((e) => e.kind, 'kind', kind)),
+      );
+    }
+    expect(renewals, 0);
+    expect(cache.lookup('id', url, 144), isNull);
+  });
+
+  testWidgets('revoking access during renewal prevents a late download', (
+    tester,
+  ) async {
+    final cache = PrivatePhotoCache();
+    addTearDown(cache.dispose);
+    final renewal = Completer<void>();
+    final image = cache.loadWithRenewal(
+      key: 'id',
+      width: 144,
+      readAccess: () =>
+          (url: url, readAt: renewal.isCompleted ? DateTime.now() : null),
+      renewAccess: () => renewal.future,
+      photoClient: () => fail('revoked grant'),
+    );
+    cache.retainAuthorized({});
+    renewal.complete();
+    expect(await image, isNull);
+  });
+
+  testWidgets(
+    'cache budget includes the decoded frame and constrains both axes',
+    (tester) async {
+      final cache = PrivatePhotoCache(maxBytes: 144 * 144 * 4);
+      addTearDown(cache.dispose);
+      final image = await cache.load(
+        key: 'id',
+        url: url,
+        width: 144,
+        photoClient: () =>
+            MockClient((_) async => http.Response.bytes(pixels, 200)),
+      );
+      expect((image as ResizeImage).height, 144);
+      expect(image.policy, ResizeImagePolicy.fit);
+      expect(cache.owns('id', image), isFalse);
+    },
+  );
 
   testWidgets(
     'hidden thumbnails reuse authorized pixels without refreshing an expired URL; backgrounding purges them',

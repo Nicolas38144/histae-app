@@ -282,7 +282,9 @@ void main() {
         }
         if (r.url.path == '/api/users/me/profile-answers') {
           if (r.method == 'PUT') {
-            saved = jsonDecode(r.body)['answers'] as List<dynamic>;
+            saved =
+                (jsonDecode(r.body) as Map<String, dynamic>)['answers']
+                    as List<dynamic>;
           }
           return jsonResponse({
             'answers': [
@@ -551,7 +553,9 @@ void main() {
       final session = testSession((r) async {
         if (r.url.path.endsWith('profile-answers')) {
           if (r.method == 'PUT') {
-            saved = jsonDecode(r.body)['answers'] as List<dynamic>;
+            saved =
+                (jsonDecode(r.body) as Map<String, dynamic>)['answers']
+                    as List<dynamic>;
             return jsonResponse({'answers': <Object?>[]});
           }
           return jsonResponse({

@@ -200,7 +200,7 @@ void main() {
       });
       expect(jsonDecode(writes[2].body), {'traitId': traitOne});
       expect(writes[3].url.path, '/api/users/me/traits/$traitOne');
-      expect(jsonDecode(writes[4].body)['answers'], [
+      expect((jsonDecode(writes[4].body) as Map<String, dynamic>)['answers'], [
         {'question_id': questionTwo, 'answer': 'La lumière du matin'},
         {'question_id': questionOne, 'answer': 'Une longue promenade'},
       ]);

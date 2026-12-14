@@ -60,11 +60,11 @@ class _RegistrationPageState extends State<RegistrationPage> {
     if (mounted && widget.controller.completed) widget.onComplete();
   }
 
-  void _continue() {
+  Future<void> _continue() async {
     widget.controller.next();
     if (widget.controller.step == RegistrationStep.phone &&
         widget.controller.verified) {
-      _retry();
+      await _retry();
     }
   }
 
@@ -152,8 +152,8 @@ class _RegistrationPageState extends State<RegistrationPage> {
       ];
       return PopScope(
         canPop: false,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) _back();
+        onPopInvokedWithResult: (didPop, _) async {
+          if (!didPop) await _back();
         },
         child: HistaeScaffold(
           appBar: AppBar(

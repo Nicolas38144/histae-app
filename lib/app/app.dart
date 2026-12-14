@@ -80,8 +80,11 @@ class _HistaeAppState extends State<HistaeApp> with WidgetsBindingObserver {
     unawaited(widget.updateController?.check());
     unawaited(widget.helpController?.load());
     unawaited(_reading.load());
-    widget.sessionController?.addListener(_sessionChanged);
     if (widget.sessionController case final session?) {
+      _hadSession = session.hasSession;
+      _resourceRevision = session.resourceRevision;
+      _previousPhase = session.phase;
+      session.addListener(_sessionChanged);
       _repositories =
           widget.repositories ??
           SessionRepositories(
