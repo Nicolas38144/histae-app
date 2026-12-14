@@ -1,37 +1,36 @@
 # Histae mobile app
 
-Histae is a Flutter app for Android and iOS. People discover one another through written profiles and
-conversations, with photos shared by mutual agreement. The interface is available in French, English,
-Spanish and Italian.
+Histae is a dating app for Android and iOS. People get to know each other through written profiles and
+conversations. Photos become visible when both people agree to share them. The app supports French,
+English, Spanish and Italian.
 
 ## Getting started
 
-Install Flutter on the stable channel. The lockfile requires Flutter 3.47 or newer, and `pubspec.yaml`
-requires Dart `^3.13.1`. Flutter 3.47.8 with its bundled Dart 3.13.7 meets both constraints. Use
-Flutter's bundled Dart for the project commands.
+Use Flutter 3.47 or later with Dart `^3.13.1`. Flutter 3.47.8 ships with Dart 3.13.7 and is a known
+working combination. Use the Dart executable bundled with your Flutter SDK.
 
-- **Android** runs on API 24 and later with the current Flutter SDK. Install Android Studio or the
-  Android command-line tools, JDK 17, Android SDK Platform 36 and platform tools. The project takes its
-  compile SDK, target SDK and NDK version from Flutter. With Flutter 3.47.8, the compile and target
-  levels are 36 and the NDK is `28.2.13676358`. The repository provides the Gradle wrapper. Accept the
-  SDK licenses with `flutter doctor --android-licenses` if prompted by `flutter doctor`.
-- **iOS** runs on iOS 15 and later. Build on macOS with Xcode and its command-line tools. Install a
-  simulator runtime or configure signing for a physical device. The Runner project integrates Flutter
-  plugins through Swift Package Manager.
+- **Android** supports API 24 and later with Flutter 3.47.8. Install JDK 17, Android SDK Platform 36 and
+  platform tools through Android Studio or the Android command-line tools. The project supplies the
+  Gradle wrapper and takes its compile SDK, target SDK and NDK versions from Flutter. If `flutter
+  doctor` reports licenses to accept, run `flutter doctor --android-licenses`.
+- **iOS** targets iOS 15 and later. Build on macOS with Xcode, its command-line tools and a simulator
+  runtime. Select a signing team in Xcode to run on a physical device. Runner loads Flutter plugins
+  through Swift Package Manager.
 
-After cloning the repository, create `.env` at its root. This file is ignored by Git and bundled into
-the application. The minimum configuration is an API origin and the intended environment.
+Create `.env` at the repository root. Flutter bundles this file in the app, so use public client
+settings. This example assumes a development API listening on your computer at port 8080 and an
+Android emulator.
 
 ```dotenv
-APP_ENV=production
-API_BASE_URL=https://api.histae.com
+APP_ENV=development
+API_BASE_URL=http://10.0.2.2:8080
 ```
 
-This example connects to the live service. For local work, use a development API or staging with a test
-account. See [environment and provider configuration](docs/configuration.md) for a local emulator
-example and optional services.
+For an iOS simulator, physical phone or shared test API, set an origin that the device can reach.
+Use a test account for sign-in and see [environment configuration](docs/configuration.md#api-origin)
+for HTTP and HTTPS rules. The root `.env` is also needed when Flutter bundles test assets.
 
-From the repository root, run:
+From the repository root, check your toolchain, install dependencies and start the app.
 
 ```bash
 flutter doctor -v
@@ -40,20 +39,18 @@ flutter devices
 flutter run
 ```
 
-If several devices are connected, select one with `flutter run -d <device-id>`. Use a device or emulator
-with access to the configured API. Running the test suite also requires the root `.env` asset.
+If several devices are connected, pick one from `flutter devices` with `flutter run -d <device-id>`.
+If the app opens on the service unavailable screen, check the root `.env` first, then relaunch it.
 
 ## Documentation
 
-- [Configuration](docs/configuration.md) covers environments, support links, ads, push and purchases.
-- [Architecture](ARCHITECTURE.md) explains where state, navigation and native integrations live. The
-  [product flows](resume.md) describe what the user sees.
-- [API integration](docs/api.md) covers requests, authentication, retries and environment compatibility.
-- [Design system](DESIGN_SYSTEM.md) and [localization](lib/core/l10n/README.md) cover shared UI,
-  typography, translations and request language.
-- [Development](docs/development.md) covers analysis, tests, previews and maintenance.
-- [Release](docs/release.md) covers versioning, store submissions and the update gate. See also
-  [Android signing](docs/android-release.md) and [device validation](roadmap.md).
+- **Get a feature running** with [environment and provider settings](docs/configuration.md) and the
+  [product flows](docs/product-flows.md).
+- **Change the app** using the [architecture](ARCHITECTURE.md), [API notes](docs/api.md),
+  [design system](DESIGN_SYSTEM.md) and [translation guide](lib/core/l10n/README.md).
+- **Check a change** with [tests and previews](docs/development.md).
+- **Ship an update** with the [release guide](docs/release.md), [Android signing](docs/android-release.md)
+  and [device tests](docs/device-testing.md).
 
 ## License
 

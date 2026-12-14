@@ -1,16 +1,14 @@
 # Android release signing
 
-[Documentation](../README.md#documentation) · [Build and publish](release.md)
-
-The Play bundle is signed with the app's upload key. Google Play uses the app-signing key to sign the
-APKs delivered to users. Use the upload key associated with the existing Play listing, and keep it
-available for future releases.
+Use the upload key for the existing Play listing to sign the bundle. Google Play signs the APKs it
+delivers to users with the app-signing key. The two certificates serve different purposes when you
+verify a bundle or configure a provider.
 [Android signing guide](https://developer.android.com/studio/publish/app-signing)
 
 ## Local signing
 
-Create the ignored file `android/key.properties` from your private signing records. The values below are
-placeholders.
+Create `android/key.properties` from your private signing records. Git ignores this file. Replace the
+example path and values with your upload keystore settings.
 
 ```properties
 storeFile=C:/path/to/upload-keystore.jks
@@ -20,10 +18,9 @@ keyPassword=REPLACE_WITH_KEY_PASSWORD
 storeType=JKS
 ```
 
-`storeFile` may be absolute or relative to `android/`. On Windows, forward slashes work in Java property
-files. `storeType` defaults to `JKS`. Release builds fail when the required signing values are missing.
-Keep the properties file, private keystore and passwords away from Git, build artifacts and the bundled
-`.env`.
+`storeFile` may be absolute or relative to `android/`. Forward slashes work on Windows. `storeType`
+defaults to `JKS`. If Gradle reports missing signing values, check this file and the keystore path.
+Keep the properties file, private keystore and passwords out of Git, build artifacts and `.env`.
 
 Keep an encrypted backup of the keystore and its recovery details. On a replacement machine, restore the
 key, update `storeFile` and compare the bundle's certificate fingerprint with the upload certificate in
@@ -32,14 +29,14 @@ another bundle.
 
 ## Build and verify
 
-After setting the version and environment in the [release guide](release.md#prepare-the-release), run:
+After [setting the version and environment](release.md#prepare-the-release), build the bundle.
 
 ```bash
 flutter build appbundle --release
 ```
 
-Use the AAB at `build/app/outputs/bundle/release/app-release.aab`. With JDK tools on your PATH, verify
-the signature and read its certificate:
+The AAB is at `build/app/outputs/bundle/release/app-release.aab`. With the JDK tools on your PATH,
+verify its signature and inspect its certificate.
 
 ```bash
 jarsigner -verify -verbose -certs build/app/outputs/bundle/release/app-release.aab
@@ -58,7 +55,7 @@ have the same signing certificate. To test an upgrade from a Play build, use a P
 candidate. Providers that identify installs from Play should be configured with the **Play app-signing**
 certificate fingerprint.
 
-On the optimized release, verify launch from a stopped process and an upgrade over existing app data.
-[The R8 rules](../android/app/proguard-rules.pro) retain the Room constructor WorkManager needs during
-startup. Check cold launch if release startup fails before Flutter renders. See
-[store update verification](release.md#store-update-gate) for the Play track setup.
+Check a cold launch and an upgrade over existing app data. If the optimized build fails during
+startup, inspect the native logs before looking at Flutter routes. The
+[R8 rules](../android/app/proguard-rules.pro) retain the Room constructor that WorkManager needs before
+Flutter renders. See [store update verification](release.md#store-update-gate) for the Play track setup.

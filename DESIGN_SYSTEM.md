@@ -1,24 +1,22 @@
 # Histae design system
 
-[Documentation](README.md#documentation)
-
 ## Theme and components
 
-Histae pairs an open-book mark and night-blue surfaces with apricot and lavender accents. Inter is used
-for controls and body text. Source Serif 4 is used for headings. Read colors, spacing and radii from
-[HistaeTokens](lib/core/theme/histae_tokens.dart) and the [app theme](lib/app/theme.dart). Font
-attributions are listed in [third-party notices](THIRD_PARTY_NOTICES.md#fonts-and-sdks).
+The app pairs night-blue surfaces with apricot and lavender accents. The theme uses Inter for controls
+and body text and Source Serif 4 for headings. Start with the [app theme](lib/app/theme.dart) and
+[HistaeTokens](lib/core/theme/histae_tokens.dart) when changing colors, spacing or corners. Font
+attributions are in [third-party notices](THIRD_PARTY_NOTICES.md#fonts-and-sdks).
 
-Use [HistaeButton](lib/core/widgets/histae_button.dart) for standard actions. Primary actions use the
-coral-to-lavender gradient and dark text. Secondary outlined actions use the same surface as panels,
-with a thin border. Use the existing compact controls for toolbars, steppers and offer selectors. Reuse
-`pagePadding` and `panelPadding`, accounting for the internal space already reserved by cards and
-buttons when setting gaps.
+Use [HistaeButton](lib/core/widgets/histae_button.dart) for standard actions. The gradient with dark
+text marks the main action. An outlined button shares the panel surface and works for secondary
+actions. Toolbar, stepper and offer controls already have compact components. When setting gaps around
+cards or buttons, check the padding they already include. `pagePadding` and `panelPadding` are good
+starting points for the surrounding layout.
 
 The [bottom bar](lib/app/main_navigation_bar.dart) uses a translucent gradient and a light backdrop
-blur. The selected tab uses the wordmark color for its filled icon and stronger label, without a
-circular indicator. Keep enough bottom inset for the last item to scroll clear of the bar. Vertical
-reading and interactive sliders should remain usable when horizontal tab paging is available.
+blur. The selected tab uses the wordmark color, a filled icon and stronger label. When a screen scrolls
+behind the bar, check that its last item can scroll fully into view. Test vertical reading and sliders
+alongside the horizontal gesture for switching tabs.
 
 ## Layout and interaction
 
@@ -33,10 +31,10 @@ profile prose while preserving system text scaling. Preview and reset keep the c
 Keep long bios readable, maintain the visibility of the reading indicator, and leave the equivalent
 buttons available for like and pass.
 
-Use clear labels and localized accessibility copy. French UI copy addresses users formally. Aim for 48
-logical pixel touch targets, visible focus, and layouts that work with the keyboard, system insets and
-200% text scaling. Keep reduced-motion behavior when changing animations. Verify with
-[visual previews](docs/development.md#visual-previews).
+Give controls clear labels and translate their accessibility text. French UI copy addresses users
+with *vous*. Check that touch targets are around 48 logical pixels, focus is visible, and the layout
+works with the keyboard, system insets and 200% text scaling. Try reduced motion when editing an
+animation. Use the [visual previews](docs/development.md#visual-previews) for a first pass.
 
 ## Brand assets
 
@@ -45,7 +43,8 @@ The Flutter header uses the [book mark](assets/branding/histae-logo.svg) alongsi
 skips the sequence. Android launcher assets include adaptive and monochrome layers. iOS has separate
 [native launch images](ios/Runner/Assets.xcassets/LaunchImage.imageset/README.md).
 
-The checked-in assets are sufficient for normal builds. If the source art changes, place the approved
-`symbole.svg`, `logo-sombre.svg` and `logo-clair.svg` under `pictures/logos/nouvelle-da/02-les-pages/`.
-Run `node tool/generate_brand_assets.cjs` with Sharp available on Node's module path and review the
-generated app assets. The iOS launch images have their own asset catalog.
+Normal builds use the checked-in assets. To regenerate the logos and app icons, obtain the approved
+`symbole.svg`, `logo-sombre.svg` and `logo-clair.svg` and place them under
+`pictures/logos/nouvelle-da/02-les-pages/`. Run `node tool/generate_brand_assets.cjs` with Sharp on
+Node's module path and review the app assets it produces. Update the iOS launch images in their own
+asset catalog if the launch mark changed.

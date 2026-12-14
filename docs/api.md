@@ -1,61 +1,59 @@
 # API integration
 
-The app uses the origin in [client configuration](configuration.md#api-origin). Feature repositories
-under `lib/features/` own the request paths and response models. Shared HTTP behavior lives in
-[ApiClient](../lib/core/network/api_client.dart). Keep UI decisions above the repository and keep
-authorization decisions on the server.
+To find how the app calls an endpoint, start with the feature's repository under `lib/features/`.
+[ApiClient](../lib/core/network/api_client.dart) handles transport using the
+[configured API origin](configuration.md#api-origin). Repositories decode responses and the UI maps
+typed failures to translated messages.
 
 ## Requests and failures
 
-Pass `/api/...` paths and query parameters separately. The client supplies `Accept-Language` and an
-`X-Request-ID` for diagnostics. Authenticated calls attach an access Bearer token. When a write has an
-idempotency contract, pass its key explicitly and preserve it with the original payload during recovery.
-The client rejects redirects and times out ordinary requests after 15 seconds by default. Event streams
-and export downloads have their own lifecycle.
+Supply an `/api/...` path and query parameters separately. The client adds `Accept-Language` and an
+`X-Request-ID`. Authenticated calls carry an access Bearer token. Ordinary requests time out after
+15 seconds by default. Event streams and export downloads have their own lifecycle. The client rejects
+redirects.
 
-Repositories decode successful responses into their models. API error codes, HTTP status, transport
-failures and cancellations become typed failures. Screens display localized copy and offer a retry where
-it is meaningful. For instance, `409 discovery_not_ready` returns the Feed to readiness checks. A rate
-limit can supply a `Retry-After` deadline. A timeout after sending a request leaves its outcome
-uncertain. Reconcile from a fresh read or replay a supported frozen intention. Avoid retrying arbitrary
-writes automatically.
+When a write times out on the device or the connection drops, the server may already have applied it.
+Read the affected resource before another attempt. For endpoints that support idempotency, retry with
+the original key and payload. An API response of `408 request_body_timeout` is different from a client
+timeout. The API returns it before the handler runs. A rate-limited response can also provide a
+`Retry-After` deadline.
 
-Use the diagnostic request ID, operation, status and failure kind when investigating a request. Keep
-credentials, bodies, OTP codes, precise location, signed URLs and personal text out of logs. Tests can
-inject a transport and use synthetic credentials.
+When investigating a failure, use the request ID, operation, status and failure kind. Keep credentials,
+request bodies, OTP codes, precise location, signed URLs and personal text out of logs.
 
 ## Authentication and session recovery
 
-Returning users and new registrations use `POST /api/auth/otp/send` followed by
-`POST /api/auth/otp/verify`. Send passes `phone_number`, `challenge_bound: true` and
-`registration: true` for signup. Verify passes `phone_number`, `challenge_id` and `otp`. An accepted
-send opens code entry without establishing that an SMS arrived or that the phone belongs to an account.
-If a send times out, retry its original phone number, language and key. If verification is uncertain,
-request a new code. See the [registration flow](../resume.md#registration-and-consent).
+Sign-in and registration send a code with `POST /api/auth/otp/send`. The request includes
+`phone_number` and `challenge_bound: true`, plus `registration: true` during sign-up. The app then
+passes `phone_number`, `challenge_id` and `otp` to `POST /api/auth/otp/verify`. An accepted send opens
+code entry. If sending times out, use the original phone number, language and key. If verification
+is uncertain, request a new code. See the [registration flow](product-flows.md#registration-and-consent).
 
-For `POST /api/auth/refresh`, the session controller saves the original refresh token and a UUID before
-sending. The UUID is both the `Idempotency-Key` header and the `recovery_id` body field. Refresh sends
-no access Bearer token. Concurrent callers share the refresh attempt.
+Before calling `POST /api/auth/refresh`, the session controller saves the original refresh token and
+a UUID. That UUID is sent as both `Idempotency-Key` and `recovery_id`. Refresh uses no access Bearer
+token, and concurrent callers share the attempt.
 
-Network failures, rate limits and server errors keep the stored attempt and gate private routes. An
-explicit retry, foreground return or restart can reuse the same token and UUID after any cooldown. A
-successful response is persisted before the session is exposed. A definitive credential rejection,
-unavailable account or logout clears recovery state. Legacy rotating records without a key require a new
+If a refresh response is lost, or the API is busy or rate-limiting the client, private routes wait.
+Retry, foreground return and restart can recover using the stored token and UUID after any cooldown.
+The app saves the replacement credential before it opens private routes again. Definitive rejection,
+an unavailable account or sign-out clears the attempt. Older rotation records without a key require
 sign-in.
 
-The target API must support challenge-bound OTP and idempotent refresh recovery. Test session
-restoration after a lost response and process restart against the target environment before releasing.
-The focused tests are in `test/otp_test.dart` and `test/session_test.dart`.
+See [OTP tests](../test/otp_test.dart) and [session tests](../test/session_test.dart) for the recovery
+cases. Before release, check sign-in and session restoration against the target API.
 
-Support tickets, replies to data requests and erasure receipt creation can replay once after a
-`401 invalid_or_expired_access_token`. The API returns that error before writing. If a response is
-lost, refresh the ticket list or the request thread to check what was saved. A lost receipt code
-cannot be read back. Issuing a new receipt replaces the previous code.
+## Support, privacy and account closure
 
-Account erasure and logout-all check access with `GET /api/auth/me` before saving the local
-`closing` marker. Once the app has crossed that barrier, it sends the terminal request once.
-`202` with `status: in_progress` confirms acceptance of erasure while processing continues.
-A lost terminal response leaves the remote outcome unknown.
+Support tickets, replies to data requests and erasure receipts can be sent once more after refreshing
+on `401 invalid_or_expired_access_token`. The API sends that error before the write handler runs. If
+the response is lost, the app keeps the message draft and offers to reload the ticket list or thread.
+For an erasure receipt, the code is returned at creation. Generating another receipt replaces it.
+
+Account erasure and logout-all check access with `GET /api/auth/me` and refresh when needed before
+writing the local `closing` marker. From then on, the app sends the account action once. It shows
+whether the API confirmed it, refused it or left the result uncertain. For erasure, `202` with
+`status: in_progress` means the API accepted the request and erasure is still running. See the
+[privacy tests](../test/privacy_test.dart) and [casework recovery tests](../test/casework_recovery_test.dart).
 
 ## Other client contracts
 
@@ -68,10 +66,6 @@ subscription state. Event handlers refresh the affected resource. After reconnec
 resynchronize their state. Private photos use a separate transport with signed URLs and no API
 Bearer token. HTTPS is required outside the [debug storage exception](configuration.md#signed-photo-urls-in-development).
 See [private data](../ARCHITECTURE.md#private-data).
-
-Profile data, messages and account management use authenticated repositories under
-[features](../lib/features/). Use the repository models to check the response fields for the feature
-you are changing.
 
 `GET /api/plans` provides the public catalogue. When billing is enabled, the app reads provider product
 IDs from `GET /api/billing/store-products` and verifies purchases through the account subscription
@@ -91,11 +85,9 @@ Keep checking the other discovery prerequisites in `required_actions`.
 | `expired` or `missing` | Offer a voluntary location update. |
 | `consent_required` | Open the existing consent screen before asking for a fix. |
 
-`fresh_until` describes the age of the last fix. Use `discovery_until` for the Feed deadline and
-fall back to `presence_expires_at` when the new deadline is absent. The current API puts the same
-discovery deadline in both fields. With an older API the fallback retains its shorter validity.
-Unknown states and malformed responses show a retry and gate discovery. Deploy the API and its
-maintenance first, then verify both client versions against the status and Feed routes.
+`fresh_until` marks when a location fix stops being recent. `discovery_until` is when the Feed must
+stop showing profiles for that area. The app falls back to `presence_expires_at` if the discovery
+deadline is absent. Unknown states or malformed responses pause discovery and offer a retry.
 
 The client uses the HTTP `Date` header when available and counts elapsed time locally. On expiry
 it drops candidate cards, stops new swipes and rereads status. A swipe already sent can still
@@ -105,6 +97,5 @@ can retain a previously confirmed area up to its original deadline.
 A voluntary fix goes to `PATCH /api/users/me/presence` as `latitude` and `longitude`. The app uses
 the status read after the write to confirm eligibility. `429 presence_update_limited` and
 `Retry-After` delay another location attempt while any still-valid area remains usable. The client
-uses the Feed's `distance_km` as an approximate upper tier between areas. The current API rounds
-up in steps of 5 km, with a minimum of 5 km, and exposes neither candidate coordinates nor update
-times. Area data remains personal data.
+uses the Feed's `distance_km` as an approximate upper distance between areas. Candidate coordinates
+and update times are private.

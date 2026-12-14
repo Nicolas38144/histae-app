@@ -1,17 +1,16 @@
 # Device and release validation
 
-[Build and publish](docs/release.md) · [Development checks](docs/development.md)
+Run these checks on the release candidate and its target API. Start with the scenarios touched by the
+change, then cover the platform services enabled in the build. Record the build number, API
+environment, device, OS version and result so another developer can repeat the check.
 
-The project recorded an Android phone pass on 2026-11-05 for auth, discovery, conversations, providers
-and accessibility. Push delivery was also confirmed after an API deployment on 2026-11-07. Treat those
-results as historical evidence for the tested builds and environment. Record the app version, API
-environment, device, OS and outcome for each new candidate.
+[Build the candidate](release.md) or [run the local checks](development.md#local-checks).
 
 ## Checks on devices
 
 - **iOS:** Build and sign on macOS, then check cold launch, Keychain session restoration, picker
   cancellation, location permission/settings, data-export sharing, app-switcher and recording masks, and
-  enabled APNs and StoreKit flows. Verify the [store update gate](docs/release.md#store-update-gate)
+  enabled APNs and StoreKit flows. Verify the [store update gate](release.md#store-update-gate)
   with a production receipt.
 - **Android:** Check an upgrade and cold launch of the optimized release. Check screenshot/recording
   protection and Recents masking. Exercise location permission, the native location-services prompt and
@@ -31,12 +30,18 @@ environment, device, OS and outcome for each new candidate.
 
 ## Privacy and API compatibility
 
-On the target API, check language-specific legal documents, verified sign-in with refresh recovery and
-the prerequisites used by enabled features. The app rereads legal metadata before saving choices.
-Simultaneous document publication and acceptance can still race without an API version precondition.
+Sign in and check recovery after losing the response to a refresh. Switch languages and check that
+consent screens display the expected legal documents. The app rereads legal metadata before saving
+choices, so include a change of document version while the consent screen is open.
 
 With test accounts, withdraw sensitive-data and location consent, revoke a session, remove a push device
 and withdraw photo sharing. Check both participants' cached views and app restart. Verify a correction
 request through to its reply, confirm export cleanup after leaving the sharing flow, and check deletion
 and the available web deletion path. Review the store disclosures against the permissions, data flows
 and SDKs in the release build.
+
+## Previous device runs
+
+An Android phone pass covered sign-in, discovery, conversations, providers and accessibility on
+2026-11-05. Push delivery was confirmed after an API deployment on 2026-11-07. Those results apply to
+the builds tested on those dates.

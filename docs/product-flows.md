@@ -1,13 +1,13 @@
 # Product flows
 
-[Documentation](README.md#documentation) · [Architecture](ARCHITECTURE.md)
+Use this guide to find a flow in the running app. The [architecture guide](../ARCHITECTURE.md) shows
+where those flows live in the code.
 
 ## Registration and consent
 
-Sign-up collects the profile, discovery preferences and four consent choices before phone verification.
-The draft stays in memory during the flow. Sex requires an explicit selection. Returning users go
-straight to phone verification. Both flows use a generic code-send response to protect account
-membership.
+New users enter their profile, discovery preferences and four consent choices before verifying their
+phone. They select a sex explicitly. The app keeps this draft in memory. Returning users go straight
+to phone verification. Both flows show the same code-send response to protect account membership.
 
 After verification, the app rereads the legal documents before submitting choices and creating the
 profile and preferences. It preserves an existing account. An interrupted save can resume after checking
@@ -21,12 +21,11 @@ The profile contains identity, an introduction, traits and up to three ordered a
 replaces the list. Owners see moderation state, while public views use the approved text. The owner's
 preview shows their photo with a reminder that it stays private in the Feed.
 
-A private photo and valid discovery area are among the Feed prerequisites. The Feed keeps working
-while the area is valid. When an update is needed, it explains why and offers the location action.
-The same action is available in the Feed menu after a move. Candidate distances are approximate.
-Camera or gallery selection opens a crop with a live avatar preview. Confirming the crop stages the
-image. Save uploads it. Pausing discovery hides new profiles and likes while keeping conversations
-accessible.
+Choose a photo from the camera or gallery to open the crop screen and see how it will look as an
+avatar. The crop is staged locally until you save. A private photo and a valid area are among the
+requirements for using the Feed. If the area expires, the Feed explains how to update it. You can also
+update your location from the Feed menu after a move. Distances are approximate. Pausing discovery
+hides new profiles and likes while leaving conversations available.
 
 The reading delay unlocks like and pass. The buttons provide the same actions as double tap to like and
 the upward gesture at the end of a profile to pass. Reporting and blocking remain available during
@@ -45,9 +44,9 @@ user can continue with an eligible credit or subscription. Sending becomes avail
 reports that both people have agreed. Archive, expiry and action availability follow the server's status
 and deadlines.
 
-Messages in flight keep their pending status until acknowledged. The composer remains editable, and
-interrupted sends can resume using the original intent. See
-[message queue ownership](ARCHITECTURE.md#state-and-navigation) before changing this behavior.
+Messages stay pending until the server acknowledges them. You can keep typing while a message sends.
+If the connection drops, the app can resume the same send using the saved text and request key. See
+[message storage and recovery](../ARCHITECTURE.md#message-drafts-and-sends).
 
 Both people must agree before the app shows shared photos. Either can withdraw, which removes both
 shared views and leaves the conversation available. Replacing a profile photo updates eligible shares.
@@ -71,8 +70,9 @@ Support and privacy requests have their own threads. Notification settings inclu
 categories and discreet display. A conversation can be muted for a limited period or indefinitely while
 retaining unread counts. Account preferences operate within the device's OS permission and app opt-out.
 
-Privacy groups document choices, sessions, devices, blocks, requests, export and account deletion.
-Account corrections are handled through requests. Withdrawal can make discovery unavailable while
-account controls remain accessible. Export creates a temporary copy for explicit sharing. Accepted
-deletion closes access while cleanup proceeds. If the submission result is uncertain, the app closes
-local access without claiming erasure has finished.
+In Privacy settings, users can review consents, sessions, devices and blocked accounts, request a
+correction, export their data or delete their account. Withdrawing a required consent can pause
+discovery while leaving these controls available. Exports create a temporary file that users can
+share. Once the server accepts deletion, it closes account access and continues erasure in the
+background. If the response is lost, the app signs out locally and says that acceptance still needs
+confirmation.

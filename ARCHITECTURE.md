@@ -1,27 +1,26 @@
 # Mobile architecture
 
-[Documentation](README.md#documentation) · [Product flows](resume.md)
-
 ## Where code belongs
 
-`lib/main.dart` restores the local language choice before rendering. [Bootstrap](lib/app/bootstrap.dart)
-loads public configuration, cleans temporary exports and registers bundled font licenses.
-[AppDependencies](lib/app/app_dependencies.dart) wires the repositories, controllers and platform
-gateways. `HistaeApp` owns their disposal. Widgets receive their dependencies from the app or the route
-that creates them.
+Start in `lib/features/` when changing a screen. For example, the profile editor lives in
+[`profile/presentation`](lib/features/profile/presentation/). Its widgets collect input and display
+state. The [profile controller](lib/features/profile/application/profile_controller.dart) decides when
+to load or save. The [repository](lib/features/profile/data/profile_repository.dart) sends requests and
+decodes responses. Follow that path when a form displays the wrong value or a save appears to fail.
+Other features use the same `presentation`, `application` and `data` directories where they need them.
+Reusable networking, localization, theme, media and widgets live under `lib/core/`.
 
-Most features under `lib/features/` use `presentation` for widgets and routes, `application` for
-controllers and `data` for repositories, models and platform adapters. Widgets render state and collect
-input. Controllers coordinate loading, writes and recovery. Repositories handle transport, decoding and
-caching. `lib/core/` provides reusable networking, localization, theming, media and widgets, without
-dependencies on features.
+Startup begins in [`lib/main.dart`](lib/main.dart), which restores the device's language choice.
+[Bootstrap](lib/app/bootstrap.dart) loads `.env`, cleans temporary exports and registers font licenses.
+[AppDependencies](lib/app/app_dependencies.dart) creates the shared controllers, repositories and
+platform gateways. `HistaeApp` disposes the shared dependencies it owns. Routes pass dependencies to
+their screens, which also lets tests supply fakes.
 
 ## State and navigation
 
-Stateful widgets own local interaction state such as focus and scroll position. Feature controllers
-expose observable state with Flutter listenables. A route disposes its own controllers, timers and
-requests. Shared services retain their app or session lifetime. This separation lets widget tests
-provide fake dependencies without booting platform services.
+Keep focus, scroll position and other local interaction state in the widget. Feature controllers use
+Flutter listenables for state shared with the screen. A route disposes the controllers, timers and
+requests it creates. Session or app services survive navigation for as long as their owner lives.
 
 [MainShell](lib/app/main_shell.dart) keeps Profile, Feed and Matches mounted so switching tabs preserves
 view state, with Feed selected initially. Inactive pages use `Offstage` and `TickerMode`. The main tabs
@@ -29,20 +28,20 @@ support horizontal paging, and details open on the Flutter navigator. A push tap
 destination and checks the current session and resource access before opening a private route. The
 release update gate can cover existing navigation while preserving mounted routes and drafts.
 
-[SessionRepositories](lib/app/session_repositories.dart) owns the account-scoped repositories, cache,
-drafts and realtime hub. [ReadSnapshots](lib/core/network/read_snapshots.dart) preserves the original
-read time and coalesces identical requests only when their cancellation owner matches. Refreshes,
-relevant events and deadlines reread the affected resource. Writes invalidate reads before and after the
-operation, including uncertain results. Generation checks discard late responses. An account or access
-change clears private state. A language change invalidates localized reads while preserving navigation
-and drafts.
+[SessionRepositories](lib/app/session_repositories.dart) puts the repositories, caches, drafts and
+realtime hub under the active account. Changing accounts or losing access clears private state. A
+language change refreshes localized data while preserving navigation and drafts. Responses that arrive
+after the session changes are discarded. [ReadSnapshots](lib/core/network/read_snapshots.dart) keeps
+the original read time and shares identical requests only within the same cancellation scope. Writes
+invalidate affected reads even if the response is lost.
 
-Messages are queued in order while the composer stays editable. The outbox persists a submitted
-message's match, text and original key before sending. Only server confirmation removes the pending
-send. [MessageRetryScheduler](lib/features/matches/application/message_retry_scheduler.dart) bounds
-retries and cancels work on suspension. Opening an interrupted chat or reconnecting realtime can resume
-recoverable sends. Reconcile from the affected match or conversation to preserve drafts and avoid
-reloading unrelated chats.
+## Message drafts and sends
+
+The outbox stores a submitted message's match, text and original key before sending it. Messages go
+out in order while the composer stays editable. Server confirmation removes the pending send.
+[MessageRetryScheduler](lib/features/matches/application/message_retry_scheduler.dart) limits retries
+and cancels work on suspension. Reopening a chat or reconnecting can resume a recoverable send. When
+handling a lost response, refresh the affected conversation so the user can keep working in it.
 
 ## Private data
 
@@ -54,16 +53,17 @@ Biographies and staged photos stay outside this persisted draft store. Device pr
 language and reading settings have their own stores. See
 [session recovery](docs/api.md#authentication-and-session-recovery) for rotation and retry behavior.
 
-[SignedPhotoLoader](lib/core/network/signed_photo_loader.dart) downloads authorized photos over HTTPS
-without API credentials or redirects. [PrivatePhotoCache](lib/core/media/private_photo_cache.dart) keeps
-authorized images in memory while the app is active. When a signed link expires, reload the owning
-resource once if access is still valid. Backgrounding, sign-out, withdrawal and loss of access clear the
-affected images. Photo cropping stages a bounded JPEG with metadata stripped. Upload occurs on explicit
-save, with the original staged bytes retained for supported retries.
+Private photos use signed URLs and a separate [downloader](lib/core/network/signed_photo_loader.dart)
+that sends no API credentials and follows no redirects. HTTPS applies outside the
+[debug storage exception](docs/configuration.md#signed-photo-urls-in-development). If a link expires,
+the app can reload the owning resource once while access is valid. The
+[photo cache](lib/core/media/private_photo_cache.dart) keeps authorized images in memory and drops
+them on backgrounding, sign-out or loss of access. Cropping prepares a JPEG with metadata stripped.
+Saving uploads it and preserves the staged bytes for a supported retry.
 
-Android protects privacy with `FLAG_SECURE` and a Recents mask. iOS masks app-switcher and capture
-content but can still be screenshotted while active. Exports use temporary files in app storage. Cleanup
-applies to those app-owned copies. A user can retain a copy shared to another app.
+Android uses `FLAG_SECURE` and masks the Recents view. iOS masks the app switcher and detected capture,
+while still allowing an active screenshot. The app cleans up its temporary export files. Copies the
+user shares to other apps belong to those apps.
 
 ## Permissions and native services
 

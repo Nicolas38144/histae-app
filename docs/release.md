@@ -1,44 +1,38 @@
 # Build and publish
 
-[Documentation](../README.md#documentation)
-
 ## Prepare the release
 
-Set the release environment in the root `.env` and check the [provider configuration](configuration.md).
-Update `version: name+number` in `pubspec.yaml`. Flutter also accepts `--build-name` and
-`--build-number` when building. The number becomes Android's version code and iOS's build number. Choose
-a higher build number for a new upload and keep the user-facing version aligned with the store listing.
+Set the target API in the root `.env` and review the [provider settings](configuration.md) for that
+environment. Update `version: name+number` in `pubspec.yaml`. Use a higher build number for each
+store upload. Flutter uses it as the Android version code and iOS build number. You can also pass
+`--build-name` and `--build-number` to the build command.
 
-Run the [local checks](development.md#local-checks) and exercise changed flows with test accounts on
-both platforms. Review the intended API environment, store metadata, release notes, privacy disclosures,
-account deletion link and any reviewer access instructions before submitting. Use the actual SDKs and
-behavior of the candidate build when completing the Play Data safety and App Store privacy forms. See
-[device validation](../roadmap.md).
+Run the [local checks](development.md#local-checks) and [test the candidate on a device](device-testing.md)
+with the services enabled for release. Before sending it for review, check the store version, release
+notes, deletion link and any reviewer access instructions. Use the SDKs and behavior of the candidate
+build when completing Play Data safety and App Store privacy forms.
 
 ## Android
 
-For a local debug build:
+Build an APK to install a debug build locally.
 
 ```bash
 flutter build apk --debug
 ```
 
-For an optimized device check use `flutter build apk --release` with the
-[release signing configuration](android-release.md). Use `flutter build appbundle --release` for the
-Play upload. The Android guide explains certificate verification and testing with a Play-installed
-build.
+For an optimized device build, set up [release signing](android-release.md) and run `flutter build apk
+--release`. For a Play upload, build and verify the [signed app bundle](android-release.md#build-and-verify).
 
-Upload the signed bundle to the intended Play Console testing track. Verify install and upgrade from the
-track with an eligible account before promoting the release. Test purchases and Play update behavior
-there when applicable. Submit or roll out in Play Console once the release is ready.
+Upload the signed bundle to your Play Console testing track. Install it from Play with an eligible
+account, then check an upgrade. Run purchase and in-app update checks there if those features are part
+of the release. Promote the tested bundle when the release is ready.
 
 ## iOS
 
-On macOS, run `flutter pub get`. Open `ios/Runner.xcworkspace` in Xcode and choose the signing team for
-Runner. Use `com.histae.histaeApp` for the existing app record. Ensure the distribution signing
-identity, provisioning and any enabled capabilities match that record. Runner's scheme prepares the
-Swift package for Flutter plugins. For push, check the signed entitlement and APNs configuration as
-described in [Configuration](configuration.md#push).
+On macOS, run `flutter pub get`, open `ios/Runner.xcworkspace` in Xcode and choose the signing team for
+Runner. The existing app record uses `com.histae.histaeApp`. Match its distribution identity,
+provisioning and capabilities. Runner's scheme prepares the Swift package for Flutter plugins. If
+push is enabled, check the [signed entitlement and APNs setup](configuration.md#push).
 
 ```bash
 flutter build ipa --release
@@ -48,10 +42,10 @@ Flutter places the archive in `build/ios/archive/` and the exported IPA in `buil
 export needs different distribution settings, export the archive from Xcode Organizer with the intended
 signing configuration.
 
-Upload from Xcode Organizer or use Transporter with the exported IPA. After processing in App Store
-Connect, distribute the build through TestFlight and test launch, session restoration, permissions,
-notifications and enabled purchases. Select the reviewed build for the App Store version, complete the
-metadata and submit it for review. Check Apple's current tool requirements when preparing the upload.
+Upload from Xcode Organizer or use Transporter with the IPA. Once App Store Connect processes the
+build, distribute it through TestFlight and verify launch, session restoration, permissions and any
+enabled push or purchase flows. Select the tested build for the App Store version and submit it with
+the release metadata.
 [Flutter iOS deployment](https://docs.flutter.dev/deployment/ios) ·
 [App Store Connect upload requirements](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/)
 

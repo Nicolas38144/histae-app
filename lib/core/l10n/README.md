@@ -1,32 +1,28 @@
 # Localization
 
-[Documentation](../../../README.md#documentation)
-
-The [ARB catalogues](arb/) contain interface, validation and accessibility copy in French, English,
-Spanish and Italian. French is the fallback and the template configured in
-[l10n.yaml](../../../l10n.yaml). Keep personal biographies, answers and messages in their original
-language.
-
 ## Editing copy
 
-Update all four ARBs together. Define placeholders and their types in the French template. Use ICU
-plural rules for count-dependent messages. After editing the catalogues, regenerate the tracked Dart
-files and review the diff.
+Edit the French, English, Spanish and Italian [ARB files](arb/) for interface text, validation and
+accessibility labels. French is the fallback and the [generation template](../../../l10n.yaml).
+Declare any placeholders and their types in `app_fr.arb`. Use ICU plural rules for count-dependent
+messages. Regenerate the tracked Dart files from the repository root and review the diff.
 
 ```bash
 flutter gen-l10n
 ```
 
-Widgets read `AppStrings.of(context).messages`. Use `AppStrings` for shared formatting and localize
-typed errors at the UI boundary.
+Widgets read `AppStrings.of(context).messages`. `AppStrings` also provides shared formatting. Map typed
+errors to localized text in the UI. Biographies, answers and messages stay in the language entered by
+their author.
 
 ## Device and account preferences
 
-The saved device choice, including system mode, takes precedence. Without one, the app reads
-`GET /api/users/me/language` for the verified account and applies it as a fallback. Signing out clears
-that account fallback. An explicit signed-in language choice changes the UI immediately and calls
-`PATCH /api/users/me/language`. A failed save keeps the UI usable and surfaces the failure. Restoring a
-choice or following the OS leaves the account value alone.
+If a language differs from the account setting, check the device preference first. It includes the
+choice to follow the system and takes precedence. With no saved device choice, the app uses the
+verified account's `GET /api/users/me/language` result as a fallback until sign-out. An explicit
+signed-in choice updates the UI immediately and calls `PATCH /api/users/me/language`. If the save
+fails, the app displays the failure and keeps the selected UI language. Restoring a choice or
+following the system leaves the saved account language alone.
 
 `LocaleController` provides `Accept-Language` for API requests, including multipart uploads, exports and
 the event stream. A language change invalidates localized reads and pagination while retaining open
