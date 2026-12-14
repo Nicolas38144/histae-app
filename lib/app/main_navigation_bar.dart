@@ -153,8 +153,8 @@ class MainNavigationBar extends StatelessWidget {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                colors.surface.withValues(alpha: 0.92),
                 colors.surface.withValues(alpha: 0.94),
+                colors.surface.withValues(alpha: 0.96),
               ],
             ),
           ),
