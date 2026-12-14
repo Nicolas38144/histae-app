@@ -5330,6 +5330,18 @@ abstract class AppMessages {
   /// **'Obtenir un code de suivi'**
   String get caseworkGenerate;
 
+  /// No description provided for @caseworkGenerateNewReceipt.
+  ///
+  /// In fr, this message translates to:
+  /// **'Générer un nouveau code'**
+  String get caseworkGenerateNewReceipt;
+
+  /// No description provided for @caseworkReceiptUnconfirmed.
+  ///
+  /// In fr, this message translates to:
+  /// **'La création du code n’a pas pu être confirmée. Si un code a été créé, en générer un nouveau le remplacera.'**
+  String get caseworkReceiptUnconfirmed;
+
   /// No description provided for @caseworkSupportHelp.
   ///
   /// In fr, this message translates to:
@@ -5395,6 +5407,48 @@ abstract class AppMessages {
   /// In fr, this message translates to:
   /// **'Envoyer'**
   String get caseworkSend;
+
+  /// No description provided for @caseworkWriteUnconfirmed.
+  ///
+  /// In fr, this message translates to:
+  /// **'L’envoi n’a pas pu être confirmé. Actualisez l’historique pour vérifier si votre message apparaît.'**
+  String get caseworkWriteUnconfirmed;
+
+  /// No description provided for @caseworkWriteReviewed.
+  ///
+  /// In fr, this message translates to:
+  /// **'Vérifiez si votre message apparaît dans l’historique avant de reprendre le brouillon.'**
+  String get caseworkWriteReviewed;
+
+  /// No description provided for @caseworkResumeDraft.
+  ///
+  /// In fr, this message translates to:
+  /// **'Reprendre le brouillon'**
+  String get caseworkResumeDraft;
+
+  /// No description provided for @caseworkDiscardDraft.
+  ///
+  /// In fr, this message translates to:
+  /// **'Abandonner le brouillon'**
+  String get caseworkDiscardDraft;
+
+  /// No description provided for @logoutAllConfirmed.
+  ///
+  /// In fr, this message translates to:
+  /// **'Toutes vos sessions ont été fermées.'**
+  String get logoutAllConfirmed;
+
+  /// No description provided for @logoutAllRefused.
+  ///
+  /// In fr, this message translates to:
+  /// **'Vous êtes déconnecté sur cet appareil. Histae a refusé la fermeture de toutes les sessions.'**
+  String get logoutAllRefused;
+
+  /// No description provided for @logoutAllUnconfirmed.
+  ///
+  /// In fr, this message translates to:
+  /// **'Vous êtes déconnecté sur cet appareil. La fermeture des autres sessions reste à confirmer.'**
+  String get logoutAllUnconfirmed;
 
   /// No description provided for @caseworkCategory.
   ///

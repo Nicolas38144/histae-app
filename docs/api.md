@@ -47,6 +47,16 @@ The target API must support challenge-bound OTP and idempotent refresh recovery.
 restoration after a lost response and process restart against the target environment before releasing.
 The focused tests are in `test/otp_test.dart` and `test/session_test.dart`.
 
+Support tickets, replies to data requests and erasure receipt creation can replay once after a
+`401 invalid_or_expired_access_token`. The API returns that error before writing. If a response is
+lost, refresh the ticket list or the request thread to check what was saved. A lost receipt code
+cannot be read back. Issuing a new receipt replaces the previous code.
+
+Account erasure and logout-all check access with `GET /api/auth/me` before saving the local
+`closing` marker. Once the app has crossed that barrier, it sends the terminal request once.
+`202` with `status: in_progress` confirms acceptance of erasure while processing continues.
+A lost terminal response leaves the remote outcome unknown.
+
 ## Other client contracts
 
 Public `GET /api/legal/documents` provides localized legal metadata. The app checks it again before
@@ -55,8 +65,9 @@ describes what changes invalidate those choices.
 
 The authenticated `GET /api/users/me/events` stream is shared across matches, notifications and
 subscription state. Event handlers refresh the affected resource. After reconnect, consumers
-resynchronize their state. Private photos use a separate HTTPS transport with signed URLs and no API
-Bearer token. See [private data](../ARCHITECTURE.md#private-data).
+resynchronize their state. Private photos use a separate transport with signed URLs and no API
+Bearer token. HTTPS is required outside the [debug storage exception](configuration.md#signed-photo-urls-in-development).
+See [private data](../ARCHITECTURE.md#private-data).
 
 Profile data, messages and account management use authenticated repositories under
 [features](../lib/features/). Use the repository models to check the response fields for the feature

@@ -303,7 +303,7 @@ class _PrivacyDetailPageState extends State<PrivacyDetailPage> {
                         .privacyDetailPageCloseAll,
                   ) &&
                   mounted) {
-                await c.session.logoutEverywhere();
+                await c.logoutEverywhere();
               }
             }
           : null,

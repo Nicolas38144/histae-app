@@ -130,6 +130,7 @@ final class ApiProfileRepository implements ProfileRepository {
     try {
       final p = OwnerProfile.fromJson(
         await _request('GET', '/api/users/me', cancellation: scope),
+        photoUrls: session.photoUrls,
       );
       if (p.userId != session.identity?.userId) invalidResponse();
       return p;
@@ -303,7 +304,9 @@ final class ApiProfileRepository implements ProfileRepository {
         key: intent.key,
       ),
     );
-    if (!validPhotoUrl(jsonString(j, 'photo'))) invalidResponse();
+    if (session.photoUrls.parse(jsonString(j, 'photo')) == null) {
+      invalidResponse();
+    }
     Moderation.parse(
       jsonString(j, 'moderation_status'),
       j['moderation_reasons'],

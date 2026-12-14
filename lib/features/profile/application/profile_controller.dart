@@ -26,7 +26,10 @@ class ProfileController extends ChangeNotifier {
   final DraftController? drafts;
   static const ownerPreviewPhotoKey = 'owner-preview';
   static const ownerPreviewPhotoWidth = 640;
-  final ownerPreviewPhotos = PrivatePhotoCache(maxEntries: 1);
+  late final ownerPreviewPhotos = PrivatePhotoCache(
+    maxEntries: 1,
+    photoUrls: session.photoUrls,
+  );
 
   AuthenticatedSession get session => repository.session;
   OwnerProfile? profile;

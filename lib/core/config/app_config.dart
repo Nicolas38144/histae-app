@@ -1,3 +1,4 @@
+import '../network/photo_url_policy.dart';
 import 'billing_config.dart';
 import 'public_env.dart';
 import 'push_config.dart';
@@ -9,6 +10,7 @@ class AppConfig {
   const AppConfig._(
     this.environment,
     this.apiOrigin,
+    this.photoUrls,
     this.admobAndroidAppId,
     this.admobIosAppId,
     this.push,
@@ -27,6 +29,7 @@ class AppConfig {
       allowedKeys: {
         'APP_ENV',
         'API_BASE_URL',
+        'PHOTO_STORAGE_ORIGIN',
         'ADMOB_ANDROID_APP_ID',
         'ADMOB_IOS_APP_ID',
         ...legacyRewardedUnitKeys,
@@ -39,6 +42,7 @@ class AppConfig {
     final config = AppConfig.fromValues(
       environment: values['APP_ENV'] ?? '',
       apiBaseUrl: values['API_BASE_URL'] ?? '',
+      photoStorageOrigin: values['PHOTO_STORAGE_ORIGIN'] ?? '',
       isDebug: isDebug,
       admobAndroidAppId: values['ADMOB_ANDROID_APP_ID'] ?? '',
       admobIosAppId: values['ADMOB_IOS_APP_ID'] ?? '',
@@ -60,6 +64,7 @@ class AppConfig {
     required String environment,
     required String apiBaseUrl,
     required bool isDebug,
+    String photoStorageOrigin = '',
     String admobAndroidAppId = '',
     String admobIosAppId = '',
     PushConfig push = const PushConfig(),
@@ -93,9 +98,27 @@ class AppConfig {
       return value;
     }
 
+    Uri? storageOrigin;
+    if (isDebug &&
+        env.single == AppEnvironment.development &&
+        photoStorageOrigin.isNotEmpty) {
+      storageOrigin = Uri.tryParse(photoStorageOrigin);
+      if (storageOrigin == null ||
+          !storageOrigin.hasAuthority ||
+          storageOrigin.host.isEmpty ||
+          storageOrigin.authority.contains('@') ||
+          storageOrigin.hasQuery ||
+          storageOrigin.hasFragment ||
+          (storageOrigin.path.isNotEmpty && storageOrigin.path != '/') ||
+          (storageOrigin.scheme != 'http' && storageOrigin.scheme != 'https')) {
+        throw const FormatException('Invalid photo storage origin');
+      }
+    }
+
     return AppConfig._(
       env.single,
       uri.replace(path: ''),
+      PhotoUrlPolicy(developmentOrigin: storageOrigin),
       appId(admobAndroidAppId),
       appId(admobIosAppId),
       push,
@@ -106,6 +129,7 @@ class AppConfig {
   final AppEnvironment environment;
   // Origin only; repositories supply full paths including /api.
   final Uri apiOrigin;
+  final PhotoUrlPolicy photoUrls;
   final PushConfig push;
   final BillingConfig billing;
   final SupportConfig support;

@@ -63,6 +63,25 @@ void main() {
       throwsFormatException,
     );
   });
+  test('a debug development storage origin cannot contain credentials or a resource', () {
+    for (final origin in [
+      'storage.example:8333',
+      'http://user@storage.example:8333',
+      'http://storage.example:8333/bucket',
+      'http://storage.example:8333?signature=test',
+      'http://storage.example:8333#fragment',
+    ]) {
+      expect(
+        () => AppConfig.fromValues(
+          environment: 'development',
+          apiBaseUrl: 'https://api.example',
+          isDebug: true,
+          photoStorageOrigin: origin,
+        ),
+        throwsFormatException,
+      );
+    }
+  });
   test('production and distributed builds require HTTPS', () {
     for (final env in ['development', 'staging', 'production']) {
       expect(

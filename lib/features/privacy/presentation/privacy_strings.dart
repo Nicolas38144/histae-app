@@ -88,5 +88,8 @@ String sessionNotice(AppStrings strings, String? notice) => switch (notice) {
     strings.messages.privacyStringsNoDeletionResponseWasReceivedThe,
   'erasure_not_accepted' =>
     strings.messages.privacyStringsAccountDeletionWasNotAcceptedThis,
+  'logout_all_confirmed' => strings.messages.logoutAllConfirmed,
+  'logout_all_not_accepted' => strings.messages.logoutAllRefused,
+  'logout_all_unconfirmed' => strings.messages.logoutAllUnconfirmed,
   _ => '',
 };

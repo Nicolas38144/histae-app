@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../../core/models/client_message.dart';
 import '../../../core/network/json_fields.dart';
+import '../../../core/network/photo_url_policy.dart';
 import '../../../core/text/text_limits.dart';
 
 export '../../../core/network/json_fields.dart' show optionalText, serverId;
@@ -38,7 +39,10 @@ class OwnerProfile {
     this.bioModeration,
   );
 
-  factory OwnerProfile.fromJson(Object? value) {
+  factory OwnerProfile.fromJson(
+    Object? value, {
+    PhotoUrlPolicy photoUrls = const PhotoUrlPolicy(),
+  }) {
     final j = jsonObject(value);
     final m = jsonObject(j['moderation']);
     final birth = jsonString(j, 'birthdate');
@@ -48,7 +52,7 @@ class OwnerProfile {
       invalidResponse();
     }
     final photo = optionalText(j, 'photo');
-    if (photo != null && !validPhotoUrl(photo)) invalidResponse();
+    if (photo != null && photoUrls.parse(photo) == null) invalidResponse();
     return OwnerProfile(
       serverId(j, 'user_id'),
       jsonString(j, 'firstname'),
@@ -62,15 +66,6 @@ class OwnerProfile {
   final String userId, firstname, birthdate;
   final String? sex, bio, photo;
   final Moderation? bioModeration;
-}
-
-bool validPhotoUrl(String value) {
-  final uri = Uri.tryParse(value);
-  return uri != null &&
-      uri.scheme == 'https' &&
-      uri.host.isNotEmpty &&
-      uri.userInfo.isEmpty &&
-      !uri.hasFragment;
 }
 
 DateTime? parseBirthdate(String value) {

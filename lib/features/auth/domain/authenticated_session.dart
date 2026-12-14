@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/l10n/api_language.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/network/photo_url_policy.dart';
 import '../../consents/domain/consent_state.dart';
 import 'auth_models.dart';
 
@@ -19,6 +20,8 @@ enum SessionPhase {
 /// own tokens nor depend on the authentication controller's implementation.
 abstract interface class AuthenticatedSession implements Listenable {
   Uri get apiOrigin;
+
+  PhotoUrlPolicy get photoUrls;
 
   ApiLanguage get language;
 

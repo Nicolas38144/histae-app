@@ -23,6 +23,8 @@ import 'support_request_widgets.dart';
 
 enum CaseworkView { reports, support, receipt, thread }
 
+enum _WriteState { idle, unconfirmed, reviewed }
+
 class CaseworkPage extends StatefulWidget {
   const CaseworkPage({
     super.key,
@@ -60,6 +62,7 @@ class _CaseworkPageState extends State<CaseworkPage>
   String _category = 'login';
   bool _busy = false;
   bool _sessionLost = false;
+  _WriteState _writeState = _WriteState.idle;
 
   bool get _canReply =>
       _threadStatus == 'pending' || _threadStatus == 'in_progress';
@@ -123,13 +126,14 @@ class _CaseworkPageState extends State<CaseworkPage>
     Object? body,
     int expected = 200,
     Map<String, String>? query,
+    bool retryExpiredAccess = false,
   }) => widget.session.request(
     method,
     path,
     body: body,
     query: query,
     expectedStatus: expected,
-    replayAfterRefresh: method == 'GET',
+    replayAfterRefresh: method == 'GET' || retryExpiredAccess,
     cancellation: _scope,
   );
 
@@ -157,7 +161,7 @@ class _CaseworkPageState extends State<CaseworkPage>
     }
   }
 
-  Future<void> _load({bool more = false}) async {
+  Future<void> _load({bool more = false, bool reviewWrite = false}) async {
     if (_singleSupportCase) {
       final id = widget.requestId!;
       serverId({'id': id}, 'id');
@@ -201,6 +205,9 @@ class _CaseworkPageState extends State<CaseworkPage>
     final ids = _rows.map((row) => row.id).toSet();
     _rows.addAll(rows.where((row) => ids.add(row.id)));
     _before = before;
+    if (reviewWrite && _writeState == _WriteState.unconfirmed) {
+      _writeState = _WriteState.reviewed;
+    }
     if (isThread) {
       _initial = initial;
       _threadStatus = status;
@@ -247,43 +254,81 @@ class _CaseworkPageState extends State<CaseworkPage>
         !RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]').hasMatch(text);
   }
 
+  Future<bool> _write(Future<void> Function() action) async {
+    try {
+      await action();
+      if (_scope.isCancelled) return false;
+      _writeState = _WriteState.idle;
+      return true;
+    } on ApiFailure catch (error) {
+      if (!const {
+        ApiFailureKind.network,
+        ApiFailureKind.timeout,
+        ApiFailureKind.invalidResponse,
+        ApiFailureKind.server,
+        ApiFailureKind.unavailable,
+      }.contains(error.kind)) {
+        rethrow;
+      }
+      if (!_scope.isCancelled) _writeState = _WriteState.unconfirmed;
+      return false;
+    }
+  }
+
   Future<void> _send() async {
-    if (!_validMessage) return;
+    if (!_validMessage || _writeState != _WriteState.idle) return;
     final message = trimOuterWhitespace(_message.text);
-    switch (widget.view) {
-      case CaseworkView.thread:
-        if (!_canReply) return;
+    final isThread = widget.view == CaseworkView.thread;
+    if (isThread && !_canReply) return;
+    final sent = await _write(() async {
+      // These POSTs may be replayed only on the access-token 401 emitted
+      // by the API before it runs the write handler.
+      if (isThread) {
         await _authenticated(
           'POST',
           _threadPath,
           body: {'message': message},
           expected: 204,
+          retryExpiredAccess: true,
         );
-      case CaseworkView.support:
+      } else {
         final created = jsonObject(
           await _authenticated(
             'POST',
             '/api/users/me/support-cases',
             body: {'category': _category, 'message': message},
             expected: 201,
+            retryExpiredAccess: true,
           ),
         );
         serverId(created, 'id');
-      default:
-        return;
-    }
-    if (_scope.isCancelled) return;
+      }
+    });
+    if (!sent) return;
     _message.clear();
     if (_hasList) await _load();
   }
 
-  Future<void> _issueReceipt() async {
+  Future<void> _issueReceipt() => _write(() async {
     final answer = jsonObject(
-      await _authenticated('POST', '/api/users/me/erasure-receipt'),
+      await _authenticated(
+        'POST',
+        '/api/users/me/erasure-receipt',
+        retryExpiredAccess: true,
+      ),
     );
+    final code = jsonString(answer, 'code');
+    final expiry = wireTime(answer['expires_at']);
     if (_scope.isCancelled) return;
-    _issuedCode = jsonString(answer, 'code');
-    _codeExpiry = wireTime(answer['expires_at']);
+    _issuedCode = code;
+    _codeExpiry = expiry;
+  });
+
+  void _resumeDraft({bool discard = false}) {
+    setState(() {
+      if (discard) _message.clear();
+      _writeState = _WriteState.idle;
+    });
   }
 
   @override
@@ -291,6 +336,7 @@ class _CaseworkPageState extends State<CaseworkPage>
     final strings = AppStrings.of(context);
     final text = strings.messages;
     final support = widget.view == CaseworkView.support;
+    final receipt = widget.view == CaseworkView.receipt;
     final title = switch (widget.view) {
       CaseworkView.reports => text.caseworkReports,
       CaseworkView.support => text.caseworkSupport,
@@ -314,19 +360,36 @@ class _CaseworkPageState extends State<CaseworkPage>
                       color: Theme.of(context).colorScheme.error,
                     ),
                   ),
-                if (widget.view == CaseworkView.receipt) ...[
+                if (_writeState != _WriteState.idle)
+                  Padding(
+                    padding: const EdgeInsets.only(
+                      bottom: HistaeTokens.contentSpacing,
+                    ),
+                    child: Text(
+                      receipt
+                          ? text.caseworkReceiptUnconfirmed
+                          : _writeState == _WriteState.reviewed
+                          ? text.caseworkWriteReviewed
+                          : text.caseworkWriteUnconfirmed,
+                    ),
+                  ),
+                if (receipt) ...[
                   Text(text.caseworkReceiptHelp),
                   const SizedBox(height: 12),
                   if (_issuedCode == null)
                     HistaeButton(
                       onPressed: _busy ? null : () => _run(_issueReceipt),
-                      child: Text(text.caseworkGenerate),
+                      child: Text(
+                        _writeState == _WriteState.unconfirmed
+                            ? text.caseworkGenerateNewReceipt
+                            : text.caseworkGenerate,
+                      ),
                     ),
                 ],
                 if (support && !_singleSupportCase) ...[
                   SupportRequestForm(
                     category: _category,
-                    onCategoryChanged: _busy
+                    onCategoryChanged: _busy || _writeState != _WriteState.idle
                         ? null
                         : (value) =>
                               setState(() => _category = value ?? _category),
@@ -360,7 +423,9 @@ class _CaseworkPageState extends State<CaseworkPage>
                   else if (!_singleSupportCase || _error != null) ...[
                     const SizedBox(height: HistaeTokens.textSpacing),
                     HistaeButton.text(
-                      onPressed: _busy ? null : () => _run(() => _load()),
+                      onPressed: _busy
+                          ? null
+                          : () => _run(() => _load(reviewWrite: true)),
                       child: Text(text.caseworkRefresh),
                     ),
                   ],
@@ -399,7 +464,8 @@ class _CaseworkPageState extends State<CaseworkPage>
                       child: Text(text.caseworkMore),
                     ),
                 ],
-                if (widget.view == CaseworkView.thread && _canReply)
+                if (widget.view == CaseworkView.thread &&
+                    (_canReply || _writeState != _WriteState.idle))
                   _compose(text),
                 if (_export != null)
                   HistaeButton.outlined(
@@ -427,6 +493,7 @@ class _CaseworkPageState extends State<CaseworkPage>
       minLines: 3,
       maxLines: 8,
       enabled: !_busy,
+      readOnly: _writeState != _WriteState.idle,
       decoration: decoration,
       onChanged: (_) => setState(() {}),
     );
@@ -446,10 +513,24 @@ class _CaseworkPageState extends State<CaseworkPage>
         const SizedBox(
           height: HistaeTokens.contentSpacing - HistaeTokens.actionSpacing / 2,
         ),
-        HistaeButton(
-          onPressed: _busy || !_validMessage ? null : () => _run(_send),
-          child: Text(text.caseworkSend),
-        ),
+        if (_writeState == _WriteState.reviewed) ...[
+          if (support || _canReply)
+            HistaeButton.outlined(
+              onPressed: _busy ? null : _resumeDraft,
+              child: Text(text.caseworkResumeDraft),
+            ),
+          HistaeButton.text(
+            onPressed: _busy ? null : () => _resumeDraft(discard: true),
+            child: Text(text.caseworkDiscardDraft),
+          ),
+        ] else
+          HistaeButton(
+            onPressed:
+                _busy || !_validMessage || _writeState != _WriteState.idle
+                ? null
+                : () => _run(_send),
+            child: Text(text.caseworkSend),
+          ),
       ],
     );
   }
@@ -468,7 +549,7 @@ class _CaseworkPageState extends State<CaseworkPage>
         ),
         const SizedBox(width: HistaeTokens.labelSpacing),
         IconButton(
-          onPressed: _busy ? null : () => _run(() => _load()),
+          onPressed: _busy ? null : () => _run(() => _load(reviewWrite: true)),
           icon: const Icon(Icons.refresh_rounded),
           tooltip: text.caseworkRefresh,
         ),

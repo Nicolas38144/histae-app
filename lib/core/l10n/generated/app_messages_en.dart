@@ -3212,6 +3212,13 @@ class AppMessagesEn extends AppMessages {
   String get caseworkGenerate => 'Get a tracking code';
 
   @override
+  String get caseworkGenerateNewReceipt => 'Generate a new code';
+
+  @override
+  String get caseworkReceiptUnconfirmed =>
+      'We couldn’t confirm that the code was created. Generating a new code will replace any code that was created.';
+
+  @override
   String get caseworkSupportHelp =>
       'Describe your request and come back here to read the reply.';
 
@@ -3244,6 +3251,32 @@ class AppMessagesEn extends AppMessages {
 
   @override
   String get caseworkSend => 'Send';
+
+  @override
+  String get caseworkWriteUnconfirmed =>
+      'We couldn’t confirm that your message was sent. Refresh the history to check whether it appears there.';
+
+  @override
+  String get caseworkWriteReviewed =>
+      'Check whether your message appears in the history before returning to the draft.';
+
+  @override
+  String get caseworkResumeDraft => 'Return to draft';
+
+  @override
+  String get caseworkDiscardDraft => 'Discard draft';
+
+  @override
+  String get logoutAllConfirmed =>
+      'You’ve been signed out of all your sessions.';
+
+  @override
+  String get logoutAllRefused =>
+      'You’ve been signed out on this device. Histae declined the request to sign out of all sessions.';
+
+  @override
+  String get logoutAllUnconfirmed =>
+      'You’ve been signed out on this device. We couldn’t confirm whether your other sessions were closed.';
 
   @override
   String get caseworkCategory => 'Request topic';

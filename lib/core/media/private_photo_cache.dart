@@ -3,17 +3,22 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../network/api_failure.dart';
+import '../network/photo_url_policy.dart';
 import '../network/signed_photo_loader.dart';
 
 typedef PrivatePhotoAccess = ({String url, DateTime? readAt});
 
 /// Foreground-only memory for private photos, owned by a session controller or view.
 class PrivatePhotoCache with WidgetsBindingObserver {
-  PrivatePhotoCache({this.maxEntries = 48, this.maxBytes = 8 * 1024 * 1024})
-    : assert(maxEntries >= 0),
-      assert(maxBytes >= 0);
+  PrivatePhotoCache({
+    this.maxEntries = 48,
+    this.maxBytes = 8 * 1024 * 1024,
+    this.photoUrls = const PhotoUrlPolicy(),
+  }) : assert(maxEntries >= 0),
+       assert(maxBytes >= 0);
 
   final int maxEntries, maxBytes;
+  final PhotoUrlPolicy photoUrls;
   final _entries = <String, _PhotoEntry>{};
   final _pending = <String, _PhotoLoad>{};
   int _bytes = 0;
@@ -66,7 +71,10 @@ class PrivatePhotoCache with WidgetsBindingObserver {
       return pending.result;
     }
     invalidate(key);
-    final request = SignedPhotoLoader(clientFactory: photoClient).load(url);
+    final request = SignedPhotoLoader(
+      clientFactory: photoClient,
+      photoUrls: photoUrls,
+    ).load(url);
     final task = _PhotoLoad(resource, width, request);
     _pending[key] = task;
     task.result = _read(key, task);

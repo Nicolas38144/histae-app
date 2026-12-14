@@ -49,6 +49,7 @@ class AppDependencies {
       AuthRepository(client()),
       SecureSessionVault(),
       languageChanges: locale,
+      photoUrls: config.photoUrls,
     );
     final devices = DeviceRepository(session);
     final repositories = SessionRepositories(

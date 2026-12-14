@@ -124,7 +124,7 @@ void main() {
     await session.establish(testTokens);
     calls.clear();
     await session.eraseAccount(deletionToken);
-    expect(calls, ['/api/users/me']);
+    expect(calls, ['/api/auth/me', '/api/users/me']);
     expect(session.notice, 'erasure_unconfirmed');
     expect(session.hasSession, isFalse);
     session.dispose();
@@ -164,12 +164,15 @@ void main() {
       if (action == 'storage') {
         vault.failWrites = true;
         await session.eraseAccount(deletionToken);
-        expect(calls, isEmpty);
+        expect(calls.map((r) => r.url.path), ['/api/auth/me']);
         expect(session.phase, SessionPhase.storageFailure);
       } else if (action == 'all') {
         await session.logoutEverywhere();
-        expect(calls.single.url.path, '/api/auth/logout-all');
-        expect(session.notice, isNull);
+        expect(calls.map((r) => r.url.path), [
+          '/api/auth/me',
+          '/api/auth/logout-all',
+        ]);
+        expect(session.notice, 'logout_all_confirmed');
       } else {
         await session.revokeCurrentSession(privacyId);
         expect(calls.single.url.path, '/api/auth/sessions/$privacyId');
@@ -178,6 +181,110 @@ void main() {
       expect(session.hasSession, isFalse);
       session.dispose();
     }
+  });
+
+  for (final (action, path, refusal, refusedNotice, successNotice) in [
+    (
+      'erasure',
+      '/api/users/me',
+      'invalid_or_expired_deletion_token',
+      'erasure_not_accepted',
+      'erasure_accepted',
+    ),
+    (
+      'logout-all',
+      '/api/auth/logout-all',
+      'invalid_or_expired_access_token',
+      'logout_all_not_accepted',
+      'logout_all_confirmed',
+    ),
+  ]) {
+    for (final outcome in ['success', 'refusal', 'lost']) {
+      test(
+        '$action rotates before closing and handles $outcome without replay',
+        () async {
+          final vault = MemorySessionVault();
+          final calls = <(String, String?, String)>[];
+          var closing = false;
+          final session = testSession((request) async {
+            if (!closing) return defaultPrivacyResponse(request);
+            final bearer = request.headers['Authorization'];
+            final phase = SessionRecord.decode(vault.value)!.phase;
+            calls.add((request.url.path, bearer, phase));
+            if (request.url.path == '/api/auth/me' &&
+                bearer == 'Bearer ${testTokens.accessToken}') {
+              return apiError(401, 'invalid_or_expired_access_token');
+            }
+            if (request.url.path != path) {
+              return defaultPrivacyResponse(request);
+            }
+            expect(vault.value, isNot(contains(rotatedTokens.refreshToken)));
+            expect(vault.value, isNot(contains(deletionToken)));
+            if (outcome == 'refusal') return apiError(401, refusal);
+            if (outcome == 'lost') throw const SocketException('lost response');
+            return action == 'erasure'
+                ? jsonResponse({
+                    'request_id': privacyId,
+                    'status': 'in_progress',
+                  }, 202)
+                : jsonResponse({'revoked_sessions': 2});
+          }, vault: vault);
+          addTearDown(session.dispose);
+          await session.establish(testTokens);
+          closing = true;
+          if (action == 'erasure') {
+            await session.eraseAccount(deletionToken);
+          } else {
+            await session.logoutEverywhere();
+          }
+          expect(calls, [
+            ('/api/auth/me', 'Bearer ${testTokens.accessToken}', 'ready'),
+            ('/api/auth/refresh', null, 'refreshing'),
+            ('/api/auth/me', 'Bearer ${rotatedTokens.accessToken}', 'ready'),
+            (path, 'Bearer ${rotatedTokens.accessToken}', 'closing'),
+          ]);
+          expect(session.phase, SessionPhase.signedOut);
+          expect(session.notice, switch (outcome) {
+            'success' => successNotice,
+            'refusal' => refusedNotice,
+            _ =>
+              action == 'erasure'
+                  ? 'erasure_unconfirmed'
+                  : 'logout_all_unconfirmed',
+          });
+        },
+      );
+    }
+  }
+
+  test('failed access preflight keeps the durable session and sends no terminal mutation', () async {
+    final vault = MemorySessionVault();
+    final calls = <String>[];
+    var offline = false;
+    final session = testSession((request) async {
+      if (offline) {
+        calls.add(request.url.path);
+        throw const SocketException('offline');
+      }
+      return defaultPrivacyResponse(request);
+    }, vault: vault);
+    addTearDown(session.dispose);
+    await session.establish(testTokens);
+    final writes = vault.writes.length;
+    final controller = PrivacyController(PrivacyRepository(session));
+    addTearDown(controller.dispose);
+    offline = true;
+
+    await controller.logoutEverywhere();
+    expect(controller.failure?.kind, ApiFailureKind.network);
+    expect(controller.busy, isFalse);
+    await expectLater(
+      session.eraseAccount(deletionToken),
+      throwsA(isA<ApiFailure>()),
+    );
+    expect(calls, ['/api/auth/me', '/api/auth/me']);
+    expect(vault.writes, hasLength(writes));
+    expect(session.hasSession, isTrue);
   });
   test('reports validate raw UTF8 then keep exact intent after loss; 409 is existing report, logout drops late response', () async {
     final bodies = <String>[];

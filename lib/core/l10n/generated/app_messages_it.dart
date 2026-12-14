@@ -3248,6 +3248,13 @@ class AppMessagesIt extends AppMessages {
   String get caseworkGenerate => 'Ottieni un codice di verifica';
 
   @override
+  String get caseworkGenerateNewReceipt => 'Genera un nuovo codice';
+
+  @override
+  String get caseworkReceiptUnconfirmed =>
+      'Non è stato possibile confermare la creazione del codice. Se ne è stato creato uno, il nuovo lo sostituirà.';
+
+  @override
   String get caseworkSupportHelp =>
       'Descrivi la tua richiesta e torna qui per leggere la risposta.';
 
@@ -3280,6 +3287,31 @@ class AppMessagesIt extends AppMessages {
 
   @override
   String get caseworkSend => 'Invia';
+
+  @override
+  String get caseworkWriteUnconfirmed =>
+      'Non è stato possibile confermare l’invio. Aggiorna la cronologia per verificare se compare il tuo messaggio.';
+
+  @override
+  String get caseworkWriteReviewed =>
+      'Controlla se il messaggio compare nella cronologia prima di riprendere la bozza.';
+
+  @override
+  String get caseworkResumeDraft => 'Riprendi la bozza';
+
+  @override
+  String get caseworkDiscardDraft => 'Scarta la bozza';
+
+  @override
+  String get logoutAllConfirmed => 'Tutte le tue sessioni sono state chiuse.';
+
+  @override
+  String get logoutAllRefused =>
+      'Hai effettuato la disconnessione su questo dispositivo. Histae ha rifiutato la richiesta di chiudere tutte le sessioni.';
+
+  @override
+  String get logoutAllUnconfirmed =>
+      'Hai effettuato la disconnessione su questo dispositivo. La chiusura delle altre sessioni resta da confermare.';
 
   @override
   String get caseworkCategory => 'Argomento della richiesta';

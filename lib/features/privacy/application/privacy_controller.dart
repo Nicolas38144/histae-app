@@ -477,6 +477,24 @@ class PrivacyController extends ChangeNotifier {
     }
   }
 
+  Future<void> logoutEverywhere() async {
+    if (!active || busy || loading || retrySeconds > 0) return;
+    final epoch = _epoch;
+    busy = true;
+    failure = null;
+    _notify();
+    try {
+      await session.logoutEverywhere();
+    } on ApiFailure catch (e) {
+      if (_alive(epoch)) _error(e);
+    } finally {
+      if (_alive(epoch)) {
+        busy = false;
+        _notify();
+      }
+    }
+  }
+
   Future<void> erase() async {
     if (!active || deleting || busy || retrySeconds > 0) return;
     final epoch = _epoch;

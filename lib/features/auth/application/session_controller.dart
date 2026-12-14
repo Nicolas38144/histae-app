@@ -7,6 +7,7 @@ import '../../../core/l10n/api_language.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../core/network/json_fields.dart';
+import '../../../core/network/photo_url_policy.dart';
 import '../../../core/network/retry_after.dart';
 import '../../consents/domain/consent_state.dart';
 import '../data/auth_repository.dart';
@@ -16,12 +17,18 @@ import '../domain/authenticated_session.dart';
 export '../domain/authenticated_session.dart' show SessionPhase;
 
 class SessionController extends ChangeNotifier implements AuthenticatedSession {
-  SessionController(this.repository, this._vault, {Listenable? languageChanges})
-    : _languageChanges = languageChanges {
+  SessionController(
+    this.repository,
+    this._vault, {
+    Listenable? languageChanges,
+    this.photoUrls = const PhotoUrlPolicy(),
+  }) : _languageChanges = languageChanges {
     _lastLanguage = language;
     languageChanges?.addListener(_languageChanged);
   }
   final Listenable? _languageChanges;
+  @override
+  final PhotoUrlPolicy photoUrls;
   late ApiLanguage _lastLanguage;
   int _localizationRevision = 0;
   @override
@@ -443,10 +450,8 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
         : {'assisted_export_id': assistedExportId},
     cancellation: cancellation,
   ) as ApiDownload;
-  // These operations revoke this very session. First remove the reusable
-  // refresh from durable storage, then cross the barrier that purges all UI.
-  // The single request uses the latest access token, with no replay/rotation
-  // after the barrier. A lost response never becomes an authentication probe.
+  // Deletion and logout-all check the access token while rotation is still
+  // possible. After the durable closing marker, send the terminal call once.
 
   @override
   Future<void> eraseAccount(String confirmationToken) =>
@@ -491,18 +496,32 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
     if (action == 'current' && !isUuidV4(sessionId)) {
       throw const ApiFailure(ApiFailureKind.invalidResponse);
     }
+    final generation = _generation;
+    if (action != 'current') {
+      final me = MobileIdentity.fromJson(
+        await _authorized('GET', '/api/auth/me'),
+      );
+      if (_disposed || generation != _generation) return;
+      if (identity != null && identity!.userId != me.userId) {
+        await _invalidate(const ApiFailure(ApiFailureKind.sessionUncertain));
+        return;
+      }
+    }
     _loggingOut = true;
-    _scope.cancel();
     try {
       await _rotation;
     } on ApiFailure {
-      /* Rotation already closed the session. */
+      if (action != 'current') {
+        _loggingOut = false;
+        rethrow;
+      }
     }
-    if (_tokens == null || _disposed) {
+    if (_tokens == null || _disposed || generation != _generation) {
       _loggingOut = false;
       return;
     }
-    final used = _tokens!, generation = _generation;
+    _scope.cancel();
+    final used = _tokens!;
     try {
       await _write('closing');
     } on ApiFailure catch (e) {
@@ -523,7 +542,11 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
     phase = SessionPhase.synchronizing;
     resourceRevision++;
     _notify();
-    String? resultNotice = action == 'erasure' ? 'erasure_unconfirmed' : null;
+    String? resultNotice = switch (action) {
+      'erasure' => 'erasure_unconfirmed',
+      'all' => 'logout_all_unconfirmed',
+      _ => null,
+    };
     try {
       final result = await repository.api.requestJson(
         action == 'all' ? 'POST' : 'DELETE',
@@ -546,25 +569,27 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
       );
       if (action == 'erasure') {
         final j = jsonObject(result);
-        final id = jsonString(j, 'request_id');
-        if (!RegExp(r'^[a-fA-F0-9-]{36}$').hasMatch(id) ||
-            j['status'] != 'in_progress') {
+        serverId(j, 'request_id');
+        if (j['status'] != 'in_progress') {
           throw const ApiFailure(ApiFailureKind.invalidResponse);
         }
         resultNotice = 'erasure_accepted';
-      } else if (action == 'all' &&
-          jsonField<int>(jsonObject(result), 'revoked_sessions') < 0) {
-        throw const ApiFailure(ApiFailureKind.invalidResponse);
+      } else if (action == 'all') {
+        if (jsonField<int>(jsonObject(result), 'revoked_sessions') < 0) {
+          throw const ApiFailure(ApiFailureKind.invalidResponse);
+        }
+        resultNotice = 'logout_all_confirmed';
       }
     } on ApiFailure catch (e) {
+      final status = e.statusCode;
+      final refused =
+          status != null && status >= 400 && status < 500 && status != 408;
       if (action == 'erasure' &&
-          [
-            'invalid_or_expired_deletion_token',
-            'invalid_account_deletion_payload',
-            'account_deletion_unavailable',
-            'account_not_found',
-          ].contains(e.code)) {
+          (refused ||
+              (status == 503 && e.code == 'account_deletion_unavailable'))) {
         resultNotice = 'erasure_not_accepted';
+      } else if (action == 'all' && refused) {
+        resultNotice = 'logout_all_not_accepted';
       }
     } catch (_) {
       /* Result remains unknown, never retry a terminal mutation. */

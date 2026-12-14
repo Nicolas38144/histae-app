@@ -135,10 +135,9 @@ final class ApiMatchesRepository implements MatchesRepository {
     );
     return MatchPage(
       List.unmodifiable(
-        jsonField<List<dynamic>>(
-          j,
-          'matches',
-        ).map((v) => UserMatch.fromJson(v, owner)),
+        jsonField<List<dynamic>>(j, 'matches').map(
+          (v) => UserMatch.fromJson(v, owner, photoUrls: session.photoUrls),
+        ),
       ),
       pageCursor(j),
     );

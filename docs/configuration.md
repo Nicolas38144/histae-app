@@ -27,6 +27,36 @@ Use one `KEY=value` per line. The parser accepts lines starting with `#` and quo
 unknown and duplicate keys and treats values literally. Stop and relaunch the app after editing the file
 so Flutter and the native build pick up the changes.
 
+## Signed photo URLs in development
+
+Photos use HTTPS. A debug build with `APP_ENV=development` can also download HTTP photos from a
+single storage origin configured in `.env`. Set `PHOTO_STORAGE_ORIGIN` to the scheme, host and port
+used by the signed URLs. The value has no path beyond `/`, credentials, query or fragment.
+
+```dotenv
+APP_ENV=development
+API_BASE_URL=http://10.0.2.2:8080
+PHOTO_STORAGE_ORIGIN=http://192.168.1.20:8333
+```
+
+The app sends each signed URL with its original host, port, path and query. The storage endpoint
+used to sign the URL (`OBJECT_STORAGE_ENDPOINT` in the Histae API) must be reachable from the API
+runtime and from the device. For example, use the development machine’s LAN address instead of the
+sample IP, or use a hostname that resolves to the gateway from both networks. With Docker, you can
+use a network alias on the API side and a LAN DNS entry for the same hostname on the device side.
+
+- The Android emulator can reach the development machine’s loopback at `10.0.2.2`. Use it for
+  photos only if the storage gateway answers at that address and the signer emits URLs with that
+  host and port. See [Android Emulator networking](https://developer.android.com/studio/run/emulator-networking-address).
+- On a phone, use the machine’s LAN address or a hostname the phone can resolve. Connect to the same
+  network, expose the gateway on the LAN interface and allow its port through the host firewall.
+  On iOS, allow local network access if prompted. If the hostname falls outside the debug target’s
+  local networking exception, use HTTPS with a certificate the device trusts. See
+  [Apple’s local networking settings](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity/nsallowslocalnetworking).
+
+Verify connectivity from the device by opening the storage origin. An HTTP error from the gateway
+is enough to verify reachability. Hostnames ending in `.localhost` normally point to the device itself.
+
 ## Support links
 
 Set `SUPPORT_EMAIL` to enable opening a message in the installed mail app. The user sends the message

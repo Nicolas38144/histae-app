@@ -2,8 +2,8 @@ import '../../../core/models/client_message.dart';
 import '../../../core/models/public_profile_answer.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/json_fields.dart';
+import '../../../core/network/photo_url_policy.dart';
 import '../../../core/text/whitespace.dart';
-import '../../profile/data/profile_models.dart';
 import '../domain/match_lifecycle.dart';
 
 export '../../../core/network/json_fields.dart' show pageCursor;
@@ -71,6 +71,7 @@ class MatchPartner {
     Object? value,
     String owner, {
     bool photosAllowed = false,
+    PhotoUrlPolicy photoUrls = const PhotoUrlPolicy(),
   }) {
     final j = jsonObject(value);
     final id = serverId(j, 'user_id');
@@ -84,7 +85,7 @@ class MatchPartner {
       invalidResponse();
     }
     final photo = photosAllowed ? optionalText(j, 'photo') : null;
-    if (photo != null && !validPhotoUrl(photo)) invalidResponse();
+    if (photo != null && photoUrls.parse(photo) == null) invalidResponse();
     return MatchPartner(
       id,
       jsonString(j, 'firstname'),
@@ -126,7 +127,11 @@ class UserMatch {
     this.lastMessageAt,
   });
 
-  factory UserMatch.fromJson(Object? value, String owner) {
+  factory UserMatch.fromJson(
+    Object? value,
+    String owner, {
+    PhotoUrlPolicy photoUrls = const PhotoUrlPolicy(),
+  }) {
     final j = jsonObject(value);
     final id = serverId(j, 'id');
     final status = parseMatchStatus(jsonString(j, 'status'));
@@ -134,6 +139,7 @@ class UserMatch {
     final partner = MatchPartner.fromJson(
       j['other_user'],
       owner,
+      photoUrls: photoUrls,
       photosAllowed:
           revealed &&
           status != MatchStatus.ended &&

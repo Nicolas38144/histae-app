@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import 'api_failure.dart';
+import 'photo_url_policy.dart';
 
 typedef PhotoClientFactory = http.Client Function();
 
@@ -33,17 +34,16 @@ String signedPhotoResource(String value) {
 /// Downloads a signed storage resource without authentication headers, redirects,
 /// persistence or logging. Authorization to reveal it belongs to the caller.
 class SignedPhotoLoader {
-  SignedPhotoLoader({PhotoClientFactory? clientFactory})
-    : _clientFactory = clientFactory ?? http.Client.new;
+  SignedPhotoLoader({
+    PhotoClientFactory? clientFactory,
+    this.photoUrls = const PhotoUrlPolicy(),
+  }) : _clientFactory = clientFactory ?? http.Client.new;
   final PhotoClientFactory _clientFactory;
+  final PhotoUrlPolicy photoUrls;
 
   SignedPhotoDownload load(String value) {
-    final uri = Uri.tryParse(value);
-    if (uri == null ||
-        uri.scheme != 'https' ||
-        uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty ||
-        uri.hasFragment) {
+    final uri = photoUrls.parse(value);
+    if (uri == null) {
       throw const ApiFailure(ApiFailureKind.invalidResponse);
     }
     return SignedPhotoDownload._(_clientFactory(), uri);

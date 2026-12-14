@@ -49,8 +49,11 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     session,
   );
   final DraftController? drafts;
-  final thumbnails = PrivatePhotoCache();
-  final profilePhotos = PrivatePhotoCache(maxEntries: 2);
+  late final thumbnails = PrivatePhotoCache(photoUrls: session.photoUrls);
+  late final profilePhotos = PrivatePhotoCache(
+    maxEntries: 2,
+    photoUrls: session.photoUrls,
+  );
 
   void _invalidatePhoto(String id) {
     thumbnails.invalidate(id);
