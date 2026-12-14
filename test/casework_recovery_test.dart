@@ -13,7 +13,7 @@ import 'support/auth_fixture.dart';
 import 'support/privacy_fixture.dart';
 
 const _message = 'Voici le contenu de ma demande.';
-const _code = 'test-tracking-code';
+const _code = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 
 String _path(CaseworkView view) => switch (view) {
   CaseworkView.support => '/api/users/me/support-cases',
@@ -244,6 +244,32 @@ void main() {
     },
   );
 
+  testWidgets('a body timeout lets the user retry a support draft', (
+    tester,
+  ) async {
+    var writes = 0;
+    await _open(tester, CaseworkView.support, (request) async {
+      if (request.url.path != _path(CaseworkView.support)) {
+        return defaultAuthResponse(request);
+      }
+      if (request.method == 'GET') return _history(CaseworkView.support);
+      writes++;
+      return apiError(408, 'request_body_timeout');
+    });
+
+    await tester.enterText(find.byType(TextField), _message);
+    await tester.pump();
+    final send = find.widgetWithText(HistaeButton, text.caseworkSend);
+    await _tap(tester, send);
+    expect(writes, 1);
+    expect(find.text(text.caseworkWriteUnconfirmed), findsNothing);
+    expect(tester.widget<HistaeButton>(send).onPressed, isNotNull);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      _message,
+    );
+  });
+
   testWidgets('a lost receipt is reissued only by an explicit action', (
     tester,
   ) async {
@@ -251,7 +277,13 @@ void main() {
     await _open(tester, CaseworkView.receipt, (request) async {
       if (request.url.path == _path(CaseworkView.receipt)) {
         calls.add(request.method);
-        if (calls.length == 1) throw http.ClientException('offline');
+        if (calls.length == 1) {
+          return jsonResponse({
+            'code': 'malformed-code',
+            'expires_at': '2026-12-25T00:00:00Z',
+          });
+        }
+        if (calls.length == 2) throw http.ClientException('offline');
         return _written(CaseworkView.receipt);
       }
       return defaultAuthResponse(request);
@@ -259,8 +291,12 @@ void main() {
     await _tap(tester, find.text(text.caseworkGenerate));
     expect(find.text(text.caseworkReceiptUnconfirmed), findsOneWidget);
     expect(calls, ['POST']);
+    expect(find.text('malformed-code'), findsNothing);
+    await _tap(tester, find.text(text.caseworkGenerateNewReceipt));
+    expect(find.text(text.caseworkReceiptUnconfirmed), findsOneWidget);
+    expect(calls, ['POST', 'POST']);
     await _tap(tester, find.text(text.caseworkGenerateNewReceipt));
     expect(find.text(_code), findsOneWidget);
-    expect(calls, ['POST', 'POST']);
+    expect(calls, ['POST', 'POST', 'POST']);
   });
 }

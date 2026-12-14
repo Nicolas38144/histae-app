@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../../../core/network/json_fields.dart';
 
 class OtpSendReceipt {
@@ -31,6 +33,21 @@ class TokenPair {
     );
   }
   final String accessToken, refreshToken;
+
+  // The API authenticates the token. This hint only schedules a refresh.
+  bool accessExpiresWithin(Duration margin, DateTime now) {
+    final parts = accessToken.split('.');
+    if (parts.length != 3) return false;
+    try {
+      final bytes = base64Url.decode(base64Url.normalize(parts[1]));
+      final claims = jsonDecode(utf8.decode(bytes));
+      final expiry = claims is Map<String, dynamic> ? claims['exp'] : null;
+      return expiry is int &&
+          expiry <= now.add(margin).millisecondsSinceEpoch ~/ 1000;
+    } on FormatException {
+      return false;
+    }
+  }
 
   @override
   String toString() => 'TokenPair(redacted)';

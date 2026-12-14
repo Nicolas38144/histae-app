@@ -7,6 +7,7 @@ import 'package:histae_app/core/network/api_client.dart';
 import 'package:histae_app/core/network/api_failure.dart';
 import 'package:histae_app/features/auth/application/session_controller.dart';
 import 'package:histae_app/features/auth/data/session_vault.dart';
+import 'package:histae_app/features/auth/domain/auth_models.dart';
 import 'package:histae_app/features/privacy/application/privacy_controller.dart';
 import 'package:histae_app/features/privacy/application/report_controller.dart';
 import 'package:histae_app/features/privacy/data/privacy_models.dart';
@@ -199,7 +200,7 @@ void main() {
       'logout_all_confirmed',
     ),
   ]) {
-    for (final outcome in ['success', 'refusal', 'lost']) {
+    for (final outcome in ['success', 'refusal', 'body-timeout', 'lost']) {
       test(
         '$action rotates before closing and handles $outcome without replay',
         () async {
@@ -221,6 +222,9 @@ void main() {
             expect(vault.value, isNot(contains(rotatedTokens.refreshToken)));
             expect(vault.value, isNot(contains(deletionToken)));
             if (outcome == 'refusal') return apiError(401, refusal);
+            if (outcome == 'body-timeout') {
+              return apiError(408, 'request_body_timeout');
+            }
             if (outcome == 'lost') throw const SocketException('lost response');
             return action == 'erasure'
                 ? jsonResponse({
@@ -246,7 +250,7 @@ void main() {
           expect(session.phase, SessionPhase.signedOut);
           expect(session.notice, switch (outcome) {
             'success' => successNotice,
-            'refusal' => refusedNotice,
+            'refusal' || 'body-timeout' => refusedNotice,
             _ =>
               action == 'erasure'
                   ? 'erasure_unconfirmed'
@@ -256,6 +260,51 @@ void main() {
       );
     }
   }
+
+  test('logout-all rotates an access token about to expire before closing', () async {
+    final vault = MemorySessionVault();
+    final calls = <(String, String?, String)>[];
+    final serverTime = DateTime.utc(2026, 12, 14, 12);
+    final expires = serverTime.add(const Duration(seconds: 5));
+    final claims = base64Url.encode(
+      utf8.encode(jsonEncode({'exp': expires.millisecondsSinceEpoch ~/ 1000})),
+    );
+    final tokens = TokenPair(
+      'header.$claims.signature',
+      testTokens.refreshToken,
+    );
+    var closing = false;
+    final session = testSession((request) async {
+      final path = request.url.path;
+      if (closing) {
+        final phase = SessionRecord.decode(vault.value)!.phase;
+        calls.add((path, request.headers['Authorization'], phase));
+        if (path == '/api/auth/me') {
+          return jsonResponse(
+            identityJson(complete: true),
+            200,
+            {'date': HttpDate.format(serverTime)},
+          );
+        }
+        if (path == '/api/auth/logout-all') {
+          return jsonResponse({'revoked_sessions': 1});
+        }
+      }
+      return defaultPrivacyResponse(request);
+    }, vault: vault);
+    addTearDown(session.dispose);
+    await session.establish(tokens);
+    closing = true;
+
+    await session.logoutEverywhere();
+
+    expect(calls, [
+      ('/api/auth/me', 'Bearer ${tokens.accessToken}', 'ready'),
+      ('/api/auth/refresh', null, 'refreshing'),
+      ('/api/auth/logout-all', 'Bearer ${rotatedTokens.accessToken}', 'closing'),
+    ]);
+    expect(session.notice, 'logout_all_confirmed');
+  });
 
   test('failed access preflight keeps the durable session and sends no terminal mutation', () async {
     final vault = MemorySessionVault();

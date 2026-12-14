@@ -35,6 +35,10 @@ class ApiFailure implements Exception {
   final String? requestId;
   final DateTime? retryAt;
 
+  // The API emits this before handing the request to a write handler.
+  bool get isRequestBodyTimeout =>
+      statusCode == 408 && code == 'request_body_timeout';
+
   static ApiFailureKind classify(int status, String? code) {
     if (status == 409 && code == 'discovery_not_ready') {
       return ApiFailureKind.discoveryNotReady;

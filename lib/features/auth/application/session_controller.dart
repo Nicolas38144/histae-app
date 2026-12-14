@@ -386,7 +386,10 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
         try {
           return await send(_tokens!);
         } on ApiFailure catch (again) {
-          if (again.statusCode == 401 || again.code == 'account_unavailable') {
+          if (!_disposed &&
+              !_loggingOut &&
+              generation == _generation &&
+              (again.statusCode == 401 || again.code == 'account_unavailable')) {
             await _invalidate(again);
           }
           rethrow;
@@ -498,13 +501,27 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
     }
     final generation = _generation;
     if (action != 'current') {
+      DateTime? serverDate;
       final me = MobileIdentity.fromJson(
-        await _authorized('GET', '/api/auth/me'),
+        await _authorized(
+          'GET',
+          '/api/auth/me',
+          onServerDate: (date) => serverDate = date,
+        ),
       );
-      if (_disposed || generation != _generation) return;
+      if (_disposed || !hasSession || generation != _generation) return;
       if (identity != null && identity!.userId != me.userId) {
         await _invalidate(const ApiFailure(ApiFailureKind.sessionUncertain));
         return;
+      }
+      final tokens = _tokens;
+      if (tokens != null &&
+          tokens.accessExpiresWithin(
+            const Duration(seconds: 15),
+            serverDate ?? DateTime.now(),
+          )) {
+        await _rotate(tokens.refreshToken);
+        if (_disposed || !hasSession || generation != _generation) return;
       }
     }
     _loggingOut = true;
@@ -583,7 +600,8 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
     } on ApiFailure catch (e) {
       final status = e.statusCode;
       final refused =
-          status != null && status >= 400 && status < 500 && status != 408;
+          e.isRequestBodyTimeout ||
+          (status != null && status >= 400 && status < 500 && status != 408);
       if (action == 'erasure' &&
           (refused ||
               (status == 503 && e.code == 'account_deletion_unavailable'))) {

@@ -261,6 +261,7 @@ class _CaseworkPageState extends State<CaseworkPage>
       _writeState = _WriteState.idle;
       return true;
     } on ApiFailure catch (error) {
+      if (error.isRequestBodyTimeout) rethrow;
       if (!const {
         ApiFailureKind.network,
         ApiFailureKind.timeout,
@@ -318,6 +319,11 @@ class _CaseworkPageState extends State<CaseworkPage>
       ),
     );
     final code = jsonString(answer, 'code');
+    // A receipt encodes 32 bytes as unpadded base64url, with two zero
+    // padding bits in the last character.
+    if (!RegExp(r'^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$').hasMatch(code)) {
+      invalidResponse();
+    }
     final expiry = wireTime(answer['expires_at']);
     if (_scope.isCancelled) return;
     _issuedCode = code;
