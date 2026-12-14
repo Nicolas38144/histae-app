@@ -335,6 +335,75 @@ void main() {
     expect(vault.writes, hasLength(writes));
     expect(session.hasSession, isTrue);
   });
+
+  test(
+    'a pending refresh cannot reopen the vault after terminal closure starts',
+    () async {
+      final vault = MemorySessionVault();
+      final revoking = Completer<void>();
+      final response = Completer<http.Response>();
+      var accessExpired = false, refreshes = 0;
+      final session = testSession((request) async {
+        final path = request.url.path;
+        if (path == '/api/auth/refresh') {
+          refreshes++;
+          if (refreshes == 1) {
+            throw const SocketException('lost refresh response');
+          }
+        }
+        if (path == '/api/auth/sessions/$privacyId') {
+          revoking.complete();
+          return response.future;
+        }
+        if (path == '/api/auth/me' && accessExpired) {
+          return apiError(401, 'invalid_or_expired_access_token');
+        }
+        return defaultPrivacyResponse(request);
+      }, vault: vault);
+      addTearDown(session.dispose);
+      await session.establish(testTokens);
+      accessExpired = true;
+
+      Future<Object?> readIdentity() => session.request(
+        'GET',
+        '/api/auth/me',
+        expectedStatus: 200,
+        replayAfterRefresh: true,
+      );
+      await expectLater(
+        readIdentity(),
+        throwsA(
+          isA<ApiFailure>().having(
+            (e) => e.kind,
+            'kind',
+            ApiFailureKind.network,
+          ),
+        ),
+      );
+      expect(session.hasPendingRefresh, isTrue);
+
+      final closing = session.revokeCurrentSession(privacyId);
+      await revoking.future;
+      expect(SessionRecord.decode(vault.value)!.phase, 'closing');
+      await expectLater(
+        readIdentity(),
+        throwsA(
+          isA<ApiFailure>().having(
+            (e) => e.kind,
+            'kind',
+            ApiFailureKind.unauthenticated,
+          ),
+        ),
+      );
+      final phaseWhileClosing = SessionRecord.decode(vault.value)!.phase;
+      response.complete(http.Response('', 204));
+      await closing;
+
+      expect(phaseWhileClosing, 'closing');
+      expect(refreshes, 1);
+      expect(session.phase, SessionPhase.signedOut);
+    },
+  );
   test('reports validate raw UTF8 then keep exact intent after loss; 409 is existing report, logout drops late response', () async {
     final bodies = <String>[];
     var conflict = false;

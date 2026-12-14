@@ -36,7 +36,7 @@ used by the signed URLs. The value has no path beyond `/`, credentials, query or
 ```dotenv
 APP_ENV=development
 API_BASE_URL=http://10.0.2.2:8080
-PHOTO_STORAGE_ORIGIN=http://192.168.1.20:8333
+PHOTO_STORAGE_ORIGIN=http://192.168.1.20:8335
 ```
 
 The app sends each signed URL with its original host, port, path and query. The storage endpoint
@@ -47,10 +47,11 @@ use a network alias on the API side and a LAN DNS entry for the same hostname on
 
 The API's default `compose.dev.yaml` sets `OBJECT_STORAGE_ENDPOINT` to
 `http://storage.histae.localhost:8333` and publishes RustFS on the host's loopback interface.
-For a physical device, use a local Compose override loaded after `compose.dev.yaml` to set the
-API container's `OBJECT_STORAGE_ENDPOINT` to the reachable storage gateway. Keep the RustFS
-service port on loopback. Set the app's `PHOTO_STORAGE_ORIGIN` to the same origin when using HTTP.
-The app setting allows that origin and the API controls the URLs it signs.
+For a physical device, keep RustFS on loopback and expose a gateway on a LAN port such as `8335`.
+The gateway must forward the original `Host` header, path and query for signature verification.
+Load a local Compose override after `compose.dev.yaml` to set the API container's
+`OBJECT_STORAGE_ENDPOINT` to the gateway. For HTTP, set `PHOTO_STORAGE_ORIGIN` in the app to that
+same origin.
 
 - The Android emulator can reach the development machine’s loopback at `10.0.2.2`. Use it for
   photos only if the storage gateway answers at that address and the signer emits URLs with that

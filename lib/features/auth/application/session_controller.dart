@@ -297,6 +297,10 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
       rethrow;
     }
   }
+
+  bool _canAuthorize(int generation) =>
+      !_disposed && !_loggingOut && generation == _generation;
+
   // Repositories opt in only after a definitive expired-access 401. Never
   // replay a mutation after a timeout or a lost response.
   // A revoked session (authentication_required) is closed, never refreshed.
@@ -319,12 +323,17 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
     final generation = _generation;
     final requestLanguage = language ?? this.language;
     if (_rotation case final pending?) await pending;
+    // A sealed refresh can still be in memory during terminal closure.
+    // Recovering it here would overwrite the durable closing marker.
+    if (!_canAuthorize(generation)) {
+      throw const ApiFailure(ApiFailureKind.unauthenticated);
+    }
     if (_pendingRefresh case final pending?) {
       if (retrySeconds > 0) throw failure!;
       await _rotate(pending.refreshToken!);
     }
     final used = _tokens;
-    if (used == null || _loggingOut || _disposed || generation != _generation) {
+    if (used == null || !_canAuthorize(generation)) {
       throw const ApiFailure(ApiFailureKind.unauthenticated);
     }
     final scope = _scope;
@@ -363,7 +372,7 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
               expectedStatus: expectedStatus,
               onServerDate: onServerDate,
             );
-      if (generation != _generation || _loggingOut || _disposed) {
+      if (!_canAuthorize(generation)) {
         if (result is ApiEventStream) result.close();
         throw const ApiFailure(ApiFailureKind.cancelled);
       }
@@ -373,23 +382,22 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
     try {
       return await send(used);
     } on ApiFailure catch (error) {
-      if (_disposed || _loggingOut || generation != _generation) rethrow;
+      if (!_canAuthorize(generation)) rethrow;
       if (error.statusCode == 401 &&
           error.code == 'invalid_or_expired_access_token' &&
           replayAfterRefresh) {
         if (_tokens?.accessToken == used.accessToken) {
           await _rotate(used.refreshToken);
         }
-        if (_tokens == null || _loggingOut || generation != _generation) {
+        if (_tokens == null || !_canAuthorize(generation)) {
           rethrow;
         }
         try {
           return await send(_tokens!);
         } on ApiFailure catch (again) {
-          if (!_disposed &&
-              !_loggingOut &&
-              generation == _generation &&
-              (again.statusCode == 401 || again.code == 'account_unavailable')) {
+          if (_canAuthorize(generation) &&
+              (again.statusCode == 401 ||
+                  again.code == 'account_unavailable')) {
             await _invalidate(again);
           }
           rethrow;
@@ -659,9 +667,6 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
     failure = null;
     _notify();
     try {
-      if (_pendingRefresh case final pending?) {
-        await _rotate(pending.refreshToken!);
-      }
       final me = MobileIdentity.fromJson(
         await _authorized('GET', '/api/auth/me', language: requestLanguage),
       );
