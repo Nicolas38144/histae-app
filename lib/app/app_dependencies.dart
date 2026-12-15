@@ -25,16 +25,16 @@ import 'session_repositories.dart';
 /// The composition root. Feature widgets receive scoped dependencies instead
 /// of reaching into a global locator. HistaeApp owns their disposal.
 class AppDependencies {
-  const AppDependencies({
-    this.catalog,
-    this.session,
-    this.push,
-    this.billing,
-    this.videos,
-    this.repositories,
-    this.help,
-    this.reading,
-    this.updates,
+  const AppDependencies._({
+    required this.catalog,
+    required this.session,
+    required this.push,
+    required this.billing,
+    required this.videos,
+    required this.repositories,
+    required this.help,
+    required this.reading,
+    required this.updates,
   });
 
   factory AppDependencies.fromConfig(
@@ -55,9 +55,9 @@ class AppDependencies {
     final repositories = SessionRepositories(
       session,
       devices: devices,
-      draftVault: const SecureDraftVault(),
+      draftVault: SecureDraftVault(),
     );
-    return AppDependencies(
+    return AppDependencies._(
       updates: StoreUpdateController(NativeStoreUpdateGateway()),
       reading: ReadingController(store: const SecureReadingPreferencesStore()),
       help: HelpController(config.support, store: const SecureFeedGuideStore()),
@@ -81,13 +81,13 @@ class AppDependencies {
       ),
     );
   }
-  final CatalogRepository? catalog;
-  final SessionController? session;
-  final PushController? push;
-  final BillingController? billing;
-  final SessionRepositories? repositories;
-  final RewardedVideoGateway? videos;
-  final HelpController? help;
-  final ReadingController? reading;
-  final StoreUpdateController? updates;
+  final CatalogRepository catalog;
+  final SessionController session;
+  final PushController push;
+  final BillingController billing;
+  final SessionRepositories repositories;
+  final RewardedVideoGateway videos;
+  final HelpController help;
+  final ReadingController reading;
+  final StoreUpdateController updates;
 }

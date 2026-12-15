@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/theme.dart';
 import 'package:histae_app/core/config/app_config.dart';
+import 'package:histae_app/core/realtime/realtime_client.dart';
 import 'package:histae_app/features/continuation/application/continuation_controller.dart';
 import 'package:histae_app/features/continuation/application/reward_tracker.dart';
 import 'package:histae_app/features/continuation/data/continuation_models.dart';
@@ -13,7 +14,6 @@ import 'package:histae_app/features/continuation/presentation/partner_photo.dart
 import 'package:histae_app/features/matches/application/matches_controller.dart';
 import 'package:histae_app/features/matches/data/match_models.dart';
 import 'package:histae_app/features/matches/data/matches_repository.dart';
-import 'package:histae_app/features/matches/data/realtime_client.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 

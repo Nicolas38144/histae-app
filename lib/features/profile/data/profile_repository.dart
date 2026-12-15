@@ -8,12 +8,10 @@ import '../../auth/domain/authenticated_session.dart';
 import 'profile_models.dart';
 
 abstract interface class ProfileRepository {
-  factory ProfileRepository(
-    AuthenticatedSession session, {
-    ReadSnapshots? cache,
-  }) = ApiProfileRepository;
+  factory ProfileRepository(SessionApi session, {ReadSnapshots? cache}) =
+      ApiProfileRepository;
 
-  AuthenticatedSession get session;
+  SessionApi get session;
   DateTime? get profileReadAt;
 
   Future<OwnerProfile?> profile(
@@ -65,15 +63,16 @@ final class ApiProfileRepository implements ProfileRepository {
   final ReadSnapshots _reads;
   String get _scopeKey => '${session.resourceKey}:${session.language.code}';
   @override
-  final AuthenticatedSession session;
+  final SessionApi session;
   @override
-  DateTime? get profileReadAt => _reads.readAt(DataResource.profile);
+  DateTime? get profileReadAt =>
+      _reads.readAt<OwnerProfile?>(DataResource.profile);
 
   Future<Object?> _request(
     String method,
     String path, {
     Object? body,
-    List<int>? photo,
+    UploadPart? upload,
     String? key,
     int status = 200,
     RequestCancellation? cancellation,
@@ -82,7 +81,7 @@ final class ApiProfileRepository implements ProfileRepository {
           method,
           path,
           body: body,
-          photo: photo,
+          upload: upload,
           idempotencyKey: key,
           expectedStatus: status,
           replayAfterRefresh: true,
@@ -94,7 +93,7 @@ final class ApiProfileRepository implements ProfileRepository {
             method,
             path,
             body: body,
-            photo: photo,
+            upload: upload,
             idempotencyKey: key,
             expectedStatus: status,
             replayAfterRefresh: true,
@@ -300,7 +299,13 @@ final class ApiProfileRepository implements ProfileRepository {
       await _request(
         'PUT',
         '/api/users/me/photo',
-        photo: intent.bytes,
+        upload: UploadPart(
+          'photo',
+          'photo.jpg',
+          'image/jpeg',
+          intent.bytes,
+          maxBytes: 500000,
+        ),
         key: intent.key,
       ),
     );

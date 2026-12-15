@@ -15,7 +15,7 @@ final class NotificationSettingController<T> extends ChangeNotifier {
     : _key = session.resourceKey {
     session.addListener(_sessionChanged);
   }
-  final AuthenticatedSession session;
+  final SessionApi session;
   final Future<T> Function(RequestCancellation, ReadPolicy) read;
   final String _key;
   RequestCancellation _scope = RequestCancellation();

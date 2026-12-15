@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/core/network/api_failure.dart';
+import 'package:histae_app/core/realtime/realtime_client.dart';
 import 'package:histae_app/features/matches/application/matches_controller.dart';
 import 'package:histae_app/features/matches/data/match_models.dart';
 import 'package:histae_app/features/matches/data/matches_repository.dart';
-import 'package:histae_app/features/matches/data/realtime_client.dart';
 import 'package:histae_app/features/matches/presentation/match_list_projection.dart';
 import 'package:histae_app/features/matches/presentation/match_preview_card.dart';
 import 'package:histae_app/features/matches/presentation/matches_page.dart';

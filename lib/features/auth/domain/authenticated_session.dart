@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/l10n/api_language.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/photo_url_policy.dart';
+import '../../../core/realtime/realtime_client.dart';
 import '../../consents/domain/consent_state.dart';
 import 'auth_models.dart';
 
@@ -18,7 +19,7 @@ enum SessionPhase {
 
 /// Contract shared by feature repositories and controllers. Consumers neither
 /// own tokens nor depend on the authentication controller's implementation.
-abstract interface class AuthenticatedSession implements Listenable {
+abstract interface class SessionReader implements Listenable {
   Uri get apiOrigin;
 
   PhotoUrlPolicy get photoUrls;
@@ -42,23 +43,9 @@ abstract interface class AuthenticatedSession implements Listenable {
   int get retrySeconds;
 
   Future<void> synchronize();
+}
 
-  /// Discards view snapshots when the server announces changed private data.
-
-  Future<void> saveConsents(
-    Map<ConsentType, bool> changes,
-    Map<ConsentType, String> displayedVersions, {
-    Map<ConsentType, PublicConsent>? displayedDocuments,
-  });
-
-  Future<void> logout();
-
-  Future<void> eraseAccount(String confirmationToken);
-
-  Future<void> logoutEverywhere();
-
-  Future<void> revokeCurrentSession(String id);
-
+abstract interface class SessionApi implements SessionReader, EventSource {
   Future<Object?> publicJson(String path, {RequestCancellation? cancellation});
 
   Future<Object?> request(
@@ -67,15 +54,32 @@ abstract interface class AuthenticatedSession implements Listenable {
     Object? body,
     ApiLanguage? language,
     Map<String, String>? query,
-    List<int>? photo,
+    UploadPart? upload,
     String? idempotencyKey,
     required int expectedStatus,
     required bool replayAfterRefresh,
     RequestCancellation? cancellation,
     void Function(DateTime)? onServerDate,
   });
+}
 
-  Future<ApiEventStream> openEvents(RequestCancellation cancellation);
+abstract interface class ConsentSession implements SessionReader {
+  Future<void> saveConsents(
+    Map<ConsentType, bool> changes,
+    Map<ConsentType, String> displayedVersions, {
+    Map<ConsentType, PublicConsent>? displayedDocuments,
+  });
+}
+
+abstract interface class AuthenticatedSession
+    implements SessionApi, ConsentSession {
+  Future<void> logout();
+
+  Future<void> eraseAccount(String confirmationToken);
+
+  Future<void> logoutEverywhere();
+
+  Future<void> revokeCurrentSession(String id);
 
   Future<ApiDownload> openDataExport(
     RequestCancellation cancellation, {

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:histae_app/core/realtime/realtime_client.dart';
 import 'package:histae_app/features/drafts/application/draft_controller.dart';
 import 'package:histae_app/features/drafts/data/draft_snapshot.dart';
 import 'package:histae_app/features/drafts/data/draft_vault.dart';
@@ -14,6 +15,161 @@ import 'support/matches_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'a restored send waits for a verified match without opening a chat',
+    () async {
+      final sent = <String>[];
+      final session = testSession((r) async {
+        if (r.method == 'POST' && r.url.path.endsWith('/messages')) {
+          sent.add(r.headers['Idempotency-Key']!);
+          return jsonResponse(
+            messageJson(id: outgoingId, sender: testUser, content: 'later'),
+            201,
+          );
+        }
+        return defaultMatchesResponse(r);
+      });
+      addTearDown(session.dispose);
+      await session.establish(testTokens);
+      final vault = MemoryDraftVault();
+      final initial = DraftController(session, vault);
+      await initial.ready;
+      initial.outbox.prepare(testMatch, 'later');
+      await initial.flush();
+      final key = initial.outbox.pendingFor(testMatch)!.key;
+      initial.dispose();
+      final restored = DraftController(session, vault);
+      addTearDown(restored.dispose);
+      await restored.ready;
+      expect(sent, isEmpty);
+      final c = MatchesController(
+        MatchesRepository(session),
+        drafts: restored,
+        realtime: QuietRealtime(session),
+      );
+      addTearDown(c.dispose);
+      await c.activate();
+      await pumpEventQueue();
+      expect(c.selectedId, isNull);
+      expect(sent, [key]);
+      expect(vault.value, isNull);
+    },
+  );
+
+  test('queued sends survive closing the chat and are stored before the first response', () async {
+    final first = Completer<http.Response>(), started = Completer<void>();
+    final sent = <String>[];
+    final session = testSession((r) async {
+      if (r.method == 'POST' && r.url.path.endsWith('/messages')) {
+        sent.add(r.headers['Idempotency-Key']!);
+        if (sent.length == 1) {
+          started.complete();
+          return first.future;
+        }
+        return jsonResponse(
+          messageJson(id: incomingId, sender: testUser, content: 'two'),
+          201,
+        );
+      }
+      return defaultMatchesResponse(r);
+    });
+    addTearDown(session.dispose);
+    await session.establish(testTokens);
+    final vault = MemoryDraftVault();
+    final drafts = DraftController(session, vault);
+    addTearDown(drafts.dispose);
+    final c = MatchesController(
+      MatchesRepository(session),
+      drafts: drafts,
+      realtime: QuietRealtime(session),
+    );
+    addTearDown(c.dispose);
+    await c.activate();
+    await c.openChat(testMatch);
+    final sending = c.send('one');
+    await started.future;
+    await c.send('two');
+    final saved = DraftSnapshot.decode(vault.value!);
+    expect(saved.pending, hasLength(2));
+    c.closeChat(testMatch);
+    first.complete(
+      jsonResponse(
+        messageJson(id: outgoingId, sender: testUser, content: 'one'),
+        201,
+      ),
+    );
+    await sending;
+    expect(sent, saved.pending.map((i) => i.key));
+    expect(vault.value, isNull);
+    expect(c.messages, isEmpty);
+  });
+
+  test('global invalidation hides work until a fresh grant and permanent removal purges it', () async {
+    final sent = <String>[];
+    final session = testSession((r) async {
+      if (r.method == 'POST' && r.url.path.endsWith('/messages')) {
+        sent.add(r.headers['Idempotency-Key']!);
+        throw http.ClientException('synthetic');
+      }
+      return defaultMatchesResponse(r);
+    });
+    addTearDown(session.dispose);
+    await session.establish(testTokens);
+    final vault = MemoryDraftVault();
+    final drafts = DraftController(session, vault);
+    addTearDown(drafts.dispose);
+    final realtime = QuietRealtime(session);
+    final c = MatchesController(
+      MatchesRepository(session),
+      drafts: drafts,
+      realtime: realtime,
+    );
+    addTearDown(c.dispose);
+    await c.activate();
+    await c.openChat(testMatch);
+    await c.send('one');
+    c.setDraft(testMatch, 'two');
+    await drafts.flush();
+    realtime.emit(const MobileSignal('matches.invalidated'));
+    expect(c.pendingMessage, isNull);
+    expect(c.draftFor(testMatch), isEmpty);
+    expect(drafts.messages, isEmpty);
+    await c.resumeSend();
+    expect(sent, hasLength(1));
+    await c.refresh();
+    expect(c.pendingMessage?.key, sent.first);
+    expect(c.draftFor(testMatch), 'two');
+    realtime.emit(
+      const MobileSignal('match.updated', matchId: testMatch, ended: true),
+    );
+    await drafts.flush();
+    expect(vault.value, isNull);
+    expect(c.pendingMessage, isNull);
+    expect(c.draftFor(testMatch), isEmpty);
+  });
+
+  testWidgets('a burst of match events schedules a single list read', (
+    tester,
+  ) async {
+    var reads = 0;
+    final session = testSession((r) async {
+      if (r.url.path == '/api/matches/me') reads++;
+      return defaultMatchesResponse(r);
+    });
+    await session.establish(testTokens);
+    final realtime = QuietRealtime(session);
+    final c = MatchesController(MatchesRepository(session), realtime: realtime);
+    await c.activate();
+    final initial = reads;
+    for (var i = 0; i < 100; i++) {
+      realtime.emit(const MobileSignal('message.created', matchId: testMatch));
+    }
+    await tester.pump(const Duration(milliseconds: 181));
+    expect(reads, initial + 1);
+    c.dispose();
+    session.dispose();
+  });
 
   test('reconnected realtime resumes a pending send immediately with its original key', () async {
     final keys = <String?>[];

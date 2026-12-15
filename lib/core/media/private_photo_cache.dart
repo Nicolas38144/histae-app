@@ -23,6 +23,10 @@ class PrivatePhotoCache with WidgetsBindingObserver {
   final _pending = <String, _PhotoLoad>{};
   final _renewals = <Object, ({String key, String resource})>{};
   int _bytes = 0;
+  // Bound compressed response buffers separately from the retained image LRU.
+  static const _parallelDownloads = 3;
+  int _downloading = 0;
+  final _waiting = <_PhotoLoad>{};
   bool _observing = false, _disposed = false;
 
   bool get _foreground =>
@@ -72,13 +76,9 @@ class PrivatePhotoCache with WidgetsBindingObserver {
       return pending.result;
     }
     if (pending != null) invalidate(key);
-    final request = SignedPhotoLoader(
-      clientFactory: photoClient,
-      photoUrls: photoUrls,
-    ).load(url);
-    final task = _PhotoLoad(resource, width, request);
+    final task = _PhotoLoad(resource, width);
     _pending[key] = task;
-    task.result = _read(key, task);
+    task.result = _read(key, task, url, photoClient);
     return task.result;
   }
 
@@ -126,13 +126,39 @@ class PrivatePhotoCache with WidgetsBindingObserver {
     return download(renewed.url);
   }
 
-  bool _fresh(DateTime? readAt) =>
-      readAt != null &&
-      DateTime.now().toUtc().difference(readAt) < privatePhotoLifetime;
+  bool _fresh(DateTime? readAt) {
+    if (readAt == null) return false;
+    final age = DateTime.now().toUtc().difference(readAt);
+    return !age.isNegative && age < privatePhotoLifetime;
+  }
 
-  Future<ImageProvider> _read(String key, _PhotoLoad task) async {
+  @override
+  void didHaveMemoryPressure() => clear();
+
+  Future<ImageProvider> _read(
+    String key,
+    _PhotoLoad task,
+    String url,
+    PhotoClientFactory? photoClient,
+  ) async {
+    if (_downloading >= _parallelDownloads) {
+      _waiting.add(task);
+      if (!await task.slot.future) {
+        throw const ApiFailure(ApiFailureKind.cancelled);
+      }
+    } else {
+      _downloading++;
+    }
     try {
-      final bytes = await task.request.bytes;
+      if (_disposed || !_foreground || !identical(_pending[key], task)) {
+        throw const ApiFailure(ApiFailureKind.cancelled);
+      }
+      final request = SignedPhotoLoader(
+        clientFactory: photoClient,
+        photoUrls: photoUrls,
+      ).load(url);
+      task.request = request;
+      final bytes = await request.bytes;
       if (_disposed || !_foreground || !identical(_pending[key], task)) {
         throw const ApiFailure(ApiFailureKind.cancelled);
       }
@@ -154,6 +180,13 @@ class PrivatePhotoCache with WidgetsBindingObserver {
       return image;
     } finally {
       if (identical(_pending[key], task)) _pending.remove(key);
+      if (_waiting.isEmpty) {
+        _downloading--;
+      } else {
+        final next = _waiting.first;
+        _waiting.remove(next);
+        next.slot.complete(true);
+      }
     }
   }
 
@@ -166,7 +199,11 @@ class PrivatePhotoCache with WidgetsBindingObserver {
 
   void invalidate(String key) {
     _renewals.removeWhere((_, grant) => grant.key == key);
-    _pending.remove(key)?.request.cancel();
+    final task = _pending.remove(key);
+    if (task != null) {
+      if (_waiting.remove(task)) task.slot.complete(false);
+      task.request?.cancel();
+    }
     _evict(key);
   }
 
@@ -210,9 +247,10 @@ class _PhotoEntry {
 }
 
 class _PhotoLoad {
-  _PhotoLoad(this.resource, this.width, this.request);
+  _PhotoLoad(this.resource, this.width);
   final String resource;
   final int width;
-  final SignedPhotoDownload request;
+  final slot = Completer<bool>();
+  SignedPhotoDownload? request;
   late final Future<ImageProvider> result;
 }

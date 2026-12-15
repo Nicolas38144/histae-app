@@ -54,14 +54,14 @@ class FakeBillingGateway implements BillingGateway {
   final bought = <StoreOffer>[];
   final completed = <StorePurchase>[];
   final managed = <String>[];
-  bool accepted = true;
+  bool accepted = true, online = true;
   int restores = 0;
   @override
   StoreProvider get provider => StoreProvider.googlePlay;
   @override
   Stream<List<StorePurchase>> get updates => stream.stream;
   @override
-  Future<bool> available() async => true;
+  Future<bool> available() async => online;
   @override
   Future<List<StoreOffer>> products(List<StoreProduct> products) async =>
       products

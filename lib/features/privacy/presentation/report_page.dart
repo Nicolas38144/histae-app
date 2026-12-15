@@ -22,7 +22,7 @@ class ReportPage extends StatefulWidget {
     this.matchId,
     this.onBlock,
   });
-  final AuthenticatedSession session;
+  final SessionApi session;
   final String target;
   final String? matchId;
   final Future<void> Function()? onBlock;

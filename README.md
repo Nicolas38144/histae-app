@@ -10,8 +10,9 @@ Use Flutter 3.47 or later with Dart `^3.13.1`. Flutter 3.47.8 ships with Dart 3.
 working combination. Use the Dart executable bundled with your Flutter SDK.
 
 - **Android** supports API 24 and later with Flutter 3.47.8. Install JDK 17, Android SDK Platform 36 and
-  platform tools through Android Studio or the Android command-line tools. The project supplies the
-  Gradle wrapper and takes its compile SDK, target SDK and NDK versions from Flutter. If `flutter
+  platform tools through Android Studio or the Android command-line tools. The project pins the
+  Gradle distribution. Flutter supplies missing wrapper files and selects the compile SDK, target SDK
+  and NDK versions. If `flutter
   doctor` reports licenses to accept, run `flutter doctor --android-licenses`.
 - **iOS** targets iOS 15 and later. Build on macOS with Xcode, its command-line tools and a simulator
   runtime. Select a signing team in Xcode to run on a physical device. Runner loads Flutter plugins

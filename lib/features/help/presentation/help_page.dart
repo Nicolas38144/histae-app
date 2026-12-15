@@ -15,7 +15,7 @@ import 'linked_help_answer.dart';
 class HelpPage extends StatefulWidget {
   const HelpPage({super.key, this.session});
 
-  final AuthenticatedSession? session;
+  final SessionApi? session;
 
   @override
   State<HelpPage> createState() => _HelpPageState();
@@ -71,10 +71,7 @@ class _HelpPageState extends State<HelpPage> {
     }
   }
 
-  Future<void> _openCasework(
-    AuthenticatedSession session,
-    CaseworkView view,
-  ) async {
+  Future<void> _openCasework(SessionApi session, CaseworkView view) async {
     if (!session.hasSession) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(

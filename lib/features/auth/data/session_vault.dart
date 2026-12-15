@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../../../core/async/serial_executor.dart';
+import '../../../core/diagnostics.dart';
 import '../../../core/network/api_failure.dart';
 import '../domain/auth_models.dart';
 
@@ -94,5 +96,34 @@ class SessionRecord {
     'phase': phase,
     if (refreshToken != null) 'refresh_token': refreshToken,
     if (attemptId != null) 'attempt_id': attemptId,
+  });
+}
+
+/// Orders recovery markers and replacement credentials. A queued write
+/// cannot restore a credential after its generation has been revoked.
+final class SessionStorage {
+  SessionStorage(this.vault, this.origin, this.current);
+  final SessionVault vault;
+  final String origin;
+  final bool Function(int) current;
+  final _writes = SerialExecutor();
+
+  Future<void> write(
+    String phase, [
+    String? refresh,
+    String? attemptId,
+    int? generation,
+  ]) => _writes.run(() async {
+    if (generation != null && !current(generation)) {
+      throw const ApiFailure(ApiFailureKind.cancelled);
+    }
+    try {
+      await vault.write(
+        SessionRecord(origin, phase, refresh, attemptId).encode(),
+      );
+    } catch (_) {
+      diagnose(DiagnosticArea.storage);
+      throw const ApiFailure(ApiFailureKind.secureStorage);
+    }
   });
 }

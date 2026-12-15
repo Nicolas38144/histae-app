@@ -70,7 +70,7 @@ class PushController extends ChangeNotifier {
   final Future<String?> Function() _appVersion;
   final bool autoEnable;
 
-  AuthenticatedSession get session => repository.session;
+  SessionApi get session => repository.session;
   final _subscriptions = <StreamSubscription<dynamic>>[];
   final _opened = <String>[];
   final _obsolete = <String>{};
@@ -83,12 +83,24 @@ class PushController extends ChangeNotifier {
   int _epoch = 0;
   bool _disposed = false, _started = false, _foreground = true;
   bool _defaultPermissionPending = false;
-  bool enabled = false, busy = false, coversMainFlow = false;
-  PushPermission permission = PushPermission.unavailable;
-  String? deviceId, notice;
-  DeviceRegistration? pending;
-  ApiFailure? failure;
-  PushIntent? pendingOpen;
+  bool _enabled = false;
+  bool get enabled => _enabled;
+  bool _busy = false;
+  bool get busy => _busy;
+  bool _coversMainFlow = false;
+  bool get coversMainFlow => _coversMainFlow;
+  PushPermission _permission = PushPermission.unavailable;
+  PushPermission get permission => _permission;
+  String? _deviceId;
+  String? get deviceId => _deviceId;
+  String? _notice;
+  String? get notice => _notice;
+  DeviceRegistration? _pending;
+  DeviceRegistration? get pending => _pending;
+  ApiFailure? _failure;
+  ApiFailure? get failure => _failure;
+  PushIntent? _pendingOpen;
+  PushIntent? get pendingOpen => _pendingOpen;
   String? _pendingOwner;
   late final RetryTicker _timer = RetryTicker(
     remaining: () => retrySeconds,
@@ -120,7 +132,7 @@ class PushController extends ChangeNotifier {
   }
 
   void _error(Object error) {
-    failure = error is ApiFailure
+    _failure = error is ApiFailure
         ? error
         : const ApiFailure(
             ApiFailureKind.unavailable,
@@ -223,18 +235,18 @@ class PushController extends ChangeNotifier {
       _defaultPermissionPending = false;
       _scope.cancel();
       _scope = RequestCancellation();
-      busy = false;
-      coversMainFlow = false;
+      _busy = false;
+      _coversMainFlow = false;
       if (temporary) _restoredKey = null;
       if (!temporary) {
-        failure = null;
-        notice = null;
-        permission = PushPermission.unavailable;
+        _failure = null;
+        _notice = null;
+        _permission = PushPermission.unavailable;
         _timer.cancel();
-        enabled = false;
-        deviceId = null;
-        pending = null;
-        pendingOpen = null;
+        _enabled = false;
+        _deviceId = null;
+        _pending = null;
+        _pendingOpen = null;
         _pendingOwner = null;
         _latestRegistration = null;
         _opened.clear();
@@ -271,7 +283,7 @@ class PushController extends ChangeNotifier {
     if (!_alive(epoch)) return;
     _saved = saved;
     if (saved == null) {
-      pendingOpen = null;
+      _pendingOpen = null;
       await _enableDefault(epoch);
       return;
     }
@@ -279,12 +291,12 @@ class PushController extends ChangeNotifier {
       await vault.write(null);
       if (configured) await gateway.disable();
       _saved = null;
-      pendingOpen = null;
+      _pendingOpen = null;
       await _enableDefault(epoch);
       return;
     }
     if (!configured || !saved.optedIn) {
-      deviceId = saved.deviceId;
+      _deviceId = saved.deviceId;
       await _disable(epoch);
       return;
     }
@@ -296,14 +308,14 @@ class PushController extends ChangeNotifier {
       await gateway.disable();
       await vault.write(null);
       _saved = null;
-      pendingOpen = null;
+      _pendingOpen = null;
       return;
     }
     _opened
       ..clear()
       ..addAll(saved.opened);
     if (pendingOpen != null && _opened.contains(pendingOpen!.id)) {
-      pendingOpen = null;
+      _pendingOpen = null;
       _pendingOwner = null;
     }
     final devices = await repository.list(_scope);
@@ -315,14 +327,14 @@ class PushController extends ChangeNotifier {
       await vault.write(choice);
       await gateway.disable();
       _saved = choice;
-      pendingOpen = null;
-      notice = 'removed_elsewhere';
+      _pendingOpen = null;
+      _notice = 'removed_elsewhere';
       _notify();
       return;
     }
-    deviceId = saved.deviceId;
-    enabled = true;
-    permission = await gateway.permission();
+    _deviceId = saved.deviceId;
+    _enabled = true;
+    _permission = await gateway.permission();
     if (!_alive(epoch)) return;
     if (![
       PushPermission.authorized,
@@ -349,7 +361,7 @@ class PushController extends ChangeNotifier {
   Future<void> enable() async {
     if (!active || !configured || busy || retrySeconds > 0) return;
     final epoch = _epoch;
-    busy = true;
+    _busy = true;
     _notify();
     await _enqueue(() => _enable(epoch));
   }
@@ -373,26 +385,26 @@ class PushController extends ChangeNotifier {
 
   Future<void> _enable(int epoch, {bool request = true}) async {
     if (!_alive(epoch)) return;
-    busy = true;
-    failure = null;
-    notice = null;
+    _busy = true;
+    _failure = null;
+    _notice = null;
     _notify();
     try {
       await _prepareGateway();
       if (!_alive(epoch)) return;
-      permission = await gateway.permission(request: request);
+      _permission = await gateway.permission(request: request);
       if (!_alive(epoch)) return;
       if (![
         PushPermission.authorized,
         PushPermission.provisional,
       ].contains(permission)) {
         if (enabled || pending != null) await _disable(epoch);
-        notice = 'permission_denied';
+        _notice = 'permission_denied';
         return;
       }
       await _persist(epoch);
       if (!_alive(epoch)) return;
-      enabled = true;
+      _enabled = true;
       if (pending != null) {
         await _send(epoch);
       } else {
@@ -402,7 +414,7 @@ class PushController extends ChangeNotifier {
       if (_alive(epoch)) _error(e);
     } finally {
       if (_alive(epoch)) {
-        busy = false;
+        _busy = false;
         _notify();
       }
     }
@@ -414,7 +426,7 @@ class PushController extends ChangeNotifier {
     if (!_alive(epoch)) return;
     final version = await _appVersion();
     if (!_alive(epoch)) return;
-    pending = DeviceRegistration(
+    _pending = DeviceRegistration(
       token,
       gateway.platform,
       version,
@@ -449,7 +461,7 @@ class PushController extends ChangeNotifier {
         original.version,
         language: _language?.call(),
       );
-      pending = intent;
+      _pending = intent;
       _latestRegistration = null;
       _languageDirty = false;
       if (!_alive(epoch)) return;
@@ -462,17 +474,17 @@ class PushController extends ChangeNotifier {
     }
     await _persist(epoch, id: registered.id);
     if (!_alive(epoch)) return;
-    deviceId = registered.id;
-    pending = null;
-    failure = null;
-    notice = 'registered';
+    _deviceId = registered.id;
+    _pending = null;
+    _failure = null;
+    _notice = 'registered';
     if (old != null && old != registered.id) _obsolete.add(old);
     await _cleanObsolete(epoch);
     if (_latestRegistration == intent.token) _latestRegistration = null;
     final latest = _latestRegistration;
     if (latest != null && _alive(epoch)) {
       _latestRegistration = null;
-      pending = DeviceRegistration(
+      _pending = DeviceRegistration(
         latest,
         gateway.platform,
         intent.version,
@@ -516,12 +528,12 @@ class PushController extends ChangeNotifier {
         final latest = _latestRegistration;
         _latestRegistration = null;
         if (latest == null) return;
-        busy = true;
+        _busy = true;
         _notify();
         try {
           final version = await _appVersion();
           if (!_alive(epoch)) return;
-          pending = DeviceRegistration(
+          _pending = DeviceRegistration(
             latest,
             gateway.platform,
             version,
@@ -532,7 +544,7 @@ class PushController extends ChangeNotifier {
           if (_alive(epoch)) _error(e);
         } finally {
           if (_alive(epoch)) {
-            busy = false;
+            _busy = false;
             _notify();
           }
         }
@@ -543,11 +555,11 @@ class PushController extends ChangeNotifier {
   Future<void> disable() async {
     if (!active || busy || (stopping && retrySeconds > 0)) return;
     final epoch = _epoch;
-    busy = true;
+    _busy = true;
     _notify();
     await _enqueue(() async {
       if (!_alive(epoch)) return;
-      busy = true;
+      _busy = true;
       _notify();
       try {
         await _disable(epoch);
@@ -555,7 +567,7 @@ class PushController extends ChangeNotifier {
         if (_alive(epoch)) _error(e);
       } finally {
         if (_alive(epoch)) {
-          busy = false;
+          _busy = false;
           _notify();
         }
       }
@@ -565,10 +577,10 @@ class PushController extends ChangeNotifier {
   Future<void> _disable(int epoch) async {
     _defaultPermissionPending = false;
     final id = deviceId;
-    enabled = false;
-    pending = null;
+    _enabled = false;
+    _pending = null;
     _latestRegistration = null;
-    pendingOpen = null;
+    _pendingOpen = null;
     final tombstone = PushRecord(
       _origin,
       session.identity!.userId,
@@ -594,9 +606,9 @@ class PushController extends ChangeNotifier {
       await vault.write(choice);
       if (!_alive(epoch)) return;
       _saved = choice;
-      deviceId = null;
-      failure = null;
-      notice = 'disabled';
+      _deviceId = null;
+      _failure = null;
+      _notice = 'disabled';
       _notify();
     }
   }
@@ -611,7 +623,7 @@ class PushController extends ChangeNotifier {
     _epoch++;
     _scope.cancel();
     _scope = RequestCancellation();
-    busy = false;
+    _busy = false;
     _notify();
   }
 
@@ -624,7 +636,7 @@ class PushController extends ChangeNotifier {
       // that first activation using its actual result, without asking again.
       if (_alive(epoch) && _defaultPermissionPending) {
         _defaultPermissionPending = false;
-        permission = await gateway.permission();
+        _permission = await gateway.permission();
         if (_alive(epoch) &&
             [
               PushPermission.authorized,
@@ -635,7 +647,7 @@ class PushController extends ChangeNotifier {
       }
       if (!_alive(epoch) || !enabled || pending != null) return;
       try {
-        permission = await gateway.permission();
+        _permission = await gateway.permission();
         if (!_alive(epoch)) return;
         if (![
           PushPermission.authorized,
@@ -673,7 +685,7 @@ class PushController extends ChangeNotifier {
         ? savedOwner
         : null;
     if (owner == null) return;
-    pendingOpen = intent;
+    _pendingOpen = intent;
     _pendingOwner = owner;
     _notify();
   }
@@ -701,19 +713,19 @@ class PushController extends ChangeNotifier {
       await _persist(epoch);
     } catch (e) {
       _error(e);
-      pendingOpen = null;
+      _pendingOpen = null;
       _notify();
       return null;
     }
     if (!_alive(epoch)) return null;
-    pendingOpen = null;
+    _pendingOpen = null;
     _pendingOwner = null;
     _notify();
     return intent;
   }
 
   void coverMainFlow(bool value) {
-    coversMainFlow = value;
+    _coversMainFlow = value;
     _notify();
   }
 
@@ -729,8 +741,8 @@ class PushController extends ChangeNotifier {
     }
     session.removeListener(_sessionChanged);
     _languageChanges?.removeListener(_languageChanged);
-    pending = null;
-    pendingOpen = null;
+    _pending = null;
+    _pendingOpen = null;
     super.dispose();
   }
 }

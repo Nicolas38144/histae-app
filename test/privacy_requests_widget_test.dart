@@ -7,7 +7,6 @@ import 'package:histae_app/core/l10n/app_strings.dart';
 import 'package:histae_app/core/l10n/generated/app_messages.dart';
 import 'package:histae_app/features/privacy/application/privacy_controller.dart';
 import 'package:histae_app/features/privacy/data/privacy_models.dart';
-import 'package:histae_app/features/privacy/data/privacy_repository.dart';
 import 'package:histae_app/features/privacy/presentation/privacy_choice.dart';
 import 'package:histae_app/features/privacy/presentation/privacy_detail_page.dart';
 import 'package:histae_app/features/privacy/presentation/privacy_strings.dart';
@@ -55,10 +54,7 @@ void main() {
       });
       addTearDown(session.dispose);
       await session.establish(testTokens);
-      final c = PrivacyController(
-        PrivacyRepository(session),
-        exportStore: PreviewExportStore(),
-      );
+      final c = PrivacyController(session, exportStore: PreviewExportStore());
       addTearDown(c.dispose);
       await tester.pumpWidget(
         MaterialApp(
@@ -172,10 +168,7 @@ void main() {
       });
       addTearDown(session.dispose);
       await session.establish(testTokens);
-      final c = PrivacyController(
-        PrivacyRepository(session),
-        exportStore: PreviewExportStore(),
-      );
+      final c = PrivacyController(session, exportStore: PreviewExportStore());
       addTearDown(c.dispose);
       await c.enter(PrivacySection.rights);
       await c.request(DataRight.rectification, details: details);

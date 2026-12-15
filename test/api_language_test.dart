@@ -63,7 +63,11 @@ void main() {
       await api.requestJson(
         'POST',
         '/api/users/me/photo',
-        photo: [1, 2, 3],
+        upload: const UploadPart('photo', 'photo.jpg', 'image/jpeg', [
+          1,
+          2,
+          3,
+        ], maxBytes: 500000),
         bearer: testTokens.accessToken,
         language: ApiLanguage.es,
       );

@@ -3,11 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/async/serial_executor.dart';
+import '../../../core/diagnostics.dart';
 import '../../auth/domain/authenticated_session.dart';
-import '../../matches/data/match_models.dart';
 import '../data/draft_snapshot.dart';
 import '../data/draft_vault.dart';
 import '../data/saved_answer_draft.dart';
+import 'message_outbox.dart';
 
 /// Stores drafts and unconfirmed sends, scoped to a verified account and API origin.
 class DraftController extends ChangeNotifier {
@@ -16,22 +17,24 @@ class DraftController extends ChangeNotifier {
     _sessionChanged();
   }
 
-  final AuthenticatedSession session;
+  final SessionReader session;
   final DraftVault vault;
   final _queue = SerialExecutor();
-  final _messages = <String, String>{};
-  final _pending = <String, List<MessageIntent>>{};
-  List<MessageIntent> get pending =>
-      List.unmodifiable(_pending.values.expand((items) => items));
+  late final outbox = MessageOutbox(onChanged: _schedule);
+  int _revision = 0, _savedRevision = -1;
   List<SavedAnswerDraft>? _answers;
   String? _owner;
   int _epoch = 0;
-  bool _disposed = false, loaded = false, storageFailed = false;
+  bool _disposed = false;
+  bool _loaded = false;
+  bool get loaded => _loaded;
+  bool _storageFailed = false;
+  bool get storageFailed => _storageFailed;
   Timer? _debounce;
   Future<void> _ready = Future.value();
 
   Future<void> get ready => _ready;
-  Map<String, String> get messages => Map.unmodifiable(_messages);
+  Map<String, String> get messages => outbox.visibleDrafts;
   List<SavedAnswerDraft>? get answers =>
       _answers == null ? null : List.unmodifiable(_answers!);
 
@@ -43,21 +46,25 @@ class DraftController extends ChangeNotifier {
 
   void _sessionChanged() {
     if (_disposed) return;
-    if (session.phase == SessionPhase.signedOut ||
+    if ((_owner != null &&
+            !session.hasSession &&
+            session.phase == SessionPhase.synchronizing) ||
+        session.phase == SessionPhase.signedOut ||
         !session.hasSession && session.phase == SessionPhase.storageFailure) {
       _owner = null;
       final epoch = ++_epoch;
       _debounce?.cancel();
-      _messages.clear();
-      _pending.clear();
+      outbox.clear();
+      _savedRevision = -1;
       _answers = null;
-      loaded = false;
+      _loaded = false;
       _ready = _queue.run(() async {
         try {
           await vault.write(null);
-          if (_alive(epoch)) storageFailed = false;
+          if (_alive(epoch)) _storageFailed = false;
         } catch (_) {
-          if (_alive(epoch)) storageFailed = true;
+          diagnose(DiagnosticArea.storage);
+          if (_alive(epoch)) _storageFailed = true;
         }
         if (_alive(epoch)) _notify();
       });
@@ -66,12 +73,13 @@ class DraftController extends ChangeNotifier {
     }
     if (session.phase != SessionPhase.ready || session.identity == null) return;
     final owner = '${session.apiOrigin}|${session.identity!.userId}';
-    if (_owner == owner) return;
+    if (_owner == owner && (loaded || !storageFailed)) return;
+    _storageFailed = false;
     _owner = owner;
     final epoch = ++_epoch;
-    loaded = false;
-    _messages.clear();
-    _pending.clear();
+    _loaded = false;
+    outbox.clear();
+    _savedRevision = -1;
     _answers = null;
     _ready = _queue.run(() async {
       try {
@@ -83,22 +91,19 @@ class DraftController extends ChangeNotifier {
             await vault.write(null);
           } else {
             if (!_alive(epoch)) return;
-            _messages.addAll(value.messages);
-            for (final intent in value.pending) {
-              final items = _pending[intent.matchId] ??= [];
-              if (!items.any((item) => item.key == intent.key)) {
-                items.add(intent);
-              }
-            }
+            outbox.restore(value);
+            _savedRevision = _revision;
             _answers = value.answers;
           }
         }
-        if (_alive(epoch)) storageFailed = false;
+        if (_alive(epoch)) _storageFailed = false;
       } catch (_) {
-        if (_alive(epoch)) storageFailed = true;
+        diagnose(DiagnosticArea.storage);
+        if (_alive(epoch)) _storageFailed = true;
       } finally {
         if (_alive(epoch)) {
-          loaded = true;
+          // Never replace an unreadable document with an empty snapshot.
+          _loaded = !storageFailed;
           _notify();
         }
       }
@@ -107,12 +112,7 @@ class DraftController extends ChangeNotifier {
 
   void setMessage(String id, String? text) {
     if (!loaded || _owner == null) return;
-    if (text == null || text.isEmpty) {
-      _messages.remove(id);
-    } else {
-      _messages[id] = text;
-    }
-    _schedule();
+    outbox.setDraft(id, text);
   }
 
   void setAnswers(List<SavedAnswerDraft>? values) {
@@ -121,17 +121,9 @@ class DraftController extends ChangeNotifier {
     _schedule();
   }
 
-  void setPending(String id, List<MessageIntent> values) {
-    if (!loaded || _owner == null) return;
-    if (values.isEmpty) {
-      _pending.remove(id);
-    } else {
-      _pending[id] = List.of(values);
-    }
-    _schedule();
-  }
-
   void _schedule() {
+    if (_disposed || !loaded || _owner == null) return;
+    _revision++;
     _debounce?.cancel();
     _debounce = Timer(
       const Duration(milliseconds: 250),
@@ -144,25 +136,31 @@ class DraftController extends ChangeNotifier {
     _debounce?.cancel();
     if (!loaded || _owner == null || _disposed) return Future.value(false);
     final epoch = _epoch;
-    final value = _messages.isEmpty && _answers == null && _pending.isEmpty
-        ? null
-        : DraftSnapshot(
-            owner: _owner!,
-            messages: _messages,
-            answers: _answers,
-            pending: pending,
-          ).encode();
+    final revision = _revision;
+    if (revision == _savedRevision && !storageFailed) return Future.value(true);
+    final owner = _owner;
+    if (owner == null) return Future.value(false);
+    final snapshot = outbox.snapshot(owner, _answers);
     return _queue.run(() async {
       if (_epoch != epoch || _owner == null) return false;
+      if (_savedRevision == revision && !storageFailed) return true;
+      final value =
+          snapshot.messages.isEmpty &&
+              snapshot.pending.isEmpty &&
+              snapshot.answers == null
+          ? null
+          : snapshot.encode();
       try {
         await vault.write(value);
         if (_epoch != epoch || _owner == null) return false;
-        storageFailed = false;
+        _savedRevision = revision;
+        _storageFailed = false;
         _notify();
         return true;
       } catch (_) {
+        diagnose(DiagnosticArea.storage);
         if (_alive(epoch)) {
-          storageFailed = true;
+          _storageFailed = true;
           _notify();
         }
         return false;
@@ -175,6 +173,7 @@ class DraftController extends ChangeNotifier {
     // Ordinary app disposal preserves drafts; sign-out queues their removal.
     unawaited(flush());
     _disposed = true;
+    outbox.clear();
     _debounce?.cancel();
     session.removeListener(_sessionChanged);
     super.dispose();

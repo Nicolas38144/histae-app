@@ -5,12 +5,10 @@ import '../../auth/domain/authenticated_session.dart';
 import 'notification_models.dart';
 
 abstract interface class DeviceRepository {
-  factory DeviceRepository(
-    AuthenticatedSession session, {
-    ReadSnapshots? cache,
-  }) = ApiDeviceRepository;
+  factory DeviceRepository(SessionApi session, {ReadSnapshots? cache}) =
+      ApiDeviceRepository;
 
-  AuthenticatedSession get session;
+  SessionApi get session;
   void clearCache();
 
   Future<List<PushDevice>> list(
@@ -32,7 +30,7 @@ final class ApiDeviceRepository implements DeviceRepository {
   final ReadSnapshots _reads;
   String get _scopeKey => '${session.resourceKey}:${session.language.code}';
   @override
-  final AuthenticatedSession session;
+  final SessionApi session;
   @override
   void clearCache() => _reads.invalidate({DataResource.devices});
 

@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
-import '../../../core/network/api_client.dart';
-import '../../../core/network/api_failure.dart';
-import '../../../core/network/json_fields.dart';
-import '../../auth/domain/authenticated_session.dart';
+import '../diagnostics.dart';
+import '../network/api_client.dart';
+import '../network/api_failure.dart';
+import '../network/json_fields.dart';
 
 enum MatchUpdateKind { photoSharing, continuation }
 
@@ -123,7 +123,7 @@ class MobileEventDecoder {
         if (value.length > 128 || value.contains('\u0000')) invalidResponse();
         _id = value;
       case 'data':
-        _size += value.length;
+        _size += value.length + 1;
         if (_size > 65536) invalidResponse();
         _data.add(value);
     }
@@ -131,25 +131,41 @@ class MobileEventDecoder {
   }
 }
 
-class RealtimeClient {
+abstract interface class EventSource {
+  bool get eventsEnabled;
+  Future<ApiEventStream> openEvents(RequestCancellation cancellation);
+  Future<void> synchronize();
+}
+
+abstract interface class RealtimeSubscription {
+  void Function(MobileSignal)? onSignal;
+  void Function(bool, ApiFailure?)? onState;
+  void start();
+  void stop();
+  void dispose();
+}
+
+class RealtimeClient implements RealtimeSubscription {
   RealtimeClient(
     this.session, {
     Future<ApiEventStream> Function(RequestCancellation)? open,
   }) : _open = open ?? session.openEvents;
-  final AuthenticatedSession session;
+  final EventSource session;
   final Future<ApiEventStream> Function(RequestCancellation) _open;
   final _recent = <String>{};
   RequestCancellation _life = RequestCancellation();
   ApiEventStream? _connection;
+  StreamIterator<String>? _chunks;
   Future<void>? _running;
   bool _wanted = false, _disposed = false;
+  @override
   void Function(MobileSignal)? onSignal;
+  @override
   void Function(bool, ApiFailure?)? onState;
 
+  @override
   void start() {
-    if (_disposed ||
-        !session.hasSession ||
-        session.phase != SessionPhase.ready) {
+    if (_disposed || !session.eventsEnabled) {
       return;
     }
     _wanted = true;
@@ -167,9 +183,12 @@ class RealtimeClient {
 
   Future<void> _run(RequestCancellation life) async {
     var failures = 0;
-    while (_wanted && !life.isCancelled && !_disposed && session.hasSession) {
+    while (_wanted &&
+        !life.isCancelled &&
+        !_disposed &&
+        session.eventsEnabled) {
       ApiFailure? failure;
-      final started = DateTime.now();
+      final elapsed = Stopwatch()..start();
       try {
         final stream = await _open(life);
         _connection = stream;
@@ -178,7 +197,10 @@ class RealtimeClient {
           break;
         }
         final decoder = MobileEventDecoder();
-        await for (final chunk in stream.bytes.transform(utf8.decoder)) {
+        final chunks = StreamIterator(stream.bytes.transform(utf8.decoder));
+        _chunks = chunks;
+        while (await chunks.moveNext()) {
+          final chunk = chunks.current;
           if (life.isCancelled || !_wanted || _disposed) break;
           for (final signal in decoder.add(chunk)) {
             if (life.isCancelled) break;
@@ -191,23 +213,29 @@ class RealtimeClient {
             onSignal?.call(signal);
           }
         }
+      } on FormatException {
+        failure = const ApiFailure(ApiFailureKind.invalidResponse);
       } on ApiFailure catch (e) {
         failure = e;
       } catch (_) {
         failure = const ApiFailure(ApiFailureKind.network);
       } finally {
+        final chunks = _chunks;
+        _chunks = null;
+        if (chunks != null) unawaited(chunks.cancel());
         _connection?.close();
         _connection = null;
       }
       if (life.isCancelled || !_wanted || _disposed) break;
+      diagnose(DiagnosticArea.stream, failure?.kind);
       onState?.call(false, failure);
       if (failure?.kind == ApiFailureKind.consentRequired) {
         _wanted = false;
         unawaited(session.synchronize());
         break;
       }
-      if (!session.hasSession) break;
-      failures = DateTime.now().difference(started).inSeconds >= 25
+      if (!session.eventsEnabled) break;
+      failures = elapsed.elapsed.inSeconds >= 25
           ? 0
           : (failures + 1).clamp(0, 5);
       final backoff = Duration(
@@ -225,13 +253,16 @@ class RealtimeClient {
     }
   }
 
+  @override
   void stop() {
     _wanted = false;
     _life.cancel();
+    unawaited(_chunks?.cancel());
     _connection?.close();
     _recent.clear();
   }
 
+  @override
   void dispose() {
     _disposed = true;
     stop();

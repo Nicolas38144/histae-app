@@ -43,7 +43,7 @@ class DiscoveryController extends ChangeNotifier {
   final DateTime Function() _now;
   late final Duration Function() _elapsed;
 
-  AuthenticatedSession get session => repository.session;
+  SessionApi get session => repository.session;
   late String _resourceKey;
   late int _localeRevision;
   bool _languageDirty = false;
@@ -53,17 +53,31 @@ class DiscoveryController extends ChangeNotifier {
   int _checkedProfileRevision = 0;
   bool _active = false, _disposed = false;
   bool _foreground = true, _statusCheckPending = false;
-  bool loading = false, locating = false, sending = false;
-  DiscoveryStatus? status;
-  ApiFailure? failure;
-  ApiFailure? locationFailure;
-  LocationIssue? locationIssue;
-  String? notice;
-  bool approximate = false, uncertain = false;
+  bool _loading = false;
+  bool get loading => _loading;
+  bool _locating = false;
+  bool get locating => _locating;
+  bool _sending = false;
+  bool get sending => _sending;
+  DiscoveryStatus? _status;
+  DiscoveryStatus? get status => _status;
+  ApiFailure? _failure;
+  ApiFailure? get failure => _failure;
+  ApiFailure? _locationFailure;
+  ApiFailure? get locationFailure => _locationFailure;
+  LocationIssue? _locationIssue;
+  LocationIssue? get locationIssue => _locationIssue;
+  String? _notice;
+  String? get notice => _notice;
+  bool _approximate = false;
+  bool get approximate => _approximate;
+  bool _uncertain = false;
+  bool get uncertain => _uncertain;
   final _queue = <FeedProfile>[];
   final _seen = <String>{}, _removed = <String>{};
   String? _cursor;
-  bool exhausted = false;
+  bool _exhausted = false;
+  bool get exhausted => _exhausted;
   int _completedProfiles = 0;
   NativeFeedAdPlacement? _nativeAd;
   int get completedProfiles => _completedProfiles;
@@ -79,13 +93,16 @@ class DiscoveryController extends ChangeNotifier {
         : null;
   }
 
-  PendingChoice? pending;
-  EncounterReceipt? encounter;
-  DiscoveryChoiceFeedback? choiceFeedback;
+  PendingChoice? _pending;
+  PendingChoice? get pending => _pending;
+  EncounterReceipt? _encounter;
+  EncounterReceipt? get encounter => _encounter;
+  DiscoveryChoiceFeedback? _choiceFeedback;
+  DiscoveryChoiceFeedback? get choiceFeedback => _choiceFeedback;
 
   void forgetEncounter(String matchId) {
     if (encounter?.match.id != matchId) return;
-    encounter = null;
+    _encounter = null;
     if (!_disposed) notifyListeners();
   }
 
@@ -96,7 +113,7 @@ class DiscoveryController extends ChangeNotifier {
         : locationRetrySeconds,
     onTick: () {
       if (locationRetrySeconds == 0 && locationFailure?.retryAt != null) {
-        locationFailure = null;
+        _locationFailure = null;
       }
       _notify();
     },
@@ -246,15 +263,15 @@ class DiscoveryController extends ChangeNotifier {
     _localeRevision = session.localizationRevision;
     _checkedProfileRevision = 0;
     deactivate();
-    status = null;
-    pending = null;
-    encounter = null;
-    failure = null;
-    locationFailure = null;
-    locationIssue = null;
-    approximate = false;
-    uncertain = false;
-    notice = null;
+    _status = null;
+    _pending = null;
+    _encounter = null;
+    _failure = null;
+    _locationFailure = null;
+    _locationIssue = null;
+    _approximate = false;
+    _uncertain = false;
+    _notice = null;
     _queue.clear();
     _seen.clear();
     _removed.clear();
@@ -281,7 +298,7 @@ class DiscoveryController extends ChangeNotifier {
   }
 
   void deactivate({bool notify = true}) {
-    choiceFeedback = null;
+    _choiceFeedback = null;
     _active = false;
     _epoch++;
     _scope.cancel();
@@ -289,12 +306,12 @@ class DiscoveryController extends ChangeNotifier {
     _locationScope = null;
     _expiryTimer?.cancel();
     _statusCheckPending = false;
-    if (sending && pending != null) uncertain = true;
-    loading = false;
-    locating = false;
-    sending = false;
+    if (sending && pending != null) _uncertain = true;
+    _loading = false;
+    _locating = false;
+    _sending = false;
     _clearFeed();
-    status = null;
+    _status = null;
     // Keep only a pending immutable choice and receipt within this session.
     if (notify) _notify();
   }
@@ -304,11 +321,11 @@ class DiscoveryController extends ChangeNotifier {
     _seen.clear();
     _cursor = null;
     _nativeAd = null;
-    exhausted = false;
+    _exhausted = false;
   }
 
   void _error(ApiFailure error) {
-    failure = error;
+    _failure = error;
     if (error.retryAt != null &&
         (_retryAt == null || error.retryAt!.isAfter(_retryAt!))) {
       _retryAt = error.retryAt;
@@ -332,13 +349,13 @@ class DiscoveryController extends ChangeNotifier {
   };
 
   void _forgetStatus() {
-    status = null;
+    _status = null;
     _expiryTimer?.cancel();
     _clearFeed();
   }
 
   void _acceptStatus(DiscoveryStatus next, Duration readStarted) {
-    status = next;
+    _status = next;
     if (next.discoveryUntil case final deadline?) {
       // The HTTP Date comes from the response. Counting time from the start
       // of the read also accounts for the follow-up profile reads.
@@ -442,8 +459,8 @@ class DiscoveryController extends ChangeNotifier {
     final readStarted = _elapsed();
     _statusCheckPending = false;
     _languageDirty = false;
-    loading = true;
-    failure = null;
+    _loading = true;
+    _failure = null;
     _notify();
     try {
       final next = await repository.status(
@@ -485,7 +502,7 @@ class DiscoveryController extends ChangeNotifier {
       }
     } finally {
       if (_alive(epoch)) {
-        loading = false;
+        _loading = false;
         _notify();
         unawaited(_refreshPending());
       }
@@ -536,7 +553,7 @@ class DiscoveryController extends ChangeNotifier {
       }
       _cursor = result.nextCursor;
       _nativeAd = result.nativeAd;
-      exhausted = _cursor == null;
+      _exhausted = _cursor == null;
       if (_queue.isNotEmpty || exhausted) return;
     }
   }
@@ -553,8 +570,8 @@ class DiscoveryController extends ChangeNotifier {
     }
     final epoch = _epoch;
     _languageDirty = false;
-    loading = true;
-    failure = null;
+    _loading = true;
+    _failure = null;
     _notify();
     try {
       await _readPages(epoch);
@@ -567,7 +584,7 @@ class DiscoveryController extends ChangeNotifier {
       }
     } finally {
       if (_alive(epoch)) {
-        loading = false;
+        _loading = false;
         _notify();
         unawaited(_refreshPending());
       }
@@ -580,10 +597,10 @@ class DiscoveryController extends ChangeNotifier {
     final epoch = _epoch;
     final scope = RequestCancellation();
     _locationScope = scope;
-    locating = true;
-    notice = null;
-    locationIssue = null;
-    locationFailure = null;
+    _locating = true;
+    _notice = null;
+    _locationIssue = null;
+    _locationFailure = null;
     _notify();
     var changed = false;
     try {
@@ -597,13 +614,13 @@ class DiscoveryController extends ChangeNotifier {
       if (!_alive(epoch) || scope.isCancelled) return;
       changed = true;
       _clearFeed();
-      approximate = fix.approximate;
-      notice = fix.approximate ? 'location_approximate' : null;
+      _approximate = fix.approximate;
+      _notice = fix.approximate ? 'location_approximate' : null;
     } on LocationFailure catch (e) {
-      if (_alive(epoch) && !scope.isCancelled) locationIssue = e.issue;
+      if (_alive(epoch) && !scope.isCancelled) _locationIssue = e.issue;
     } on ApiFailure catch (e) {
       if (_alive(epoch) && !scope.isCancelled) {
-        locationFailure = e;
+        _locationFailure = e;
         if (e.retryAt case final retryAt?) {
           _locationRetryAt = _elapsed() + retryAt.difference(_now());
           _retryTimer.restart();
@@ -620,7 +637,7 @@ class DiscoveryController extends ChangeNotifier {
     } finally {
       if (_alive(epoch)) {
         _locationScope = null;
-        locating = false;
+        _locating = false;
         _notify();
         if (changed) {
           await refresh();
@@ -633,7 +650,7 @@ class DiscoveryController extends ChangeNotifier {
 
   Future<EncounterReceipt?> decide(SwipeDecision decision) async {
     if (!canChoose) return null;
-    pending = PendingChoice(
+    _pending = PendingChoice(
       current!,
       decision == SwipeDecision.like ? PendingAction.like : PendingAction.pass,
     );
@@ -644,7 +661,7 @@ class DiscoveryController extends ChangeNotifier {
     if (!active || !_foreground || busy || retrySeconds > 0) return null;
     // An explicit block supersedes an uncertain like/pass, never changes it to
     // its opposite. The server invalidates any match already created.
-    pending = PendingChoice(profile, PendingAction.block);
+    _pending = PendingChoice(profile, PendingAction.block);
     return resumeChoice();
   }
 
@@ -652,10 +669,10 @@ class DiscoveryController extends ChangeNotifier {
     if (!canResume) return null;
     final intent = pending!;
     final epoch = _epoch;
-    sending = true;
-    notice = null;
-    choiceFeedback = null;
-    failure = null;
+    _sending = true;
+    _notice = null;
+    _choiceFeedback = null;
+    _failure = null;
     _notify();
     EncounterReceipt? received;
     var reread = false;
@@ -671,18 +688,18 @@ class DiscoveryController extends ChangeNotifier {
       if (!_alive(epoch)) return null;
       if (_removed.add(intent.profile.id)) _completedProfiles++;
       _queue.removeWhere((p) => p.id == intent.profile.id);
-      pending = null;
-      uncertain = false;
+      _pending = null;
+      _uncertain = false;
       if (intent.action == PendingAction.block) {
-        if (encounter?.profile.id == intent.profile.id) encounter = null;
-        notice = 'blocked';
+        if (encounter?.profile.id == intent.profile.id) _encounter = null;
+        _notice = 'blocked';
       } else {
-        choiceFeedback = DiscoveryChoiceFeedback(
+        _choiceFeedback = DiscoveryChoiceFeedback(
           intent.action == PendingAction.like
               ? SwipeDecision.like
               : SwipeDecision.pass,
         );
-        if (received != null) encounter = received;
+        if (received != null) _encounter = received;
       }
     } on ApiFailure catch (e) {
       if (!_alive(epoch)) return null;
@@ -694,12 +711,12 @@ class DiscoveryController extends ChangeNotifier {
       ].contains(e.code)) {
         _removed.add(intent.profile.id);
         _queue.removeWhere((p) => p.id == intent.profile.id);
-        pending = null;
-        uncertain = false;
-        notice = 'candidate_unavailable';
+        _pending = null;
+        _uncertain = false;
+        _notice = 'candidate_unavailable';
       } else {
         _error(e);
-        uncertain = [
+        _uncertain = [
           ApiFailureKind.network,
           ApiFailureKind.timeout,
           ApiFailureKind.server,
@@ -714,7 +731,7 @@ class DiscoveryController extends ChangeNotifier {
       }
     } finally {
       if (_alive(epoch)) {
-        sending = false;
+        _sending = false;
         _notify();
         unawaited(_refreshPending());
       }
@@ -742,10 +759,10 @@ class DiscoveryController extends ChangeNotifier {
     _queue.clear();
     _seen.clear();
     _removed.clear();
-    pending = null;
-    encounter = null;
-    status = null;
-    choiceFeedback = null;
+    _pending = null;
+    _encounter = null;
+    _status = null;
+    _choiceFeedback = null;
     super.dispose();
   }
 }

@@ -525,7 +525,13 @@ void main() {
       session.request(
         'PUT',
         '/api/users/me/photo',
-        photo: List.filled(500001, 1),
+        upload: UploadPart(
+          'photo',
+          'photo.jpg',
+          'image/jpeg',
+          List.filled(500001, 1),
+          maxBytes: 500000,
+        ),
         expectedStatus: 200,
         replayAfterRefresh: true,
       ),

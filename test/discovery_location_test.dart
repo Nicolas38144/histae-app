@@ -433,7 +433,11 @@ class _LocationScenario {
         theme: histaeTheme(Brightness.dark),
         home: MediaQuery(
           data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
-          child: DiscoveryPage(controller: controller, profile: profile),
+          child: DiscoveryPage(
+            session: session,
+            controller: controller,
+            profile: profile,
+          ),
         ),
       ),
     );

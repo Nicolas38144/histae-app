@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../../../core/async/serial_executor.dart';
+import '../../../core/diagnostics.dart';
 import '../../../core/l10n/api_language.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_failure.dart';
@@ -10,6 +10,7 @@ import '../../../core/network/json_fields.dart';
 import '../../../core/network/photo_url_policy.dart';
 import '../../../core/network/retry_after.dart';
 import '../../consents/domain/consent_state.dart';
+import '../data/account_api.dart';
 import '../data/auth_repository.dart';
 import '../data/session_vault.dart';
 import '../domain/authenticated_session.dart';
@@ -57,13 +58,7 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
     _localizedReads++;
     _notify();
     try {
-      final state = ConsentState.fromJson(
-        await _authorized(
-          'GET',
-          '/api/users/me/consents',
-          language: requestLanguage,
-        ),
-      );
+      final state = await _account.consents(requestLanguage);
       if (_disposed ||
           generation != _generation ||
           revision != localizationRevision) {
@@ -88,17 +83,27 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
 
   final AuthRepository repository;
   final SessionVault _vault;
+  SessionPhase _phase = SessionPhase.restoring;
   @override
-  SessionPhase phase = SessionPhase.restoring;
+  SessionPhase get phase => _phase;
+  MobileIdentity? _identity;
   @override
-  MobileIdentity? identity;
+  MobileIdentity? get identity => _identity;
+  ConsentState? _consents;
   @override
-  ConsentState? consents;
-  ApiFailure? failure;
-  String? notice;
+  ConsentState? get consents => _consents;
+  ApiFailure? _failure;
+  ApiFailure? get failure => _failure;
+  String? _notice;
+  String? get notice => _notice;
   TokenPair? _tokens;
   SessionRecord? _pendingRefresh;
-  final _storageWrites = SerialExecutor();
+  late final _account = AccountApi(this, repository.api);
+  late final _storage = SessionStorage(
+    _vault,
+    _origin,
+    (generation) => !_disposed && generation == _generation,
+  );
   RequestCancellation _scope = RequestCancellation();
   Future<void>? _start;
   Future<void>? _sync;
@@ -106,13 +111,15 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
   Future<void>? _logout;
   Future<void>? _terminal;
   int _generation = 0;
-  int resourceRevision = 0;
+  int _resourceRevision = 0;
+  int get resourceRevision => _resourceRevision;
 
   @override
   String get resourceKey => '$_generation:$resourceRevision';
   String? _consentFingerprint;
   bool _disposed = false;
   bool _loggingOut = false;
+  bool _closingLocally = false;
   bool _establishing = false;
   bool _saving = false;
 
@@ -132,7 +139,8 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
   int get retrySeconds => retrySecondsUntil(failure?.retryAt);
 
   void _setFailure(ApiFailure error) {
-    failure = error;
+    diagnose(DiagnosticArea.session, error.kind);
+    _failure = error;
     _retryTimer.cancel();
     if (retrySeconds > 0) {
       _retryTimer.restart();
@@ -154,29 +162,15 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
   bool get hasSession =>
       (_tokens != null || _pendingRefresh != null) && !_loggingOut;
 
+  @override
+  bool get eventsEnabled =>
+      !_disposed && hasSession && phase == SessionPhase.ready;
+
   bool get hasPendingRefresh => _pendingRefresh != null;
 
   void _notify() {
     if (!_disposed) notifyListeners();
   }
-
-  Future<void> _write(
-    String phase, [
-    String? refresh,
-    String? attemptId,
-    int? generation,
-  ]) => _storageWrites.run(() async {
-    if (generation != null && (_disposed || generation != _generation)) {
-      throw const ApiFailure(ApiFailureKind.cancelled);
-    }
-    try {
-      await _vault.write(
-        SessionRecord(_origin, phase, refresh, attemptId).encode(),
-      );
-    } catch (_) {
-      throw const ApiFailure(ApiFailureKind.secureStorage);
-    }
-  });
 
   Future<void> start() => _start ??= _restore();
 
@@ -189,7 +183,7 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
       if (stale() || hasSession) return;
       final record = SessionRecord.decode(raw);
       if (record == null || record.phase == 'signed_out') {
-        phase = SessionPhase.signedOut;
+        _phase = SessionPhase.signedOut;
       } else if (record.origin == _origin && record.phase == 'closing') {
         await _invalidate(const ApiFailure(ApiFailureKind.sessionUncertain));
       } else if (record.origin != _origin ||
@@ -203,21 +197,21 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
     } on ApiFailure catch (error) {
       if (stale()) return;
       if (_pendingRefresh != null) {
-        phase = error.kind == ApiFailureKind.secureStorage
+        _phase = error.kind == ApiFailureKind.secureStorage
             ? SessionPhase.storageFailure
             : SessionPhase.unavailable;
         _setFailure(error);
       } else if (error.kind == ApiFailureKind.secureStorage) {
-        phase = SessionPhase.storageFailure;
-        failure = error;
+        _phase = SessionPhase.storageFailure;
+        _failure = error;
       } else if (phase != SessionPhase.signedOut &&
           phase != SessionPhase.storageFailure) {
         await _invalidate(error);
       }
     } catch (_) {
       if (stale()) return;
-      phase = SessionPhase.storageFailure;
-      failure = const ApiFailure(ApiFailureKind.secureStorage);
+      _phase = SessionPhase.storageFailure;
+      _failure = const ApiFailure(ApiFailureKind.secureStorage);
     }
     _notify();
   }
@@ -225,6 +219,7 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
   Future<void> establish(TokenPair tokens) async {
     if (_disposed ||
         _establishing ||
+        phase == SessionPhase.synchronizing ||
         _loggingOut ||
         _rotation != null ||
         hasSession) {
@@ -232,10 +227,10 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
     }
     final generation = _generation;
     _establishing = true;
-    failure = null;
-    notice = null;
+    _failure = null;
+    _notice = null;
     try {
-      await _write('ready', tokens.refreshToken, null, generation);
+      await _storage.write('ready', tokens.refreshToken, null, generation);
       if (!_canAuthorize(generation)) return;
       _generation++;
       _scope.cancel();
@@ -273,12 +268,14 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
       final attempt =
           _pendingRefresh ??
           SessionRecord(_origin, 'refreshing', refresh, newUuidV4());
-      await _write(
-        'refreshing',
-        attempt.refreshToken,
-        attempt.attemptId,
-        generation,
-      );
+      if (!_closingLocally) {
+        await _storage.write(
+          'refreshing',
+          attempt.refreshToken,
+          attempt.attemptId,
+          generation,
+        );
+      }
       if (_disposed || generation != _generation) {
         throw const ApiFailure(ApiFailureKind.cancelled);
       }
@@ -287,7 +284,11 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
         attempt.refreshToken!,
         attemptId: attempt.attemptId!,
       );
-      await _write('ready', next.refreshToken, null, generation);
+      // A late rotation may supply the last credentials for remote logout,
+      // but must never overwrite a local closing marker.
+      if (!_closingLocally) {
+        await _storage.write('ready', next.refreshToken, null, generation);
+      }
       if (_disposed || generation != _generation) {
         throw const ApiFailure(ApiFailureKind.cancelled);
       }
@@ -300,7 +301,7 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
       if (_pendingRefresh != null && !rejected) {
         // No authenticated screen is shown while recovery is unresolved. Keep
         // the sealed attempt for an explicit retry or the next foreground/start.
-        phase = error.kind == ApiFailureKind.secureStorage
+        _phase = error.kind == ApiFailureKind.secureStorage
             ? SessionPhase.storageFailure
             : SessionPhase.unavailable;
         _setFailure(error);
@@ -319,23 +320,13 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
   // replay a mutation after a timeout or a lost response.
   // A revoked session (authentication_required) is closed, never refreshed.
 
-  Future<Object?> _authorized(
-    String method,
-    String path, {
-    Object? body,
-    ApiLanguage? language,
-    bool events = false,
-    bool download = false,
-    Map<String, String>? query,
-    List<int>? photo,
-    String? idempotencyKey,
-    int expectedStatus = 200,
+  Future<T> _authorized<T>(
+    Future<T> Function(String bearer, RequestCancellation session) call, {
     bool replayAfterRefresh = true,
     RequestCancellation? cancellation,
-    void Function(DateTime)? onServerDate,
   }) async {
     final generation = _generation;
-    final requestLanguage = language ?? this.language;
+    final scope = _scope;
     if (cancellation?.isCancelled == true) {
       throw const ApiFailure(ApiFailureKind.cancelled);
     }
@@ -353,39 +344,14 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
     if (used == null || !_canAuthorize(generation)) {
       throw const ApiFailure(ApiFailureKind.unauthenticated);
     }
-    final scope = _scope;
-    Future<Object?> send(TokenPair tokens) async {
+    Future<T> send(TokenPair tokens) async {
       if (scope.isCancelled || (cancellation?.isCancelled ?? false)) {
         throw const ApiFailure(ApiFailureKind.cancelled);
       }
-      final result = download
-          ? await repository.api.openDataExport(
-              bearer: tokens.accessToken,
-              cancellation: cancellation ?? scope,
-              sessionScope: scope,
-              assistedExportId: query?['assisted_export_id'],
-            )
-          : events
-          ? await repository.api.openEvents(
-              bearer: tokens.accessToken,
-              cancellation: cancellation ?? scope,
-              sessionScope: scope,
-            )
-          : await repository.api.requestJson(
-              method,
-              path,
-              body: body,
-              language: requestLanguage,
-              query: query,
-              photo: photo,
-              idempotencyKey: idempotencyKey,
-              bearer: tokens.accessToken,
-              cancellation: cancellation,
-              sessionScope: scope,
-              expectedStatus: expectedStatus,
-              onServerDate: onServerDate,
-            );
-      if (!_canAuthorize(generation) || cancellation?.isCancelled == true) {
+      final result = await call(tokens.accessToken, scope);
+      if (scope.isCancelled ||
+          !_canAuthorize(generation) ||
+          cancellation?.isCancelled == true) {
         if (result is ApiEventStream) result.close();
         throw const ApiFailure(ApiFailureKind.cancelled);
       }
@@ -396,6 +362,7 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
       return await send(used);
     } on ApiFailure catch (error) {
       if (!_canAuthorize(generation)) rethrow;
+      if (scope.isCancelled) throw const ApiFailure(ApiFailureKind.cancelled);
       if (error.statusCode == 401 &&
           error.code == 'invalid_or_expired_access_token' &&
           replayAfterRefresh) {
@@ -411,7 +378,8 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
         try {
           return await send(_tokens!);
         } on ApiFailure catch (again) {
-          if (_canAuthorize(generation) &&
+          if (!scope.isCancelled &&
+              _canAuthorize(generation) &&
               (again.statusCode == 401 ||
                   again.code == 'account_unavailable')) {
             await _invalidate(again);
@@ -433,50 +401,51 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
     Object? body,
     ApiLanguage? language,
     Map<String, String>? query,
-    List<int>? photo,
+    UploadPart? upload,
     String? idempotencyKey,
     required int expectedStatus,
     required bool replayAfterRefresh,
     RequestCancellation? cancellation,
     void Function(DateTime)? onServerDate,
   }) {
+    final requestLanguage = language ?? this.language;
     return _authorized(
-      method,
-      path,
-      body: body,
-      language: language,
-      query: query,
-      photo: photo,
-      idempotencyKey: idempotencyKey,
-      expectedStatus: expectedStatus,
+      (bearer, scope) => repository.api.requestJson(
+        method,
+        path,
+        body: body,
+        language: requestLanguage,
+        query: query,
+        upload: upload,
+        idempotencyKey: idempotencyKey,
+        bearer: bearer,
+        cancellation: cancellation,
+        sessionScope: scope,
+        expectedStatus: expectedStatus,
+        onServerDate: onServerDate,
+      ),
       replayAfterRefresh: replayAfterRefresh,
       cancellation: cancellation,
-      onServerDate: onServerDate,
     );
   }
 
   @override
-  Future<ApiEventStream> openEvents(RequestCancellation cancellation) async =>
-      await _authorized(
-        'GET',
-        '/api/users/me/events',
-        events: true,
+  Future<ApiEventStream> openEvents(RequestCancellation cancellation) =>
+      _authorized(
+        (bearer, scope) => _account.events(bearer, cancellation, scope),
         cancellation: cancellation,
-      ) as ApiEventStream;
+      );
 
   @override
   Future<ApiDownload> openDataExport(
     RequestCancellation cancellation, {
     String? assistedExportId,
-  }) async => await _authorized(
-    'GET',
-    '/api/users/me/data-export',
-    download: true,
-    query: assistedExportId == null
-        ? null
-        : {'assisted_export_id': assistedExportId},
+  }) => _authorized(
+    (bearer, scope) =>
+        _account.export(bearer, cancellation, scope, assistedExportId),
     cancellation: cancellation,
-  ) as ApiDownload;
+  );
+
   // Deletion and logout-all check the access token while rotation is still
   // possible. After the durable closing marker, send the terminal call once.
 
@@ -526,13 +495,7 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
     final generation = _generation;
     if (action != 'current') {
       DateTime? serverDate;
-      final me = MobileIdentity.fromJson(
-        await _authorized(
-          'GET',
-          '/api/auth/me',
-          onServerDate: (date) => serverDate = date,
-        ),
-      );
+      final me = await _account.me(onServerDate: (date) => serverDate = date);
       if (_disposed || !hasSession || generation != _generation) return;
       if (identity != null && identity!.userId != me.userId) {
         await _invalidate(const ApiFailure(ApiFailureKind.sessionUncertain));
@@ -562,16 +525,19 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
       return;
     }
     _scope.cancel();
+    _phase = SessionPhase.synchronizing;
+    _resourceRevision++;
+    _notify();
     final used = _tokens!;
     try {
-      await _write('closing');
+      await _storage.write('closing');
     } on ApiFailure catch (e) {
       _generation++;
       _tokens = null;
-      identity = null;
-      consents = null;
+      _identity = null;
+      _consents = null;
       _loggingOut = false;
-      phase = SessionPhase.storageFailure;
+      _phase = SessionPhase.storageFailure;
       _setFailure(e);
       _notify();
       return;
@@ -580,47 +546,18 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
       _loggingOut = false;
       return;
     }
-    phase = SessionPhase.synchronizing;
-    resourceRevision++;
-    _notify();
     String? resultNotice = switch (action) {
       'erasure' => 'erasure_unconfirmed',
       'all' => 'logout_all_unconfirmed',
       _ => null,
     };
     try {
-      final result = await repository.api.requestJson(
-        action == 'all' ? 'POST' : 'DELETE',
-        action == 'erasure'
-            ? '/api/users/me'
-            : action == 'all'
-            ? '/api/auth/logout-all'
-            : '/api/auth/sessions/$sessionId',
-        bearer: used.accessToken,
-        expectedStatus: action == 'erasure'
-            ? 202
-            : action == 'all'
-            ? 200
-            : 204,
-        body: action == 'erasure'
-            ? {'confirmation_token': confirmationToken}
-            : action == 'all'
-            ? {'confirm': true}
-            : null,
+      resultNotice = await _account.close(
+        action,
+        used.accessToken,
+        sessionId: sessionId,
+        confirmationToken: confirmationToken,
       );
-      if (action == 'erasure') {
-        final j = jsonObject(result);
-        serverId(j, 'request_id');
-        if (j['status'] != 'in_progress') {
-          throw const ApiFailure(ApiFailureKind.invalidResponse);
-        }
-        resultNotice = 'erasure_accepted';
-      } else if (action == 'all') {
-        if (jsonField<int>(jsonObject(result), 'revoked_sessions') < 0) {
-          throw const ApiFailure(ApiFailureKind.invalidResponse);
-        }
-        resultNotice = 'logout_all_confirmed';
-      }
     } on ApiFailure catch (e) {
       final status = e.statusCode;
       final refused =
@@ -634,12 +571,13 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
         resultNotice = 'logout_all_not_accepted';
       }
     } catch (_) {
+      diagnose(DiagnosticArea.session);
       /* Result remains unknown, never retry a terminal mutation. */
     }
     if (!_disposed && generation == _generation) {
       await _invalidate(const ApiFailure(ApiFailureKind.unauthenticated));
-      notice = resultNotice;
-      if (phase == SessionPhase.signedOut) failure = null;
+      _notice = resultNotice;
+      if (phase == SessionPhase.signedOut) _failure = null;
     }
     _loggingOut = false;
     _notify();
@@ -653,10 +591,12 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
         )
         .join('|');
     if (_consentFingerprint != null && _consentFingerprint != fingerprint) {
-      resourceRevision++;
+      _resourceRevision++;
+      _scope.cancel();
+      _scope = RequestCancellation();
     }
     _consentFingerprint = fingerprint;
-    consents = state;
+    _consents = state;
   }
 
   @override
@@ -673,40 +613,38 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
     if (!hasSession || _disposed || retrySeconds > 0) return;
     final generation = _generation;
     final revision = localizationRevision;
+    final resources = resourceRevision;
     final requestLanguage = language;
     _synchronizing = true;
     // Keep the existing form alive when returning from a legal document.
     // Unsaved choices survive only while the server document versions match.
     if (identity == null || consents == null) {
-      phase = SessionPhase.synchronizing;
+      _phase = SessionPhase.synchronizing;
     }
-    failure = null;
+    _failure = null;
     _notify();
     try {
-      final me = MobileIdentity.fromJson(
-        await _authorized('GET', '/api/auth/me', language: requestLanguage),
-      );
+      final me = await _account.me(language: requestLanguage);
+      if (!_canAuthorize(generation)) return;
       if (identity != null && identity!.userId != me.userId) {
         await _invalidate(const ApiFailure(ApiFailureKind.sessionUncertain));
         return;
       }
-      final state = ConsentState.fromJson(
-        await _authorized(
-          'GET',
-          '/api/users/me/consents',
-          language: requestLanguage,
-        ),
-      );
+      final state = await _account.consents(requestLanguage);
       if (generation != _generation || _loggingOut || _disposed) return;
-      if (revision != localizationRevision) return;
-      identity = me;
+      if (revision != localizationRevision || resources != resourceRevision) {
+        return;
+      }
+      _identity = me;
       _acceptConsents(state);
       _applyConsentPhase(state);
     } on ApiFailure catch (error) {
       if (generation != _generation || _loggingOut || _disposed) return;
-      if (revision != localizationRevision) return;
+      if (revision != localizationRevision || resources != resourceRevision) {
+        return;
+      }
       if (hasSession) {
-        phase = error.kind == ApiFailureKind.secureStorage
+        _phase = error.kind == ApiFailureKind.secureStorage
             ? SessionPhase.storageFailure
             : SessionPhase.unavailable;
         _setFailure(error);
@@ -719,7 +657,7 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
 
   void _applyConsentPhase(ConsentState state) {
     // No local inference of profile/discovery readiness.
-    phase = state.onboardingComplete && state.requiredActions.isEmpty
+    _phase = state.onboardingComplete && state.requiredActions.isEmpty
         ? SessionPhase.ready
         : SessionPhase.needsConsents;
   }
@@ -744,16 +682,13 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
             consent.type: consent,
         };
     _saving = true;
-    failure = null;
+    _failure = null;
     final generation = _generation;
     try {
-      final current = ConsentState.fromJson(
-        await _authorized(
-          'GET',
-          '/api/users/me/consents',
-          language: requestLanguage,
-        ),
-      );
+      final current = await _account.consents(requestLanguage);
+      if (!_canAuthorize(generation)) {
+        throw const ApiFailure(ApiFailureKind.cancelled);
+      }
       if (requestLanguage != language ||
           changes.keys.any((type) {
             final next = current.consents.firstWhere((c) => c.type == type);
@@ -773,20 +708,7 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
           code: 'legal_documents_changed',
         );
       }
-      final state = ConsentState.fromJson(
-        await _authorized(
-          'PUT',
-          '/api/users/me/consents',
-          language: requestLanguage,
-          body: {
-            'consents': changes.entries
-                .map(
-                  (e) => {'consent_type': e.key.wireName, 'granted': e.value},
-                )
-                .toList(growable: false),
-          },
-        ),
-      );
+      final state = await _account.consents(requestLanguage, changes: changes);
       if (generation != _generation || _loggingOut || _disposed) {
         throw const ApiFailure(ApiFailureKind.cancelled);
       }
@@ -795,7 +717,7 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
         return;
       }
       _acceptConsents(state);
-      identity = MobileIdentity(identity!.userId, state.onboardingComplete);
+      _identity = MobileIdentity(identity!.userId, state.onboardingComplete);
       _applyConsentPhase(state);
       _notify();
     } on ApiFailure catch (error) {
@@ -810,21 +732,27 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
   }
 
   Future<void> _invalidate(ApiFailure reason) async {
+    diagnose(DiagnosticArea.session, reason.kind);
     _generation++;
     _scope.cancel();
     _scope = RequestCancellation();
     _tokens = null;
     _pendingRefresh = null;
-    identity = null;
-    consents = null;
+    _identity = null;
+    _consents = null;
     _consentFingerprint = null;
-    failure = reason;
+    _failure = reason;
+    final generation = _generation;
+    _phase = SessionPhase.synchronizing;
+    _notify();
     try {
-      await _write('signed_out');
-      phase = SessionPhase.signedOut;
+      await _storage.write('signed_out');
+      if (_disposed || generation != _generation) return;
+      _phase = SessionPhase.signedOut;
     } on ApiFailure catch (error) {
-      phase = SessionPhase.storageFailure;
-      failure = error;
+      if (_disposed || generation != _generation) return;
+      _phase = SessionPhase.storageFailure;
+      _failure = error;
     }
     _notify();
   }
@@ -838,29 +766,35 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
 
   Future<void> _performLogout() async {
     _loggingOut = true;
-    notice = null;
+    _closingLocally = true;
+    _notice = null;
+    _identity = null;
+    _consents = null;
     _scope.cancel();
-    phase = SessionPhase.synchronizing;
+    _phase = SessionPhase.synchronizing;
     _notify();
-    // Let a rotation finish, then revoke its latest family credentials.
+    // Queue the marker before waiting on any remote call. Both operations
+    // are observed immediately, even if a pending rotation fails first.
     try {
-      await _rotation;
-    } on ApiFailure {
-      /* Invalidated by rotation. */
+      await Future.wait<void>([_storage.write('closing'), ?_rotation]);
+    } on ApiFailure catch (error) {
+      diagnose(DiagnosticArea.session, error.kind);
+      // Still try remote revocation and the final signed-out write.
     }
     final tokens = _tokens;
     if (tokens != null) {
       try {
         await _revokeForLogout(tokens);
-      } on ApiFailure {
-        /* Local logout still proceeds. No blind mutation replay. */
+      } on ApiFailure catch (error) {
+        diagnose(DiagnosticArea.session, error.kind);
       }
     }
     await _invalidate(const ApiFailure(ApiFailureKind.unauthenticated));
     if (phase == SessionPhase.signedOut) {
-      failure = null;
+      _failure = null;
     }
     _loggingOut = false;
+    _closingLocally = false;
     _notify();
   }
 

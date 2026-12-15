@@ -6,12 +6,10 @@ import '../../profile/data/profile_repository.dart';
 import 'discovery_models.dart';
 
 abstract interface class DiscoveryRepository {
-  factory DiscoveryRepository(
-    AuthenticatedSession session, {
-    ReadSnapshots? cache,
-  }) = ApiDiscoveryRepository;
+  factory DiscoveryRepository(SessionApi session, {ReadSnapshots? cache}) =
+      ApiDiscoveryRepository;
 
-  AuthenticatedSession get session;
+  SessionApi get session;
 
   Future<DiscoveryStatus> status(
     RequestCancellation scope, {
@@ -37,7 +35,7 @@ final class ApiDiscoveryRepository implements DiscoveryRepository {
   final ReadSnapshots _reads;
   late final _profile = ProfileRepository(session, cache: _reads);
   @override
-  final AuthenticatedSession session;
+  final SessionApi session;
 
   Future<Object?> _request(
     String method,

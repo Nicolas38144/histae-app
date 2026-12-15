@@ -10,6 +10,7 @@ import '../../../core/widgets/account_identifier.dart';
 import '../../../core/widgets/editorial_card.dart';
 import '../../../core/widgets/histae_button.dart';
 import '../../../core/widgets/histae_scaffold.dart';
+import '../../auth/domain/authenticated_session.dart';
 import '../../billing/presentation/billing_scope.dart';
 import '../../billing/presentation/subscription_page.dart';
 import '../../catalog/data/catalog_repository.dart';
@@ -34,12 +35,14 @@ class ProfilePage extends StatefulWidget {
   const ProfilePage({
     super.key,
     required this.controller,
+    required this.session,
     required this.continuation,
     this.catalog,
     this.visibility,
     this.privacyRepository,
     this.deviceRepository,
   });
+  final AuthenticatedSession session;
   final ProfileController controller;
   final ContinuationController continuation;
   final CatalogRepository? catalog;
@@ -194,7 +197,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 onEdit: () => _open(
                   c.sensitiveAllowed
                       ? PreferencesEditor(controller: c)
-                      : ConsentsPage(session: c.session),
+                      : ConsentsPage(session: widget.session),
                 ),
               ),
               ProfileTraitsTile(
@@ -255,7 +258,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 title: Text(strings.privacyTitle),
                 onTap: () => _open(
                   PrivacyHubPage(
-                    session: controller.session,
+                    session: widget.session,
                     repository: widget.privacyRepository,
                     deviceRepository: widget.deviceRepository,
                   ),
@@ -271,7 +274,7 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
               const SizedBox(height: 12),
               HistaeButton.text(
-                onPressed: controller.session.logout,
+                onPressed: widget.session.logout,
                 child: Text(strings.logout),
               ),
             ],

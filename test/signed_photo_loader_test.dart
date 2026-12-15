@@ -35,6 +35,32 @@ void main() {
   final pixels = base64Decode(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jLZkAAAAASUVORK5CYII=',
   );
+  test(
+    'a valid image prefix cannot hide a truncated identity response',
+    () async {
+      final client = _PhotoClient(
+        () async => http.StreamedResponse(
+          Stream.value(pixels),
+          200,
+          contentLength: pixels.length + 1,
+        ),
+      );
+      final task = SignedPhotoLoader(clientFactory: () => client)
+          .load('https://storage.example/photo');
+      await expectLater(
+        task.bytes,
+        throwsA(
+          isA<ApiFailure>().having(
+            (e) => e.kind,
+            'kind',
+            ApiFailureKind.invalidResponse,
+          ),
+        ),
+      );
+      expect(client.closed, isTrue);
+    },
+  );
+
   test('models and downloader agree on the configured debug photo origin and preserve the signed URL', () async {
     const origin = 'http://10.0.2.2:8333';
     const signedUrl =

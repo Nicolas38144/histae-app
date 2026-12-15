@@ -4,9 +4,10 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/core/network/api_client.dart';
 import 'package:histae_app/core/network/api_failure.dart';
+import 'package:histae_app/core/realtime/realtime_client.dart';
+import 'package:histae_app/core/realtime/realtime_hub.dart';
 import 'package:histae_app/features/auth/application/session_controller.dart';
 import 'package:histae_app/features/auth/data/auth_repository.dart';
-import 'package:histae_app/features/matches/data/realtime_client.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -24,7 +25,51 @@ class StreamingTestClient extends http.BaseClient {
   void close() => json.close();
 }
 
+class _Source extends QuietRealtime {
+  _Source(super.session);
+  int starts = 0, stops = 0;
+  @override
+  void start() {
+    starts++;
+  }
+
+  @override
+  void stop() {
+    stops++;
+  }
+}
+
 void main() {
+  test(
+    'subscriber exceptions are isolated and only the last departure stops SSE',
+    () async {
+      final session = testSession(
+        (r) async => defaultAuthResponse(r, complete: true),
+      );
+      addTearDown(session.dispose);
+      await session.establish(testTokens);
+      final source = _Source(session);
+      final hub = RealtimeHub(session, source: source);
+      addTearDown(hub.dispose);
+      final a = hub.channel(), b = hub.channel();
+      var delivered = 0;
+      a.onSignal = (_) => throw StateError('synthetic');
+      b.onSignal = (_) {
+        delivered++;
+      };
+      a.start();
+      b.start();
+      source.emit(const MobileSignal('connected'));
+      expect(delivered, 1);
+      expect(source.starts, 1);
+      a.dispose();
+      expect(source.stops, 0);
+      b.stop();
+      b.dispose();
+      expect(source.stops, 1);
+    },
+  );
+
   test('SSE Bearer 401 shares one refresh with JSON, stream cancellation aborts HTTP and revoked session fails closed', () async {
     var rotations = 0, oldCalls = 0, aborted = false;
     final oldRequestsArrived = Completer<void>();

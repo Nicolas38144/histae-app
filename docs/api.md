@@ -10,7 +10,10 @@ typed failures to translated messages.
 Supply an `/api/...` path and query parameters separately. The client adds `Accept-Language` and an
 `X-Request-ID`. Authenticated calls carry an access Bearer token. Ordinary requests time out after
 15 seconds by default. Event streams and export downloads have their own lifecycle. The client rejects
-redirects.
+redirects. JSON responses are limited to 4 MiB, with a 64 KiB limit for HTTP errors. The transport
+checks delivered bytes as they arrive, even without a length header. Identity responses with a
+declared length must be complete. A compressed length cannot establish decoded size. Exports stream
+to temporary storage with a separate 512 MiB cap. Profile uploads use a 500,000-byte JPEG limit.
 
 When a write times out on the device or the connection drops, the server may already have applied it.
 Read the affected resource before another attempt. For endpoints that support idempotency, retry with
@@ -56,6 +59,10 @@ whether the API confirmed it, refused it or left the result uncertain. For erasu
 [privacy tests](../test/privacy_test.dart) and [casework recovery tests](../test/casework_recovery_test.dart).
 
 ## Other client contracts
+
+For existing accounts, the client re-reads consent versions and document metadata before
+`PUT /api/users/me/consents`. It sends consent types and boolean choices. A document can change
+between that read and the write. See [outstanding contracts](architecture-audit.md#external-guarantees).
 
 Public `GET /api/legal/documents` provides localized legal metadata. The app checks it again before
 saving onboarding choices. The [localization guide](../lib/core/l10n/README.md#legal-documents)

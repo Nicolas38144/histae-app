@@ -10,7 +10,39 @@ import 'package:http/testing.dart';
 Matcher failureKind(ApiFailureKind kind) =>
     throwsA(isA<ApiFailure>().having((e) => e.kind, 'kind', kind));
 
+class _Chunks extends http.BaseClient {
+  _Chunks(this.response);
+  final http.StreamedResponse response;
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async =>
+      response;
+}
+
 void main() {
+  test(
+    'JSON rejects oversized streamed bodies and incomplete identity transfers',
+    () async {
+      for (final (length, bytes, kind) in [
+        (null, ApiClient.maxJsonBytes, ApiFailureKind.payloadTooLarge),
+        (10, 1, ApiFailureKind.invalidResponse),
+        (ApiClient.maxJsonBytes + 1, 1, ApiFailureKind.payloadTooLarge),
+      ]) {
+        final chunks = Stream<List<int>>.fromIterable([
+          [123],
+          List.filled(bytes, 125),
+        ]);
+        final client = ApiClient(
+          origin: Uri.parse('https://api.example'),
+          client: _Chunks(
+            http.StreamedResponse(chunks, 200, contentLength: length),
+          ),
+        );
+        addTearDown(client.close);
+        await expectLater(client.getJson('/api/example'), failureKind(kind));
+      }
+    },
+  );
+
   ApiClient api(
     http.Client client, {
     Duration timeout = const Duration(seconds: 2),

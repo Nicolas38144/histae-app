@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../core/config/app_config.dart';
+import '../core/diagnostics.dart';
 import '../core/l10n/locale_controller.dart';
 import '../features/privacy/data/private_export_store.dart';
 import 'app_dependencies.dart';
@@ -10,6 +11,7 @@ Future<void> _cleanExports() async {
   try {
     await PrivateExportStore().clean();
   } catch (_) {
+    diagnose(DiagnosticArea.storage);
     // The privacy hub exposes cleanup failure and permits a later retry.
   }
 }
@@ -31,7 +33,7 @@ void _registerLicenses() {
   });
 }
 
-Future<AppDependencies> bootstrap({LocaleController? locale}) async {
+Future<AppDependencies?> bootstrap({LocaleController? locale}) async {
   _registerLicenses();
   final cleanup = _cleanExports();
   try {
@@ -45,10 +47,10 @@ Future<AppDependencies> bootstrap({LocaleController? locale}) async {
     );
   } on FormatException {
     // Invalid configuration may contain secrets: never log its source.
-    return const AppDependencies();
+    return null;
   } on FlutterError {
     // Missing assets have no fallback host or credentials.
-    return const AppDependencies();
+    return null;
   } finally {
     await cleanup;
   }

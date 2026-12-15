@@ -1,10 +1,11 @@
 import '../core/network/read_snapshots.dart';
+import '../core/realtime/realtime_hub.dart';
 import '../features/auth/domain/authenticated_session.dart';
+import '../features/discovery/data/device_location.dart';
 import '../features/discovery/data/discovery_repository.dart';
 import '../features/drafts/application/draft_controller.dart';
 import '../features/drafts/data/draft_vault.dart';
 import '../features/matches/data/matches_repository.dart';
-import '../features/matches/data/realtime_hub.dart';
 import '../features/notifications/data/device_repository.dart';
 import '../features/privacy/data/privacy_repository.dart';
 import '../features/profile/data/profile_repository.dart';
@@ -16,7 +17,9 @@ final class SessionRepositories {
     this.session, {
     DeviceRepository? devices,
     DraftVault? draftVault,
+    LocationSource? location,
   }) {
+    this.location = location ?? DeviceLocation();
     drafts = DraftController(session, draftVault ?? MemoryDraftVault());
     profile = ProfileRepository(session, cache: _reads);
     matches = MatchesRepository(session, cache: _reads);
@@ -25,10 +28,12 @@ final class SessionRepositories {
     this.devices = devices ?? DeviceRepository(session, cache: _reads);
     realtime = RealtimeHub(session);
     _key = _currentKey;
+    _resources = session.resourceKey;
     session.addListener(_changed);
   }
 
   final AuthenticatedSession session;
+  late final LocationSource location;
   final _reads = ReadSnapshots();
   late final ProfileRepository profile;
   late final MatchesRepository matches;
@@ -37,7 +42,7 @@ final class SessionRepositories {
   late final DeviceRepository devices;
   late final RealtimeHub realtime;
   late final DraftController drafts;
-  late String _key;
+  late String _key, _resources;
 
   String get _currentKey =>
       '${session.resourceKey}:${session.localizationRevision}:${session.phase.name}';
@@ -47,7 +52,11 @@ final class SessionRepositories {
     _key = _currentKey;
     _reads.clear();
     devices.clearCache();
-    if (session.phase != SessionPhase.ready) realtime.reset();
+    if (_resources != session.resourceKey ||
+        session.phase != SessionPhase.ready) {
+      _resources = session.resourceKey;
+      realtime.reset();
+    }
   }
 
   void dispose() {

@@ -37,8 +37,89 @@ class _DelayedVault extends MemoryDraftVault {
   }
 }
 
+class CountingVault extends MemoryDraftVault {
+  int writes = 0;
+  @override
+  Future<void> write(String? value) async {
+    writes++;
+    await super.write(value);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'legacy drafts migrate on write and typing updates one encrypted entry',
+    () async {
+      final base = CountingVault(), edit = CountingVault();
+      SecureDraftVault restart() => SecureDraftVault.withStores(base, edit);
+      String document(String text) => DraftSnapshot(
+        owner: 'user',
+        messages: {testMatch: text, 'another': 'kept'},
+        answers: null,
+      ).encode();
+      base.value = document('legacy');
+      final vault = restart();
+      expect(await vault.read(), base.value);
+      await vault.write(document('first'));
+      await vault.write(document('second'));
+      await vault.write(document('third'));
+      expect(base.writes, 1);
+      expect(edit.value, isNot(contains('kept')));
+      final restarted = restart();
+      expect(DraftSnapshot.decode((await restarted.read())!).messages, {
+        testMatch: 'third',
+        'another': 'kept',
+      });
+      final oldEdit = edit.value;
+      await restarted.write(
+        DraftSnapshot(
+          owner: 'user',
+          messages: {'another': 'kept'},
+          answers: null,
+        ).encode(),
+      );
+      edit.value =
+          oldEdit; // Process killed after the checkpoint, before cleanup.
+      expect(DraftSnapshot.decode((await restart().read())!).messages, {
+        'another': 'kept',
+      });
+      expect(edit.value, isNull);
+      await vault.write(null);
+      expect(base.value, isNull);
+      expect(edit.value, isNull);
+    },
+  );
+
+  test('an unreadable snapshot is not replaced on flush or disposal', () async {
+    final session = testSession((r) async => defaultMatchesResponse(r));
+    addTearDown(session.dispose);
+    await session.establish(testTokens);
+    final vault = CountingVault()..value = 'unrecognized snapshot';
+    final drafts = DraftController(session, vault);
+    await drafts.ready;
+    expect(drafts.storageFailed, isTrue);
+    drafts.setMessage(testMatch, 'new');
+    expect(await drafts.flush(), isFalse);
+    drafts.dispose();
+    await pumpEventQueue();
+    expect(vault.writes, 0);
+  });
+
+  test('repeated flushes write a changed revision only once', () async {
+    final session = testSession((r) async => defaultMatchesResponse(r));
+    addTearDown(session.dispose);
+    await session.establish(testTokens);
+    final vault = CountingVault();
+    final drafts = DraftController(session, vault);
+    addTearDown(drafts.dispose);
+    await drafts.ready;
+    drafts.setMessage(testMatch, 'pending');
+    expect(await Future.wait([drafts.flush(), drafts.flush()]), [true, true]);
+    expect(await drafts.flush(), isTrue);
+    expect(vault.writes, 1);
+  });
 
   test(
     'answers and unsent messages survive relaunch; logout erases them',

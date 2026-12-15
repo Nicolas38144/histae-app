@@ -193,6 +193,7 @@ void main() {
         await c.continuation.reveal();
         expect(writes, 0);
 
+        c.setDraft(testMatch, 'still editing');
         // The other participant wrote before expiry; our cached date is stale.
         deadline = clock.add(const Duration(days: 30));
         await tester.pump(const Duration(days: 20));
@@ -202,6 +203,7 @@ void main() {
         expect(c.canRead, isTrue);
         expect(c.canSend, isTrue);
         expect(c.isRemoved(testMatch), isFalse);
+        expect(c.draftFor(testMatch), 'still editing');
         expect(c.selected!.isArchivedAt(clock), isFalse);
       } finally {
         c.dispose();

@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/l10n/generated/app_messages.dart';
 import '../../../core/network/api_failure.dart';
-import '../../../core/network/json_fields.dart';
 import '../../../core/network/request_cancellation.dart';
 import '../../../core/text/text_limit_input_formatter.dart';
 import '../../../core/text/text_limits.dart';
@@ -18,10 +17,11 @@ import '../../../core/widgets/text_limit_highlight.dart';
 import '../../auth/domain/authenticated_session.dart';
 import '../../privacy/presentation/privacy_strings.dart';
 import '../data/casework_entry.dart';
+import '../data/casework_repository.dart';
 import 'casework_strings.dart';
 import 'support_request_widgets.dart';
 
-enum CaseworkView { reports, support, receipt, thread }
+export '../data/casework_repository.dart' show CaseworkView;
 
 enum _WriteState { idle, unconfirmed, reviewed }
 
@@ -36,7 +36,7 @@ class CaseworkPage extends StatefulWidget {
   });
 
   final CaseworkView view;
-  final AuthenticatedSession session;
+  final SessionApi session;
   final String? requestId;
   final bool showExport;
   final ValueChanged<String>? openExport;
@@ -117,25 +117,8 @@ class _CaseworkPageState extends State<CaseworkPage>
     super.dispose();
   }
 
-  String get _threadPath =>
-      '/api/users/me/data-subject-requests/${Uri.encodeComponent(widget.requestId!)}/messages';
-
-  Future<Object?> _authenticated(
-    String method,
-    String path, {
-    Object? body,
-    int expected = 200,
-    Map<String, String>? query,
-    bool retryExpiredAccess = false,
-  }) => widget.session.request(
-    method,
-    path,
-    body: body,
-    query: query,
-    expectedStatus: expected,
-    replayAfterRefresh: method == 'GET' || retryExpiredAccess,
-    cancellation: _scope,
-  );
+  CaseworkRepository get _cases =>
+      CaseworkRepository(widget.session, _scope, widget.view, widget.requestId);
 
   Future<void> _run(Future<void> Function() action) async {
     if (_busy || _scope.isCancelled) return;
@@ -162,44 +145,10 @@ class _CaseworkPageState extends State<CaseworkPage>
   }
 
   Future<void> _load({bool more = false, bool reviewWrite = false}) async {
-    if (_singleSupportCase) {
-      final id = widget.requestId!;
-      serverId({'id': id}, 'id');
-      final row = CaseworkEntry.fromJson(
-        await _authenticated('GET', '/api/users/me/support-cases/$id'),
-        isThread: false,
-      );
-      if (row.id != id) invalidResponse();
-      if (!_scope.isCancelled) {
-        _rows
-          ..clear()
-          ..add(row);
-      }
-      return;
-    }
-    final (path, key) = switch (widget.view) {
-      CaseworkView.reports => ('/api/users/me/reports', 'reports'),
-      CaseworkView.support => ('/api/users/me/support-cases', 'cases'),
-      CaseworkView.thread => (_threadPath, 'messages'),
-      _ => throw StateError('This screen has no list'),
-    };
-    final page = jsonObject(
-      await _authenticated(
-        'GET',
-        path,
-        query: more && _before != null ? {'before': _before!} : null,
-      ),
+    final (rows, before, initial, status) = await _cases.load(
+      more ? _before : null,
     );
     final isThread = widget.view == CaseworkView.thread;
-    final rows = jsonField<List<dynamic>>(
-      page,
-      key,
-    ).map((row) => CaseworkEntry.fromJson(row, isThread: isThread)).toList();
-    final before = page['next_cursor'] == null
-        ? null
-        : serverId(page, 'next_cursor');
-    final initial = isThread ? optionalText(page, 'details') : null;
-    final status = isThread ? jsonString(page, 'status') : null;
     if (_scope.isCancelled) return;
     if (!more) _rows.clear();
     final ids = _rows.map((row) => row.id).toSet();
@@ -213,10 +162,7 @@ class _CaseworkPageState extends State<CaseworkPage>
       _threadStatus = status;
       if (widget.showExport && !more) {
         _clearExport();
-        final grant = await _authenticated(
-          'GET',
-          '/api/users/me/data-subject-requests/${Uri.encodeComponent(widget.requestId!)}/assisted-export',
-        );
+        final grant = await _cases.assistedExport();
         if (!_scope.isCancelled && grant != null) _setExport(grant);
       }
     }
@@ -228,12 +174,11 @@ class _CaseworkPageState extends State<CaseworkPage>
     _export = null;
   }
 
-  void _setExport(Object grant) {
-    final document = jsonObject(grant);
-    final expiresAt = wireTime(document['expires_at']);
+  void _setExport(({String id, DateTime expiresAt}) grant) {
+    final expiresAt = grant.expiresAt;
     final remaining = expiresAt.difference(DateTime.now().toUtc());
     if (remaining <= Duration.zero) return;
-    _export = (id: serverId(document, 'id'), expiresAt: expiresAt);
+    _export = grant;
     _exportDeadline = Timer(remaining, () => setState(_clearExport));
   }
 
@@ -266,6 +211,7 @@ class _CaseworkPageState extends State<CaseworkPage>
         ApiFailureKind.network,
         ApiFailureKind.timeout,
         ApiFailureKind.invalidResponse,
+        ApiFailureKind.payloadTooLarge,
         ApiFailureKind.server,
         ApiFailureKind.unavailable,
       }.contains(error.kind)) {
@@ -281,50 +227,14 @@ class _CaseworkPageState extends State<CaseworkPage>
     final message = trimOuterWhitespace(_message.text);
     final isThread = widget.view == CaseworkView.thread;
     if (isThread && !_canReply) return;
-    final sent = await _write(() async {
-      // These POSTs may be replayed only on the access-token 401 emitted
-      // by the API before it runs the write handler.
-      if (isThread) {
-        await _authenticated(
-          'POST',
-          _threadPath,
-          body: {'message': message},
-          expected: 204,
-          retryExpiredAccess: true,
-        );
-      } else {
-        final created = jsonObject(
-          await _authenticated(
-            'POST',
-            '/api/users/me/support-cases',
-            body: {'category': _category, 'message': message},
-            expected: 201,
-            retryExpiredAccess: true,
-          ),
-        );
-        serverId(created, 'id');
-      }
-    });
+    final sent = await _write(() => _cases.send(message, _category));
     if (!sent) return;
     _message.clear();
     if (_hasList) await _load();
   }
 
   Future<void> _issueReceipt() => _write(() async {
-    final answer = jsonObject(
-      await _authenticated(
-        'POST',
-        '/api/users/me/erasure-receipt',
-        retryExpiredAccess: true,
-      ),
-    );
-    final code = jsonString(answer, 'code');
-    // A receipt encodes 32 bytes as unpadded base64url, with two zero
-    // padding bits in the last character.
-    if (!RegExp(r'^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$').hasMatch(code)) {
-      invalidResponse();
-    }
-    final expiry = wireTime(answer['expires_at']);
+    final (code, expiry) = await _cases.issueReceipt();
     if (_scope.isCancelled) return;
     _issuedCode = code;
     _codeExpiry = expiry;

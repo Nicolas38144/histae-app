@@ -7,10 +7,10 @@ import '../../catalog/data/subscription_plan.dart';
 import 'continuation_models.dart';
 
 abstract interface class ContinuationRepository {
-  factory ContinuationRepository(AuthenticatedSession session) =
+  factory ContinuationRepository(SessionApi session) =
       ApiContinuationRepository;
 
-  AuthenticatedSession get session;
+  SessionApi get session;
 
   Future<ContinuationQuota> quota(RequestCancellation scope);
 
@@ -36,7 +36,7 @@ final class ApiContinuationRepository implements ContinuationRepository {
   ApiContinuationRepository(this.session);
   final _reads = ReadSnapshots();
   @override
-  final AuthenticatedSession session;
+  final SessionApi session;
 
   Future<Object?> _request(
     String method,

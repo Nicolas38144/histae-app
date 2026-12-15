@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
+import '../diagnostics.dart';
 import '../l10n/api_language.dart';
 import 'api_failure.dart';
 import 'api_stream.dart';
@@ -14,6 +16,20 @@ import 'request_cancellation.dart';
 
 export 'api_stream.dart';
 export 'request_cancellation.dart';
+
+/// A replayable multipart field. The feature defines the wire format and limit.
+final class UploadPart {
+  const UploadPart(
+    this.field,
+    this.filename,
+    this.mime,
+    this.bytes, {
+    required this.maxBytes,
+  });
+  final String field, filename, mime;
+  final List<int> bytes;
+  final int maxBytes;
+}
 
 class ApiClient {
   ApiClient({
@@ -38,42 +54,63 @@ class ApiClient {
   Future<Object?> getJson(String path, {RequestCancellation? cancellation}) =>
       requestJson('GET', path, cancellation: cancellation);
 
-  Future<ApiEventStream> openEvents({
+  void _validatePath(String path) {
+    if (!path.startsWith('/api/') ||
+        path.contains('..') ||
+        path.contains('\\') ||
+        path.contains('?') ||
+        path.contains('#')) {
+      throw ArgumentError('Expected a complete API path');
+    }
+  }
+
+  Future<ApiEventStream> openEvents(
+    String path, {
     required String bearer,
     required RequestCancellation cancellation,
     RequestCancellation? sessionScope,
   }) => _openAuthenticatedStream(
+    path,
     bearer: bearer,
     cancellation: cancellation,
     sessionScope: sessionScope,
-    dataExport: false,
+    download: false,
+    decode: (bytes, close, _) => ApiEventStream(bytes, close),
   );
 
-  Future<ApiDownload> openDataExport({
+  Future<ApiDownload> openDownload(
+    String path, {
     required String bearer,
     required RequestCancellation cancellation,
     RequestCancellation? sessionScope,
-    String? assistedExportId,
-  }) async => await _openAuthenticatedStream(
+  }) => _openAuthenticatedStream(
+    path,
     bearer: bearer,
     cancellation: cancellation,
     sessionScope: sessionScope,
-    dataExport: true,
-    assistedExportId: assistedExportId,
-  ) as ApiDownload;
+    download: true,
+    decode: (bytes, close, length) {
+      if (length == null || length < 2) {
+        throw const ApiFailure(ApiFailureKind.invalidResponse);
+      }
+      return ApiDownload(bytes, close, length);
+    },
+  );
 
-  Future<ApiEventStream> _openAuthenticatedStream({
+  Future<T> _openAuthenticatedStream<T extends ApiEventStream>(
+    String path, {
     required String bearer,
     required RequestCancellation cancellation,
     RequestCancellation? sessionScope,
-    required bool dataExport,
-    String? assistedExportId,
+    required bool download,
+    required T Function(Stream<List<int>>, void Function(), int?) decode,
   }) async {
     if (_closed ||
         cancellation.isCancelled ||
         sessionScope?.isCancelled == true) {
       throw const ApiFailure(ApiFailureKind.cancelled);
     }
+    _validatePath(path);
     final abort = RequestCancellation.linked(cancellation, sessionScope);
     _active.add(abort);
     final id = newUuidV4();
@@ -85,19 +122,13 @@ class ApiClient {
     final request =
         http.AbortableRequest(
             'GET',
-            origin.resolve(
-              !dataExport
-                  ? '/api/users/me/events'
-                  : assistedExportId == null
-                  ? '/api/users/me/data-export'
-                  : '/api/users/me/assisted-exports/${Uri.encodeComponent(assistedExportId)}',
-            ),
+            origin.resolve(path),
             abortTrigger: abort.whenCancelled,
           )
           ..followRedirects = false
           ..headers.addAll({
-            'Accept': dataExport ? 'application/json' : 'text/event-stream',
-            if (dataExport) 'Accept-Encoding': 'identity',
+            'Accept': download ? 'application/json' : 'text/event-stream',
+            if (download) 'Accept-Encoding': 'identity',
             'Accept-Language': language.code,
             'Authorization': 'Bearer $bearer',
             'X-Request-ID': id,
@@ -105,12 +136,12 @@ class ApiClient {
     try {
       final response = await _client
           .send(request)
-          .timeout(dataExport ? const Duration(minutes: 2) : timeout);
+          .timeout(download ? const Duration(minutes: 2) : timeout);
       if (response.statusCode != 200) {
         final data = <int>[];
         await for (final part in response.stream.timeout(timeout)) {
           if (data.length + part.length > 65536) {
-            throw const ApiFailure(ApiFailureKind.invalidResponse);
+            throw const ApiFailure(ApiFailureKind.payloadTooLarge);
           }
           data.addAll(part);
         }
@@ -137,14 +168,12 @@ class ApiClient {
               .first
               .trim()
               .toLowerCase() !=
-          (dataExport ? 'application/json' : 'text/event-stream')) {
+          (download ? 'application/json' : 'text/event-stream')) {
         throw const ApiFailure(ApiFailureKind.invalidResponse);
       }
       Stream<List<int>> bytes() async* {
         try {
-          yield* response.stream.timeout(
-            Duration(seconds: dataExport ? 30 : 70),
-          );
+          yield* response.stream.timeout(Duration(seconds: download ? 30 : 70));
         } on http.RequestAbortedException {
           throw const ApiFailure(ApiFailureKind.cancelled);
         } on TimeoutException {
@@ -156,7 +185,7 @@ class ApiClient {
         }
       }
 
-      if (dataExport) {
+      if (download) {
         // Dart may decompress gzip without changing Content-Length. Request
         // identity so the on-disk byte count can be checked against that header.
         final encoding = response.headers['content-encoding']
@@ -165,13 +194,12 @@ class ApiClient {
         if (encoding != null && encoding != 'identity') {
           throw const ApiFailure(ApiFailureKind.invalidResponse);
         }
-        final length = int.tryParse(response.headers['content-length'] ?? '');
-        if (length == null || length < 2) {
-          throw const ApiFailure(ApiFailureKind.invalidResponse);
-        }
-        return ApiDownload(bytes(), close, length);
       }
-      return ApiEventStream(bytes(), close);
+      return decode(
+        bytes(),
+        close,
+        int.tryParse(response.headers['content-length'] ?? ''),
+      );
     } on ApiFailure {
       close();
       rethrow;
@@ -195,7 +223,7 @@ class ApiClient {
     Object? body,
     ApiLanguage? language,
     Map<String, String>? query,
-    List<int>? photo,
+    UploadPart? upload,
     String? bearer,
     String? idempotencyKey,
     int? expectedStatus,
@@ -208,14 +236,11 @@ class ApiClient {
         sessionScope?.isCancelled == true) {
       throw const ApiFailure(ApiFailureKind.cancelled);
     }
-    if (!path.startsWith('/api/') ||
-        path.contains('..') ||
-        path.contains('?') ||
-        path.contains('#')) {
-      throw ArgumentError('Expected a complete API path');
-    }
-    if (photo != null &&
-        (photo.isEmpty || photo.length > 500000 || body != null)) {
+    _validatePath(path);
+    if (upload != null &&
+        (upload.bytes.isEmpty ||
+            upload.bytes.length > upload.maxBytes ||
+            body != null)) {
       throw const ApiFailure(ApiFailureKind.payloadTooLarge);
     }
     final uri = origin.resolve(path).replace(queryParameters: query);
@@ -225,22 +250,27 @@ class ApiClient {
     try {
       final trigger = abort.whenCancelled;
       final http.BaseRequest request;
-      if (photo != null) {
+      if (upload != null) {
         request =
             http.AbortableMultipartRequest(method, uri, abortTrigger: trigger)
               ..files.add(
                 http.MultipartFile.fromBytes(
-                  'photo',
-                  photo,
-                  filename: 'photo.jpg',
-                  contentType: MediaType('image', 'jpeg'),
+                  upload.field,
+                  upload.bytes,
+                  filename: upload.filename,
+                  contentType: MediaType.parse(upload.mime),
                 ),
               );
       } else {
-        request = http.AbortableRequest(method, uri, abortTrigger: trigger);
+        final jsonRequest = http.AbortableRequest(
+          method,
+          uri,
+          abortTrigger: trigger,
+        );
+        request = jsonRequest;
         if (body != null) {
           request.headers['Content-Type'] = 'application/json';
-          (request as http.Request).body = jsonEncode(body);
+          jsonRequest.body = jsonEncode(body);
         }
       }
       request.followRedirects = false;
@@ -304,15 +334,22 @@ class ApiClient {
         requestId: diagnosticId,
         retryAt: _retryAt(response.headers['retry-after']),
       );
+    } on ApiFailure catch (error) {
+      diagnose(DiagnosticArea.transport, error.kind);
+      abort.cancel();
+      rethrow;
     } on http.RequestAbortedException {
       throw ApiFailure(ApiFailureKind.cancelled, requestId: requestId);
     } on TimeoutException {
       throw ApiFailure(ApiFailureKind.timeout, requestId: requestId);
     } on SocketException {
+      diagnose(DiagnosticArea.transport, ApiFailureKind.network);
       throw ApiFailure(ApiFailureKind.network, requestId: requestId);
     } on http.ClientException {
+      diagnose(DiagnosticArea.transport, ApiFailureKind.network);
       throw ApiFailure(ApiFailureKind.network, requestId: requestId);
     } on IOException {
+      diagnose(DiagnosticArea.transport, ApiFailureKind.network);
       throw ApiFailure(ApiFailureKind.network, requestId: requestId);
     } finally {
       abort.detach();
@@ -320,8 +357,37 @@ class ApiClient {
     }
   }
 
-  Future<http.Response> _read(http.BaseRequest request) async =>
-      http.Response.fromStream(await _client.send(request));
+  static const maxJsonBytes = 4 * 1024 * 1024;
+
+  Future<http.Response> _read(http.BaseRequest request) async {
+    final response = await _client.send(request);
+    final limit = response.statusCode >= 400 ? 65536 : maxJsonBytes;
+    final declared = response.contentLength;
+    final encoded = response.headers['content-encoding']?.toLowerCase();
+    final identity = encoded == null || encoded == 'identity';
+    final bytes = BytesBuilder(copy: false);
+
+    if (identity && declared != null && declared > limit) {
+      throw const ApiFailure(ApiFailureKind.payloadTooLarge);
+    }
+    await for (final part in response.stream) {
+      if (part.length > limit - bytes.length) {
+        throw const ApiFailure(ApiFailureKind.payloadTooLarge);
+      }
+      bytes.add(part);
+    }
+    if (identity &&
+        declared != null &&
+        bytes.length != declared &&
+        response.statusCode != 204) {
+      throw const ApiFailure(ApiFailureKind.invalidResponse);
+    }
+    return http.Response.bytes(
+      bytes.takeBytes(),
+      response.statusCode,
+      headers: response.headers,
+    );
+  }
 
   DateTime? _retryAt(String? value) {
     if (value == null) return null;

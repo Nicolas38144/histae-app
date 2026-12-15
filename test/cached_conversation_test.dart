@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:histae_app/core/realtime/realtime_client.dart';
 import 'package:histae_app/features/matches/application/matches_controller.dart';
 import 'package:histae_app/features/matches/data/matches_repository.dart';
-import 'package:histae_app/features/matches/data/realtime_client.dart';
 
 import 'support/auth_fixture.dart';
 import 'support/matches_fixture.dart';

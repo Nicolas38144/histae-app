@@ -113,6 +113,12 @@ class SignedPhotoDownload {
       buffer.add(chunk);
     }
     if (_closed) throw const ApiFailure(ApiFailureKind.cancelled);
+    final encoding = response.headers['content-encoding']?.trim().toLowerCase();
+    if ((encoding == null || encoding == 'identity') &&
+        response.contentLength != null &&
+        response.contentLength != buffer.length) {
+      throw const ApiFailure(ApiFailureKind.invalidResponse);
+    }
     final bytes = buffer.takeBytes();
     // Storage can omit Content-Type. Check the signature before caching;
     // Flutter's codec still validates the full image when it is displayed.

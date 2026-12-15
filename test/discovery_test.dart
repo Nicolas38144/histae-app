@@ -197,7 +197,11 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: histaeTheme(Brightness.dark),
-          home: DiscoveryPage(controller: discovery, profile: profile),
+          home: DiscoveryPage(
+            session: session,
+            controller: discovery,
+            profile: profile,
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -754,7 +758,11 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: histaeTheme(Brightness.dark),
-          home: DiscoveryPage(controller: c, profile: profile),
+          home: DiscoveryPage(
+            session: session,
+            controller: c,
+            profile: profile,
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -863,7 +871,11 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: histaeTheme(Brightness.dark),
-          home: DiscoveryPage(controller: c, profile: profile),
+          home: DiscoveryPage(
+            session: session,
+            controller: c,
+            profile: profile,
+          ),
         ),
       );
       expect(find.byType(FeedProfileCard), findsOneWidget);

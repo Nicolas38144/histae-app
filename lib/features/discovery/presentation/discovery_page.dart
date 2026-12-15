@@ -11,6 +11,7 @@ import '../../../core/widgets/histae_button.dart';
 import '../../../core/widgets/histae_empty_state.dart';
 import '../../../core/widgets/histae_scaffold.dart';
 import '../../../core/widgets/histae_wordmark.dart';
+import '../../auth/domain/authenticated_session.dart';
 import '../../billing/data/billing_repository.dart';
 import '../../billing/presentation/billing_scope.dart';
 import '../../consents/presentation/consents_page.dart';
@@ -41,11 +42,13 @@ class DiscoveryPage extends StatefulWidget {
   const DiscoveryPage({
     super.key,
     required this.controller,
+    required this.session,
     required this.profile,
     this.openMatches,
     this.visibility,
     this.visible = true,
   });
+  final AuthenticatedSession session;
   final DiscoveryController controller;
   final ProfileController profile;
   final Future<void> Function([String? id])? openMatches;
@@ -236,7 +239,7 @@ class _DiscoveryPageState extends State<DiscoveryPage>
           ((action == DiscoveryAction.sex ||
                   action == DiscoveryAction.preferences) &&
               !widget.profile.sensitiveAllowed)) {
-        await _open(ConsentsPage(session: c.session));
+        await _open(ConsentsPage(session: widget.session));
         return;
       }
       final profile = widget.profile;
@@ -267,7 +270,7 @@ class _DiscoveryPageState extends State<DiscoveryPage>
           controller: profile,
         ),
         DiscoveryAction.sex when profile.profile != null => PrivacyHubPage(
-          session: c.session,
+          session: widget.session,
         ),
         _ => IdentityEditor(controller: profile),
       });
@@ -284,7 +287,7 @@ class _DiscoveryPageState extends State<DiscoveryPage>
     });
     try {
       if (!c.locationConsent) {
-        await _open(ConsentsPage(session: c.session));
+        await _open(ConsentsPage(session: widget.session));
         return;
       }
       if (await confirmAction(

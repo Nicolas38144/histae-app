@@ -8,7 +8,7 @@ import '../data/discovery_visibility_repository.dart';
 
 /// Server-owned visibility; no local preference can hide a profile remotely.
 class DiscoveryVisibilityController extends ChangeNotifier {
-  DiscoveryVisibilityController(AuthenticatedSession session)
+  DiscoveryVisibilityController(SessionApi session)
     : this.withRepository(DiscoveryVisibilityRepository(session));
 
   DiscoveryVisibilityController.withRepository(this.repository) {
@@ -17,7 +17,7 @@ class DiscoveryVisibilityController extends ChangeNotifier {
   }
   final DiscoveryVisibilityRepository repository;
 
-  AuthenticatedSession get session => repository.session;
+  SessionApi get session => repository.session;
   late String _key;
   RequestCancellation _scope = RequestCancellation();
   int _epoch = 0;

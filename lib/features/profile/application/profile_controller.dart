@@ -31,14 +31,21 @@ class ProfileController extends ChangeNotifier {
     photoUrls: session.photoUrls,
   );
 
-  AuthenticatedSession get session => repository.session;
-  OwnerProfile? profile;
-  Preferences? preferences;
+  SessionApi get session => repository.session;
+  OwnerProfile? _profile;
+  OwnerProfile? get profile => _profile;
+  Preferences? _preferences;
+  Preferences? get preferences => _preferences;
   List<ProfileTrait> _traits = [], _selectedTraits = [];
   List<ProfileQuestion> _questions = [];
   List<ProfileAnswer> _answers = [];
   final _errors = <String, ApiFailure>{};
-  bool loading = false, saving = false, uncertain = false;
+  bool _loading = false;
+  bool get loading => _loading;
+  bool _saving = false;
+  bool get saving => _saving;
+  bool _uncertain = false;
+  bool get uncertain => _uncertain;
   bool _disposed = false;
   int _generation = 0, _readRevision = 0;
   late int _localeRevision;
@@ -51,11 +58,18 @@ class ProfileController extends ChangeNotifier {
       if (!_disposed) notifyListeners();
     },
   );
-  int photoRevision = 0;
-  int discoveryDetailsRevision = 0;
-  bool discoveryDetailsConfirmed = false;
-  PhotoIntent? photoIntent;
-  DateTime? photoReadAt;
+  int _photoRevision = 0;
+  int get photoRevision => _photoRevision;
+  int _discoveryDetailsRevision = 0;
+  int get discoveryDetailsRevision => _discoveryDetailsRevision;
+  bool _discoveryDetailsConfirmed = false;
+  bool get discoveryDetailsConfirmed => _discoveryDetailsConfirmed;
+  PhotoIntent? _photoIntent;
+  PhotoIntent? get photoIntent => _photoIntent;
+  DateTime? _photoReadAt;
+  DateTime? get photoReadAt => _photoReadAt;
+  @visibleForTesting
+  set photoReadAt(DateTime? value) => _photoReadAt = value;
 
   bool get sensitiveAllowed =>
       session.consents?.consents.any(
@@ -78,7 +92,8 @@ class ProfileController extends ChangeNotifier {
 
   bool get canWrite =>
       accessible && !saving && !loading && !uncertain && retrySeconds == 0;
-  DateTime? retryAt;
+  DateTime? _retryAt;
+  DateTime? get retryAt => _retryAt;
 
   int get retrySeconds => retrySecondsUntil(retryAt);
 
@@ -102,10 +117,10 @@ class ProfileController extends ChangeNotifier {
     final previous = profile;
     if (previous != null &&
         resource(previous.photo) != resource(value?.photo)) {
-      photoRevision++;
+      _photoRevision++;
     }
-    profile = value;
-    photoReadAt = repository.profileReadAt;
+    _profile = value;
+    _photoReadAt = repository.profileReadAt;
   }
 
   void _notify() {
@@ -123,7 +138,7 @@ class ProfileController extends ChangeNotifier {
         _photoRefresh = null;
         _scope.cancel();
         _scope = RequestCancellation();
-        loading = false;
+        _loading = false;
         _languageDirty = true;
         if (!saving) unawaited(load());
       }
@@ -135,19 +150,19 @@ class ProfileController extends ChangeNotifier {
     _photoRefresh = null;
     _scope.cancel();
     _scope = RequestCancellation();
-    profile = null;
-    preferences = null;
+    _profile = null;
+    _preferences = null;
     _traits = [];
     _selectedTraits = [];
     _questions = [];
     _answers = [];
     _discardIntent();
-    photoReadAt = null;
+    _photoReadAt = null;
     _errors.clear();
-    loading = false;
-    saving = false;
-    uncertain = false;
-    retryAt = null;
+    _loading = false;
+    _saving = false;
+    _uncertain = false;
+    _retryAt = null;
     _timer.cancel();
     _notify();
   }
@@ -155,7 +170,7 @@ class ProfileController extends ChangeNotifier {
   void _cooldown(ApiFailure e) {
     if (e.retryAt != null &&
         (retryAt == null || e.retryAt!.isAfter(retryAt!))) {
-      retryAt = e.retryAt;
+      _retryAt = e.retryAt;
     }
     if (retrySeconds > 0) {
       _timer.cancel();
@@ -229,7 +244,7 @@ class ProfileController extends ChangeNotifier {
     final generation = _generation;
     final readRevision = ++_readRevision;
     final scope = _scope;
-    loading = true;
+    _loading = true;
     _notify();
     Future<void> read<T>(
       String section,
@@ -267,7 +282,7 @@ class ProfileController extends ChangeNotifier {
         read(
           'preferences',
           () => repository.preferences(scope, policy: policy),
-          (p) => preferences = p,
+          (p) => _preferences = p,
         ),
         read(
           'traits',
@@ -293,8 +308,8 @@ class ProfileController extends ChangeNotifier {
     ]);
     if (_disposed || generation != _generation) return;
     if (readRevision != _readRevision) return;
-    loading = false;
-    if (_errors.isEmpty) uncertain = false;
+    _loading = false;
+    if (_errors.isEmpty) _uncertain = false;
     _notify();
   }
 
@@ -359,7 +374,7 @@ class ProfileController extends ChangeNotifier {
       _readRevision++;
       _photoRefresh = null;
     }
-    saving = true;
+    _saving = true;
     _notify();
     var saved = false;
     try {
@@ -369,14 +384,14 @@ class ProfileController extends ChangeNotifier {
       }
       if (photo) {
         _discardIntent();
-        profile = null;
-        photoReadAt = null;
+        _profile = null;
+        _photoReadAt = null;
       }
       saved = true;
     } on ApiFailure catch (e) {
       if (!_disposed && generation == _generation) {
         _cooldown(e);
-        uncertain = [
+        _uncertain = [
           ApiFailureKind.network,
           ApiFailureKind.timeout,
           ApiFailureKind.server,
@@ -388,7 +403,7 @@ class ProfileController extends ChangeNotifier {
                 e.code == 'idempotency_key_conflict' ||
                 e.kind == ApiFailureKind.expired)) {
           _discardIntent();
-          uncertain = true;
+          _uncertain = true;
         }
         if (e.kind == ApiFailureKind.consentRequired) {
           unawaited(session.synchronize());
@@ -397,8 +412,8 @@ class ProfileController extends ChangeNotifier {
       rethrow;
     } finally {
       if (!_disposed && generation == _generation) {
-        saving = false;
-        if (photo && saved) photoRevision++;
+        _saving = false;
+        if (photo && saved) _photoRevision++;
         _notify();
         if (_languageDirty) {
           _localeRevision = session.localizationRevision;
@@ -407,8 +422,8 @@ class ProfileController extends ChangeNotifier {
         if (confirmsDiscoveryDetails != null &&
             !_disposed &&
             generation == _generation) {
-          discoveryDetailsConfirmed = saved && confirmsDiscoveryDetails();
-          discoveryDetailsRevision++;
+          _discoveryDetailsConfirmed = saved && confirmsDiscoveryDetails();
+          _discoveryDetailsRevision++;
           _notify();
         }
         if (photo && !saved && uncertain && generation == _generation) {
@@ -428,7 +443,7 @@ class ProfileController extends ChangeNotifier {
     // Explicit resume with the identical intent is allowed after an uncertain
     // upload, even before a full read succeeds. No new key is generated here.
     if (uncertain && accessible && !saving && !loading && retrySeconds == 0) {
-      uncertain = false;
+      _uncertain = false;
     }
     await mutate(
       () => repository.upload(intent),
@@ -440,7 +455,7 @@ class ProfileController extends ChangeNotifier {
 
   void setPhoto(List<int>? bytes) {
     _discardIntent();
-    photoIntent = bytes == null ? null : PhotoIntent(bytes);
+    _photoIntent = bytes == null ? null : PhotoIntent(bytes);
     _notify();
   }
 
@@ -448,7 +463,7 @@ class ProfileController extends ChangeNotifier {
     if (photoIntent case final intent?) {
       unawaited(MemoryImage(intent.bytes).evict());
     }
-    photoIntent = null;
+    _photoIntent = null;
   }
 
   @override
@@ -459,8 +474,8 @@ class ProfileController extends ChangeNotifier {
     _scope.cancel();
     _timer.cancel();
     session.removeListener(_sessionChanged);
-    profile = null;
-    preferences = null;
+    _profile = null;
+    _preferences = null;
     _traits = [];
     _selectedTraits = [];
     _questions = [];

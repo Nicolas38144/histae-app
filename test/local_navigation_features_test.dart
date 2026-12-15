@@ -166,7 +166,11 @@ void main() {
         MaterialApp(
           theme: histaeTheme(Brightness.dark),
           builder: (_, child) => HelpScope(controller: help, child: child!),
-          home: DiscoveryPage(controller: discovery, profile: profile),
+          home: DiscoveryPage(
+            session: session,
+            controller: discovery,
+            profile: profile,
+          ),
         ),
       );
       await tester.pumpAndSettle();

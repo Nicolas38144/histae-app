@@ -23,7 +23,7 @@ class PhotoCropPage extends StatefulWidget {
     this.processor,
   });
   final Uint8List bytes;
-  final AuthenticatedSession session;
+  final SessionReader session;
   final PhotoCropProcessor? processor;
   @override
   State<PhotoCropPage> createState() => _PhotoCropPageState();

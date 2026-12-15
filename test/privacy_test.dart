@@ -114,7 +114,7 @@ void main() {
     addTearDown(session.dispose);
     await session.establish(testTokens);
     final controller = PrivacyController(
-      PrivacyRepository(session),
+      session,
       exportStore: PreviewExportStore(),
     );
     addTearDown(controller.dispose);
@@ -359,7 +359,7 @@ void main() {
     addTearDown(session.dispose);
     await session.establish(testTokens);
     final writes = vault.writes.length;
-    final controller = PrivacyController(PrivacyRepository(session));
+    final controller = PrivacyController(session);
     addTearDown(controller.dispose);
     offline = true;
 
@@ -529,10 +529,7 @@ void main() {
     addTearDown(session.dispose);
     await session.establish(testTokens);
     expect(session.phase, SessionPhase.needsConsents);
-    final c = PrivacyController(
-      PrivacyRepository(session),
-      exportStore: PreviewExportStore(),
-    );
+    final c = PrivacyController(session, exportStore: PreviewExportStore());
     addTearDown(c.dispose);
     await c.enter(PrivacySection.sessions);
     await c.load(more: true);
@@ -574,10 +571,7 @@ void main() {
     });
     addTearDown(session.dispose);
     await session.establish(testTokens);
-    final c = PrivacyController(
-      PrivacyRepository(session),
-      exportStore: PreviewExportStore(),
-    );
+    final c = PrivacyController(session, exportStore: PreviewExportStore());
     addTearDown(c.dispose);
     await c.enter(PrivacySection.blocks);
     await c.unblock(candidateOne);
@@ -612,10 +606,7 @@ void main() {
     });
     addTearDown(session.dispose);
     await session.establish(testTokens);
-    final c = PrivacyController(
-      PrivacyRepository(session),
-      exportStore: PreviewExportStore(),
-    );
+    final c = PrivacyController(session, exportStore: PreviewExportStore());
     addTearDown(c.dispose);
     await c.enter(PrivacySection.rights);
     for (final type in [
@@ -734,7 +725,7 @@ void main() {
     final session = testSession((r) async => defaultPrivacyResponse(r));
     await session.establish(testTokens);
     final fake = PreviewExportStore();
-    final c = PrivacyController(PrivacyRepository(session), exportStore: fake);
+    final c = PrivacyController(session, exportStore: fake);
     c.exportPath = 'synthetic-path';
     final chooser = Completer<void>();
     final sharing = c.shareExport((p) => chooser.future);

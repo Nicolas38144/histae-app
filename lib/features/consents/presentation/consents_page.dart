@@ -22,7 +22,7 @@ class ConsentsPage extends StatefulWidget {
     this.openDocument = openLegalDocument,
     this.onboarding = false,
   });
-  final AuthenticatedSession session;
+  final ConsentSession session;
   final DocumentOpener openDocument;
   final bool onboarding;
 

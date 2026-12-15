@@ -7,7 +7,7 @@ import '../../consents/domain/consent_state.dart';
 
 class RegistrationLegalRepository {
   const RegistrationLegalRepository(this.session);
-  final AuthenticatedSession session;
+  final SessionApi session;
 
   Future<List<PublicConsent>> load(RequestCancellation cancellation) async {
     final json = jsonObject(

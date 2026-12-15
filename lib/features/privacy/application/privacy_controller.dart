@@ -14,15 +14,22 @@ import '../data/private_export_store.dart';
 enum PrivacySection { sessions, blocks, rights, export, deletion }
 
 class PrivacyController extends ChangeNotifier {
-  PrivacyController(this.repository, {PrivateExportStore? exportStore})
-    : exportStore = exportStore ?? PrivateExportStore() {
+  PrivacyController(
+    this.session, {
+    PrivacyRepository? repository,
+    PrivateExportStore? exportStore,
+  }) : repository = repository ?? PrivacyRepository(session),
+       exportStore = exportStore ?? PrivateExportStore() {
+    if (!identical(this.repository.session, session)) {
+      throw ArgumentError('Mismatched privacy session');
+    }
     _key = session.resourceKey;
     session.addListener(_sessionChanged);
   }
   final PrivacyRepository repository;
   final PrivateExportStore exportStore;
 
-  AuthenticatedSession get session => repository.session;
+  final AuthenticatedSession session;
   late String _key;
   bool _disposed = false, _active = true;
   int _epoch = 0;

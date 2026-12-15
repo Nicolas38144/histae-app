@@ -5,12 +5,10 @@ import '../../auth/domain/authenticated_session.dart';
 import 'match_models.dart';
 
 abstract interface class MatchesRepository {
-  factory MatchesRepository(
-    AuthenticatedSession session, {
-    ReadSnapshots? cache,
-  }) = ApiMatchesRepository;
+  factory MatchesRepository(SessionApi session, {ReadSnapshots? cache}) =
+      ApiMatchesRepository;
 
-  AuthenticatedSession get session;
+  SessionApi get session;
 
   String get owner;
   DateTime? get matchesReadAt;
@@ -52,9 +50,10 @@ final class ApiMatchesRepository implements MatchesRepository {
   final ReadSnapshots _reads;
   String get _scopeKey => '${session.resourceKey}:${session.language.code}';
   @override
-  final AuthenticatedSession session;
+  final SessionApi session;
   @override
-  DateTime? get matchesReadAt => _reads.readAt((DataResource.matches, null));
+  DateTime? get matchesReadAt =>
+      _reads.readAt<MatchPage>((DataResource.matches, null));
   @override
   void invalidate({String? matchId}) => _reads.invalidate({
     DataResource.matches,

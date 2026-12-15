@@ -13,7 +13,11 @@ Future<void> main() async {
     locale.restore(),
   ]);
   final dependencies = await bootstrap(locale: locale);
-  await dependencies.reading?.load();
+  if (dependencies == null) {
+    runApp(HistaeApp(localeController: locale));
+    return;
+  }
+  await dependencies.reading.load();
   runApp(
     HistaeApp(
       localeController: locale,

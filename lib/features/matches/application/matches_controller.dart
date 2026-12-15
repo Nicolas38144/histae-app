@@ -2,28 +2,29 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../core/diagnostics.dart';
 import '../../../core/media/private_photo_cache.dart';
 import '../../../core/models/client_message.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../core/network/read_snapshots.dart';
 import '../../../core/network/retry_after.dart';
+import '../../../core/realtime/realtime_client.dart';
 import '../../auth/domain/authenticated_session.dart';
 import '../../continuation/application/continuation_controller.dart';
 import '../../continuation/application/match_access.dart';
 import '../../drafts/application/draft_controller.dart';
+import '../../drafts/application/message_outbox.dart';
 import '../../notifications/data/notification_preferences_repository.dart';
 import '../data/match_models.dart';
 import '../data/matches_repository.dart';
-import '../data/realtime_client.dart';
 import 'match_deadline_scheduler.dart';
-import 'message_outbox.dart';
 import 'message_retry_scheduler.dart';
 
 class MatchesController extends ChangeNotifier implements MatchAccess {
   MatchesController(
     this.repository, {
-    RealtimeClient? realtime,
+    RealtimeSubscription? realtime,
     DateTime Function()? now,
     this.onRemoved,
     this.drafts,
@@ -35,7 +36,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     this.realtime.onSignal = _signal;
     this.realtime.onState = (connected, _) {
       if (!active || !_realtimeEnabled) return;
-      realtimeConnected = connected;
+      _realtimeConnected = connected;
       if (connected &&
           MessageRetryScheduler.isRecoverable(sendFailure) &&
           canSend) {
@@ -70,10 +71,17 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
 
   ContinuationController get continuation =>
       _continuation ??= ContinuationController(this);
+  int _readRevision = 0;
   @override
-  int readRevision = 0, privacyEpoch = 0;
+  int get readRevision => _readRevision;
+  int _privacyEpoch = 0;
   @override
-  DateTime? readAt;
+  int get privacyEpoch => _privacyEpoch;
+  DateTime? _readAt;
+  @override
+  DateTime? get readAt => _readAt;
+  @visibleForTesting
+  set readAt(DateTime? value) => _readAt = value;
 
   @override
   bool isRemoved(String id) =>
@@ -113,7 +121,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     _schedule();
   }
 
-  final RealtimeClient realtime;
+  final RealtimeSubscription realtime;
   bool _realtimeEnabled = true;
 
   void setRealtimeEnabled(bool enabled) {
@@ -123,7 +131,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
       realtime.stop();
       _debounce?.cancel();
       _dirty = false;
-      realtimeConnected = false;
+      _realtimeConnected = false;
     } else if (active && retrySeconds == 0) {
       realtime.start();
       unawaited(_read(ReadPolicy.cached));
@@ -134,14 +142,15 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
   final void Function(String)? onRemoved;
 
   @override
-  AuthenticatedSession get session => repository.session;
+  SessionApi get session => repository.session;
   late String _key;
   late int _localeRevision;
   bool _disposed = false, _active = false, _verified = false, _dirty = false;
   bool _listVerified = false;
   int _epoch = 0, _chatEpoch = 0, _listRevision = 0;
+  int _privateRevision = 0;
   @override
-  int privateRevision = 0;
+  int get privateRevision => _privateRevision;
   RequestCancellation _scope = RequestCancellation(),
       _chatScope = RequestCancellation();
   Future<void>? _sync;
@@ -177,10 +186,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
   );
   Duration _clockOffset = Duration.zero;
   final _removed = <String>{}, _readAttempted = <String>{};
-  late final _outbox = MessageOutbox(
-    onChanged: (id, text) => drafts?.setMessage(id, text),
-    onPendingChanged: (id, values) => drafts?.setPending(id, values),
-  );
+  late final _outbox = drafts?.outbox ?? MessageOutbox();
   final _closures = <String, bool>{};
   final _items = <UserMatch>[];
   final _messages = <ChatMessage>[];
@@ -188,28 +194,45 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
   List<UserMatch> get items => List.unmodifiable(_items);
 
   List<ChatMessage> get messages => List.unmodifiable(_messages);
-  String? listCursor, messageCursor;
+  String? _listCursor;
+  String? get listCursor => _listCursor;
+  String? _messageCursor;
+  String? get messageCursor => _messageCursor;
+  String? _selectedId;
   @override
-  String? selectedId;
+  String? get selectedId => _selectedId;
 
   String? get pendingEnd => _closures[selectedId] == false ? selectedId : null;
 
   String? get pendingBlock => _closures[selectedId] == true ? selectedId : null;
   int _historyPages = 1;
-  bool listLoading = false,
-      historyLoading = false,
-      sending = false,
-      reading = false;
+  bool _listLoading = false;
+  bool get listLoading => _listLoading;
+  bool _historyLoading = false;
+  bool get historyLoading => _historyLoading;
+  bool _sending = false;
+  bool get sending => _sending;
+  bool _reading = false;
+  bool get reading => _reading;
   bool _backgroundRead = false;
 
   /// Server events update existing content without interrupting the editor.
   bool get showLoading => historyLoading || (listLoading && !_backgroundRead);
+  bool _ending = false;
   @override
-  bool ending = false;
-  bool realtimeConnected = false;
-  ApiFailure? failure, chatFailure, readFailure;
-  String? notice;
-  ClientMessage? validation;
+  bool get ending => _ending;
+  bool _realtimeConnected = false;
+  bool get realtimeConnected => _realtimeConnected;
+  ApiFailure? _failure;
+  ApiFailure? get failure => _failure;
+  ApiFailure? _chatFailure;
+  ApiFailure? get chatFailure => _chatFailure;
+  ApiFailure? _readFailure;
+  ApiFailure? get readFailure => _readFailure;
+  String? _notice;
+  String? get notice => _notice;
+  ClientMessage? _validation;
+  ClientMessage? get validation => _validation;
   DateTime? _retryAt;
 
   bool get accessible =>
@@ -272,7 +295,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
   void setDraft(String id, String text) {
     if (accessible && !_removed.contains(id)) {
       _outbox.setDraft(id, text);
-      validation = null;
+      _validation = null;
     }
   }
 
@@ -290,7 +313,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     }
     _key = session.resourceKey;
     _localeRevision = session.localizationRevision;
-    privacyEpoch++;
+    _privacyEpoch++;
     notificationPreferences.clear();
     suspend();
     _items.clear();
@@ -298,29 +321,28 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     _pendingPhotoChanges.clear();
     _clearPhotoCaches();
     _messages.clear();
-    _outbox.clear();
+    if (drafts == null) {
+      _outbox.clear();
+    } else {
+      _outbox.quarantine();
+    }
     _removed.clear();
     _readAttempted.clear();
-    selectedId = null;
+    _selectedId = null;
     _closures.clear();
     _deadlines.reset();
     _clockOffset = Duration.zero;
     _dirty = false;
-    listCursor = null;
-    messageCursor = null;
-    failure = null;
-    chatFailure = null;
-    readFailure = null;
-    notice = null;
-    privateRevision++;
+    _listCursor = null;
+    _messageCursor = null;
+    _failure = null;
+    _chatFailure = null;
+    _readFailure = null;
+    _notice = null;
+    _privateRevision++;
     _retryAt = null;
     _cooldown.cancel();
     _notify();
-  }
-
-  void _restoreDrafts(DraftController drafts) {
-    _outbox.restore(drafts.messages);
-    _outbox.restorePending(drafts.pending);
   }
 
   Future<void> activate({bool refresh = false}) async {
@@ -334,7 +356,6 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     if (drafts case final drafts?) {
       await drafts.ready;
       if (!_alive(epoch)) return;
-      _restoreDrafts(drafts);
     }
     await _sync;
     if (!_alive(epoch)) return;
@@ -355,21 +376,22 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     _sendRetry.cancel();
     _verified = false;
     _listVerified = false;
-    realtimeConnected = false;
-    listLoading = false;
-    historyLoading = false;
-    sending = false;
-    reading = false;
-    ending = false;
+    _realtimeConnected = false;
+    _listLoading = false;
+    _historyLoading = false;
+    _sending = false;
+    _reading = false;
+    _ending = false;
     if (notify) _notify();
   }
 
   void _error(ApiFailure error, {bool chat = false, bool send = false}) {
+    diagnose(DiagnosticArea.synchronization, error.kind);
     if (!send) {
       if (chat) {
-        chatFailure = error;
+        _chatFailure = error;
       } else {
-        failure = error;
+        _failure = error;
       }
     }
     if (error.retryAt != null &&
@@ -385,29 +407,34 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     }
   }
 
-  void _purge(String id, {bool remove = false}) {
+  void _purge(String id, {bool remove = false, bool preserveIntent = false}) {
     _invalidatePhoto(id);
     repository.invalidate(matchId: id);
     _continuation?.forgetMatch(id);
-    _outbox.forget(id);
+    if (preserveIntent) {
+      _outbox.quarantineMatch(id);
+    } else {
+      _outbox.forget(id);
+      unawaited(drafts?.flush());
+    }
     _readAttempted.removeWhere((key) => key.startsWith('$id:'));
-    _closures.remove(id);
+    if (!preserveIntent) _closures.remove(id);
     if (selectedId == id) {
       _chatEpoch++;
       _chatScope.cancel();
       _chatScope = RequestCancellation();
       _messages.clear();
-      messageCursor = null;
+      _messageCursor = null;
       _verified = false;
-      sending = false;
-      reading = false;
-      historyLoading = false;
+      _sending = false;
+      _reading = false;
+      _historyLoading = false;
     }
     if (remove) {
       _removed.add(id);
       _items.removeWhere((m) => m.id == id);
     }
-    privateRevision++;
+    _privateRevision++;
     onRemoved?.call(id);
   }
 
@@ -427,29 +454,31 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     if (signal.ended && id != null) {
       _pendingPhotoChanges.remove(id);
       _purge(id, remove: true);
-      notice = 'ended';
+      _notice = 'ended';
       _notify();
     } else if (signal.type == 'matches.invalidated') {
       _clearPhotoCaches();
       _pendingPhotoChanges.clear();
-      privacyEpoch++;
+      _privacyEpoch++;
       _epoch++;
       _chatEpoch++;
       _scope.cancel();
       _chatScope.cancel();
       _scope = RequestCancellation();
       _chatScope = RequestCancellation();
-      listLoading = false;
-      historyLoading = false;
-      sending = false;
-      reading = false;
-      ending = false;
+      _listLoading = false;
+      _historyLoading = false;
+      _sending = false;
+      _reading = false;
+      _ending = false;
+      _outbox.quarantine();
+      _sendRetry.cancel();
       for (final id in {
         ..._outbox.matchIds,
         ..._closures.keys,
         ..._items.map((m) => m.id),
       }) {
-        _purge(id);
+        _purge(id, preserveIntent: true);
       }
       _items.clear();
       _messages.clear();
@@ -513,9 +542,9 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
       if (!match.lifecycle.allowsHistoryAt(serverNow)) {
         // A local deadline hides private data without treating it as a
         // permanent server removal: fresh server state may confirm or renew it.
-        _purge(match.id);
+        _purge(match.id, preserveIntent: true);
         _items.removeWhere((item) => item.id == match.id);
-        notice = 'ended';
+        _notice = 'ended';
       }
     }
     if (expired.isNotEmpty) _verified = false;
@@ -571,9 +600,9 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     final previousBoundary = _items.lastOrNull;
     final target = selectedId;
     final scope = _scope;
-    listLoading = true;
+    _listLoading = true;
     _backgroundRead = background;
-    failure = null;
+    _failure = null;
     if (!background) {
       _verified = false;
       _listVerified = false;
@@ -581,6 +610,11 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     _listRevision++;
     _notify();
     try {
+      if (_outbox.requiresVerification ||
+          _outbox.matchIds.any((id) => _outbox.pendingFor(id) != null)) {
+        policy = ReadPolicy.refresh;
+      }
+      final pendingIds = _outbox.pendingIds.toSet();
       final items = <UserMatch>[];
       final seen = <String>{}, cursors = <String>{}, unavailable = <String>{};
       var coversLoadedMatches = false;
@@ -598,6 +632,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
         }
         for (final item in page.items) {
           if (_removed.contains(item.id) || !seen.add(item.id)) continue;
+          pendingIds.remove(item.id);
           final visible = item.lifecycle.allowsHistoryAt(serverNow);
           if (!visible) {
             unavailable.add(item.id);
@@ -618,20 +653,23 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
           throw const ApiFailure(ApiFailureKind.invalidResponse);
         }
       } while (cursor != null &&
-          (!coversLoadedMatches || (target != null && !seen.contains(target))));
+          (pendingIds.isNotEmpty ||
+              !coversLoadedMatches ||
+              (target != null && !seen.contains(target))));
       if (!_alive(epoch)) return;
       _items
         ..clear()
         ..addAll(items);
       _listVerified = true;
-      listCursor = cursor;
-      readRevision++;
-      readAt = repository.matchesReadAt;
+      _listCursor = cursor;
+      _readRevision++;
+      _readAt = repository.matchesReadAt;
       for (final id in unavailable) {
         _purge(id);
-        if (target == id) notice = 'ended';
+        if (target == id) _notice = 'ended';
       }
       for (final item in items) {
+        _outbox.authorize(item.id);
         if (!item.myRevealed) _photoBarriers.remove(item.id);
       }
       // A list request already in flight can still contain the old grant.
@@ -649,7 +687,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
         final match = selected;
         if (match == null || !match.lifecycle.allowsHistoryAt(serverNow)) {
           _purge(target);
-          notice = 'ended';
+          _notice = 'ended';
         } else {
           await _refreshHistory(match, epoch, chatEpoch, historyPolicy);
         }
@@ -658,9 +696,15 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
       if (_alive(epoch)) _error(e);
     } finally {
       if (_alive(epoch)) {
-        listLoading = false;
+        _listLoading = false;
         _backgroundRead = false;
         _notify();
+        if (failure == null &&
+            _listVerified &&
+            policy == ReadPolicy.refresh &&
+            _realtimeEnabled) {
+          unawaited(_resumeOtherChats(epoch));
+        }
         if (canSend &&
             (sendFailure == null ||
                 sendFailure?.kind == ApiFailureKind.cancelled) &&
@@ -718,15 +762,15 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
       _messages
         ..clear()
         ..addAll([...sentDuringRead, ...result]);
-      messageCursor = cursor;
+      _messageCursor = cursor;
       _verified = true;
-      chatFailure = null;
+      _chatFailure = null;
     } on ApiFailure catch (e) {
       if (!_chatAlive(epoch, chatEpoch, match.id)) return;
       _error(e, chat: true);
       if (_denied(e)) {
         _purge(match.id, remove: true);
-        notice = 'ended';
+        _notice = 'ended';
       }
       if (e.code == 'invalid_cursor') {
         repository.invalidate(matchId: match.id);
@@ -755,8 +799,8 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     final epoch = _epoch, revision = _listRevision;
     final languageRevision = session.localizationRevision;
     final cursor = listCursor;
-    listLoading = true;
-    failure = null;
+    _listLoading = true;
+    _failure = null;
     _notify();
     try {
       final page = await repository.matches(_scope, cursor: cursor);
@@ -776,10 +820,11 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
           continue;
         }
         if (!_removed.contains(item.id) && ids.add(item.id)) {
+          _outbox.authorize(item.id);
           _items.add(item);
         }
       }
-      listCursor = page.cursor;
+      _listCursor = page.cursor;
       _syncPhotoGrants();
       _armDeadline();
     } on ApiFailure catch (e) {
@@ -789,7 +834,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
       }
     } finally {
       if (_alive(epoch)) {
-        listLoading = false;
+        _listLoading = false;
         _notify();
         if (_dirty) {
           _dirty = false;
@@ -800,29 +845,27 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
   }
 
   Future<void> openChat(String id) async {
-    if (sending) _outbox.interrupt(selectedId);
     if (drafts case final drafts?) {
       final owner = session.resourceKey;
       await drafts.ready;
       if (!accessible || session.resourceKey != owner) return;
-      _restoreDrafts(drafts);
     }
     _sendRetry.reset();
     _chatEpoch++;
     _chatScope.cancel();
     _chatScope = RequestCancellation();
-    selectedId = id;
+    _selectedId = id;
     _messages.clear();
     _historyPages = 1;
-    messageCursor = null;
+    _messageCursor = null;
     _verified = false;
-    sending = false;
-    reading = false;
-    historyLoading = false;
-    chatFailure = null;
-    readFailure = null;
-    notice = null;
-    validation = null;
+    _sending = false;
+    _reading = false;
+    _historyLoading = false;
+    _chatFailure = null;
+    _readFailure = null;
+    _notice = null;
+    _validation = null;
     _notify();
     await _sync;
     if (active && selectedId == id) await _read(ReadPolicy.cached);
@@ -830,20 +873,19 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
 
   void closeChat(String id, {bool notify = true}) {
     if (selectedId != id) return;
-    if (sending) _outbox.interrupt(id);
     _sendRetry.cancel();
     _chatEpoch++;
     _chatScope.cancel();
     _chatScope = RequestCancellation();
-    selectedId = null;
+    _selectedId = null;
     _messages.clear();
-    messageCursor = null;
+    _messageCursor = null;
     _verified = false;
-    chatFailure = null;
-    readFailure = null;
-    sending = false;
-    reading = false;
-    historyLoading = false;
+    _chatFailure = null;
+    _readFailure = null;
+    _sending = false;
+    _reading = false;
+    _historyLoading = false;
     if (notify) _notify();
   }
 
@@ -859,7 +901,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     }
     final epoch = _epoch, chatEpoch = _chatEpoch;
     final cursor = messageCursor;
-    historyLoading = true;
+    _historyLoading = true;
     _notify();
     try {
       final page = await repository.messages(match, _chatScope, cursor: cursor);
@@ -871,14 +913,14 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
       for (final m in page.items) {
         if (ids.add(m.id)) _messages.add(m);
       }
-      messageCursor = page.cursor;
+      _messageCursor = page.cursor;
       _historyPages++;
     } on ApiFailure catch (e) {
       if (_chatAlive(epoch, chatEpoch, match.id)) {
         _error(e, chat: true);
         if (_denied(e)) {
           _purge(match.id, remove: true);
-          notice = 'ended';
+          _notice = 'ended';
         } else if (e.code == 'invalid_cursor') {
           repository.invalidate(matchId: match.id);
           _historyPages = 1;
@@ -887,7 +929,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
       }
     } finally {
       if (_chatAlive(epoch, chatEpoch, match.id)) {
-        historyLoading = false;
+        _historyLoading = false;
         _notify();
         if (_dirty) {
           _dirty = false;
@@ -900,14 +942,22 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
   Future<void> send(String raw) async {
     final match = selected;
     if (match == null || !canSend) return;
-    validation = validateMessage(raw);
+    _validation = validateMessage(raw);
     if (validation != null) {
       _notify();
       return;
     }
     _outbox.prepare(match.id, raw);
     _notify();
-    if (sendFailure == null) await resumeSend();
+    if (sending || sendFailure != null) {
+      final persisted = await drafts?.flush();
+      if (persisted == false && accessible && selectedId == match.id) {
+        _error(const ApiFailure(ApiFailureKind.secureStorage), chat: true);
+        _notify();
+      }
+      return;
+    }
+    await resumeSend();
   }
 
   Future<void> resumeSend({bool automatic = false}) async {
@@ -915,46 +965,88 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     if (!canSend || sending || match == null || intent == null) return;
     _sendRetry.cancel();
     if (!automatic) _sendRetry.reset();
-    final epoch = _epoch, chatEpoch = _chatEpoch;
-    sending = true;
     _outbox.clearFailure(match.id);
-    validation = null;
+    await _deliver(match);
+  }
+
+  Future<void> _resumeOtherChats(int epoch) async {
+    for (final match in List.of(_items)) {
+      if (!_alive(epoch) || !_listVerified || !_realtimeEnabled) return;
+      if (match.id == selectedId || _outbox.pendingFor(match.id) == null) {
+        continue;
+      }
+      final error = _outbox.failureFor(match.id);
+      if (error != null && error.kind != ApiFailureKind.cancelled) continue;
+      await _deliver(match);
+    }
+  }
+
+  Future<void> _deliver(UserMatch match) async {
+    final epoch = _epoch;
+    final id = match.id;
+    final delivery = _outbox.claim(id, _scope);
+    if (delivery == null) {
+      // Another view may own the delivery, but this submission still needs
+      // its own durability barrier.
+      await drafts?.flush();
+      return;
+    }
+    bool alive() => _alive(epoch) && !delivery.isCancelled;
+    bool allowed() =>
+        alive() &&
+        !_closures.containsKey(id) &&
+        retrySeconds == 0 &&
+        _items.any(
+          (item) => item.id == id && item.lifecycle.allowsSendAt(serverNow),
+        );
+    if (!allowed()) {
+      _outbox.release(id, delivery);
+      return;
+    }
+    if (selectedId == id) _sending = true;
+    _validation = null;
     _notify();
     try {
-      while (_chatAlive(epoch, chatEpoch, match.id) && canSend) {
-        final next = _outbox.pendingFor(match.id);
+      while (allowed()) {
+        final next = _outbox.pendingFor(id);
         if (next == null) break;
         try {
-          if (drafts != null && !await drafts!.flush()) {
+          if (await drafts?.flush() == false) {
             throw const ApiFailure(ApiFailureKind.secureStorage);
           }
-          if (!_chatAlive(epoch, chatEpoch, match.id)) return;
-          final message = await repository.send(match, next, _chatScope);
-          if (!_chatAlive(epoch, chatEpoch, match.id)) return;
-          if (!_messages.any((m) => m.id == message.id)) {
+          if (!allowed() || !identical(next, _outbox.pendingFor(id))) return;
+          final message = await repository.send(match, next, delivery);
+          if (!alive()) return;
+          if (selectedId == id && !_messages.any((m) => m.id == message.id)) {
             _messages.insert(0, message);
           }
-          _outbox.acknowledge(match.id, next);
-          _sendRetry.reset();
+          _outbox.acknowledge(id, next);
+          if (selectedId == id) _sendRetry.reset();
           _notify();
+          if (await drafts?.flush() == false && alive()) {
+            _error(
+              const ApiFailure(ApiFailureKind.secureStorage),
+              chat: selectedId == id,
+            );
+            break;
+          }
         } on ApiFailure catch (e) {
-          if (!_chatAlive(epoch, chatEpoch, match.id)) return;
-          _outbox.fail(match.id, next, e);
+          if (!alive()) return;
+          _outbox.fail(id, next, e);
           _error(e, send: true);
-          _retrySendLater();
+          if (selectedId == id) _retrySendLater();
           if (_denied(e)) {
-            _purge(match.id, remove: true);
-            notice = 'ended';
-            _notify();
-            _schedule();
+            _purge(id, remove: true);
+            if (selectedId == id) _notice = 'ended';
           }
           break;
         }
       }
-      _schedule();
+      if (alive()) _schedule();
     } finally {
-      if (_chatAlive(epoch, chatEpoch, match.id)) {
-        sending = false;
+      _outbox.release(id, delivery);
+      if (alive()) {
+        if (selectedId == id) _sending = false;
         _notify();
       }
     }
@@ -974,24 +1066,24 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     if (explicitRetry) _readAttempted.remove(key);
     if (!_readAttempted.add(key)) return;
     final epoch = _epoch, chatEpoch = _chatEpoch;
-    reading = true;
-    readFailure = null;
+    _reading = true;
+    _readFailure = null;
     try {
       await repository.readThrough(id, messageId, _chatScope);
       if (_chatAlive(epoch, chatEpoch, id)) _schedule();
     } on ApiFailure catch (e) {
       if (_chatAlive(epoch, chatEpoch, id)) {
-        readFailure = e;
+        _readFailure = e;
         _error(e, chat: true);
         if (_denied(e)) {
           _purge(id, remove: true);
-          notice = 'ended';
+          _notice = 'ended';
           _schedule();
         }
       }
     } finally {
       if (_chatAlive(epoch, chatEpoch, id)) {
-        reading = false;
+        _reading = false;
         _notify();
       }
     }
@@ -1004,9 +1096,9 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     }
     final epoch = _epoch;
     if (block || !_closures.containsKey(match.id)) _closures[match.id] = block;
-    ending = true;
+    _ending = true;
     _verified = false;
-    chatFailure = null;
+    _chatFailure = null;
     _notify();
     try {
       if (_closures[match.id] == true) {
@@ -1016,21 +1108,21 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
       }
       if (!_alive(epoch)) return;
       _purge(match.id, remove: true);
-      notice = 'ended';
+      _notice = 'ended';
       _schedule();
     } on ApiFailure catch (e) {
       if (_alive(epoch)) {
         _error(e, chat: true);
         if (e.code == 'match_not_found') {
           _purge(match.id, remove: true);
-          notice = 'ended';
+          _notice = 'ended';
         } else {
           _schedule();
         }
       }
     } finally {
       if (_alive(epoch)) {
-        ending = false;
+        _ending = false;
         _notify();
       }
     }
@@ -1049,7 +1141,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     session.removeListener(_sessionChanged);
     _items.clear();
     _messages.clear();
-    _outbox.clear();
+    if (drafts == null) _outbox.clear();
     _closures.clear();
     _readAttempted.clear();
     super.dispose();

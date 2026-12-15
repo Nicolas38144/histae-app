@@ -101,7 +101,7 @@ class _PrivacyDetailPageState extends State<PrivacyDetailPage> {
   }
 
   Future<void> _openExport(BuildContext threadContext, String grant) async {
-    final controller = PrivacyController(c.repository);
+    final controller = PrivacyController(c.session, repository: c.repository);
     try {
       await Navigator.of(threadContext).push(
         MaterialPageRoute<void>(

@@ -15,6 +15,78 @@ void main() {
   );
   const url = 'https://photos.example/portrait?X-Amz-Signature=one';
 
+  testWidgets(
+    'memory pressure cancels queued downloads before opening a client',
+    (tester) async {
+      final cache = PrivatePhotoCache();
+      addTearDown(cache.dispose);
+      final gate = Completer<http.Response>();
+      var opened = 0;
+      final reads = List.generate(
+        12,
+        (i) => expectLater(
+          cache.load(
+            key: i.toString(),
+            url: url,
+            width: 144,
+            photoClient: () {
+              opened++;
+              return MockClient((_) => gate.future);
+            },
+          ),
+          throwsA(
+            isA<ApiFailure>().having(
+              (e) => e.kind,
+              'kind',
+              ApiFailureKind.cancelled,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(opened, 3);
+      cache.didHaveMemoryPressure();
+      gate.complete(http.Response.bytes(pixels, 200));
+      await tester.pump();
+      await Future.wait(reads);
+      expect(opened, 3);
+    },
+  );
+
+  testWidgets(
+    'a future timestamp cannot extend a grant and memory pressure releases entries',
+    (tester) async {
+      final cache = PrivatePhotoCache();
+      addTearDown(cache.dispose);
+      final image = await cache.load(
+        key: 'id',
+        url: url,
+        width: 144,
+        photoClient: () =>
+            MockClient((_) async => http.Response.bytes(pixels, 200)),
+      );
+      expect(cache.owns('id', image), isTrue);
+      cache.didHaveMemoryPressure();
+      expect(cache.owns('id', image), isFalse);
+      await expectLater(
+        cache.loadWithRenewal(
+          key: 'id',
+          width: 144,
+          readAccess: () =>
+              (url: url, readAt: DateTime.now().add(const Duration(hours: 1))),
+          photoClient: () => fail('future grant'),
+        ),
+        throwsA(
+          isA<ApiFailure>().having(
+            (e) => e.kind,
+            'kind',
+            ApiFailureKind.expired,
+          ),
+        ),
+      );
+    },
+  );
+
   testWidgets('network, server and malformed responses never renew a grant', (
     tester,
   ) async {

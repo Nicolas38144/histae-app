@@ -12,6 +12,24 @@ with the services enabled for release. Before sending it for review, check the s
 notes, deletion link and any reviewer access instructions. Use the SDKs and behavior of the candidate
 build when completing Play Data safety and App Store privacy forms.
 
+## Check the build target
+
+Before signing, compare the local public settings against the release target approved for this
+build. Supply the expected values independently of the bundled file. The following example is
+for staging, with billing, push and ads disabled. Replace the example origin with the intended
+scheme, host and optional port, without a trailing slash.
+
+```bash
+flutter test tool/check_release_config_test.dart --dart-define=EXPECTED_ENV=staging --dart-define=EXPECTED_API_ORIGIN=https://api.example.invalid
+```
+
+For production, set `EXPECTED_ENV=production`. Add `--dart-define=EXPECTED_BILLING=true` for native
+purchases. When push is enabled, supply `EXPECTED_FIREBASE_PROJECT`. Supply `EXPECTED_ADMOB_ANDROID`
+and `EXPECTED_ADMOB_IOS` for configured public application IDs. Use one `--dart-define=KEY=value`
+per setting. The check fails on mismatches without printing configuration values. It cannot verify
+ownership of a public host, native app registration or the live product catalog. Verify those in the
+target consoles and on devices. Keep signing and publishing outside the validation workflow.
+
 ## Android
 
 Build an APK to install a debug build locally.

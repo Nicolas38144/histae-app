@@ -7,7 +7,7 @@ import 'notification_preferences.dart';
 /// Owned by a session feature, never persisted across accounts or app launches.
 final class NotificationPreferencesRepository {
   NotificationPreferencesRepository(this.session);
-  final AuthenticatedSession session;
+  final SessionApi session;
   final _reads = ReadSnapshots();
   static const _account = 'notification-preferences';
   static const _path = '/api/users/me/notification-preferences';

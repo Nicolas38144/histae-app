@@ -3,11 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/config/billing_config.dart';
+import '../../../core/diagnostics.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../core/network/retry_after.dart';
+import '../../../core/realtime/realtime_client.dart';
 import '../../auth/domain/authenticated_session.dart';
-import '../../matches/data/realtime_client.dart';
 import '../data/billing_gateway.dart';
 import '../data/billing_models.dart';
 import '../data/billing_repository.dart';
@@ -17,12 +18,12 @@ class BillingController extends ChangeNotifier {
     this.repository,
     this.config,
     this.gateway, {
-    RealtimeClient? realtime,
+    RealtimeSubscription? realtime,
   }) {
     _realtime = realtime ?? RealtimeClient(session);
     _realtime.onSignal = (signal) {
       if (signal.type == 'subscription.updated' || signal.type == 'connected') {
-        fresh = false;
+        _fresh = false;
         if (busy || loading) {
           _invalidated = true;
         } else {
@@ -49,23 +50,39 @@ class BillingController extends ChangeNotifier {
   final BillingRepository repository;
   final BillingConfig config;
   final BillingGateway gateway;
-  AuthenticatedSession get session => repository.session;
-  late final RealtimeClient _realtime;
+  SessionApi get session => repository.session;
+  late final RealtimeSubscription _realtime;
   StreamSubscription<List<StorePurchase>>? _purchases;
   Timer? _expiry;
   final _queue = <String, StorePurchase>{};
+  // Deduplicate completed native events within this checkout only. Restore
+  // and a new checkout may legitimately reuse a Play subscription token.
+  final _finished = <String>{};
   String? _owner, _resource;
   int _epoch = 0;
+  bool _wasReady = false;
   bool _disposed = false,
       _active = false,
       _processing = false,
       _invalidated = false;
-  bool loading = false, busy = false, fresh = false, purchasePending = false;
-  bool storeAvailable = false;
-  SubscriptionState? subscription;
-  List<StoreOffer> offers = [];
-  ApiFailure? failure;
-  String? notice;
+  bool _loading = false;
+  bool get loading => _loading;
+  bool _busy = false;
+  bool get busy => _busy;
+  bool _fresh = false;
+  bool get fresh => _fresh;
+  bool _purchasePending = false;
+  bool get purchasePending => _purchasePending;
+  bool _storeAvailable = false;
+  bool get storeAvailable => _storeAvailable;
+  SubscriptionState? _subscription;
+  SubscriptionState? get subscription => _subscription;
+  List<StoreOffer> _offers = const [];
+  List<StoreOffer> get offers => _offers;
+  ApiFailure? _failure;
+  ApiFailure? get failure => _failure;
+  String? _notice;
+  String? get notice => _notice;
   RequestCancellation _scope = RequestCancellation();
   late final RetryTicker _timer = RetryTicker(
     remaining: () => retrySeconds,
@@ -86,37 +103,49 @@ class BillingController extends ChangeNotifier {
 
   void _fail(ApiFailure value) {
     if (_disposed) return;
-    failure = value;
+    diagnose(DiagnosticArea.billing, value.kind);
+    _failure = value;
     if (retrySeconds > 0) _timer.restart();
     _notify();
   }
 
   void _changed() {
     if (_disposed) return;
-    if (_owner != session.identity?.userId ||
+    final ready = session.phase == SessionPhase.ready;
+    final sameAccount =
+        session.hasSession &&
+        _owner != null &&
+        _owner == session.identity?.userId;
+    if (!sameAccount ||
         _resource != session.resourceKey ||
-        !session.hasSession) {
+        (_wasReady && !ready)) {
       _epoch++;
       _scope.cancel();
       _scope = RequestCancellation();
       _realtime.stop();
       _expiry?.cancel();
-      _queue.clear();
+      // A renewed consent for the same owner invalidates the response,
+      // not the unfinished purchase. Never transfer receipts to another user.
+      if (!sameAccount) {
+        _queue.clear();
+        _finished.clear();
+        _purchasePending = false;
+      }
       _processing = false;
       _invalidated = false;
-      subscription = null;
-      offers = [];
-      failure = null;
-      notice = null;
-      purchasePending = false;
-      storeAvailable = false;
-      fresh = false;
-      loading = false;
-      busy = false;
+      _subscription = null;
+      _offers = const [];
+      _failure = null;
+      _notice = null;
+      _storeAvailable = false;
+      _fresh = false;
+      _loading = false;
+      _busy = false;
       _owner = session.identity?.userId;
       _resource = session.resourceKey;
     }
-    if (session.phase != SessionPhase.ready) _realtime.stop();
+    _wasReady = ready;
+    if (!ready) _realtime.stop();
     _notify();
   }
 
@@ -127,7 +156,10 @@ class BillingController extends ChangeNotifier {
     if (!accessible) return;
     if (_scope.isCancelled) _scope = RequestCancellation();
     if (refresh || subscription == null || !fresh) await load();
-    if (active) _realtime.start();
+    if (active) {
+      _realtime.start();
+      await _drain();
+    }
   }
 
   void suspend() {
@@ -137,33 +169,34 @@ class BillingController extends ChangeNotifier {
 
   Future<void> resume() async {
     await activate(refresh: true);
-    await _drain();
   }
 
   Future<void> load() async {
     if (!active || loading || busy || retrySeconds > 0) return;
     final epoch = _epoch;
-    loading = true;
-    fresh = false;
-    failure = null;
+    _loading = true;
+    _offers = const [];
+    _storeAvailable = false;
+    _fresh = false;
+    _failure = null;
     _notify();
     try {
       final result = await repository.load(_scope);
       if (!_alive(epoch)) return;
-      subscription = result;
-      fresh = true;
+      _subscription = result;
+      _fresh = true;
       _expiry?.cancel();
       final end = result.periodEnd;
       if (result.accessGranted && end != null) {
         final delay = end.difference(DateTime.now().toUtc());
         if (delay > Duration.zero) {
           _expiry = Timer(delay, () {
-            fresh = false;
+            _fresh = false;
             _notify();
             if (active) unawaited(load());
           });
         } else {
-          fresh = false;
+          _fresh = false;
         }
       }
       if (config.available && await gateway.available()) {
@@ -172,8 +205,8 @@ class BillingController extends ChangeNotifier {
         if (!_alive(epoch)) return;
         final available = await gateway.products(products);
         if (!_alive(epoch)) return;
-        offers = available;
-        storeAvailable = available.isNotEmpty;
+        _offers = List.unmodifiable(available);
+        _storeAvailable = available.isNotEmpty;
       }
     } on ApiFailure catch (error) {
       if (_alive(epoch)) _fail(error);
@@ -181,7 +214,7 @@ class BillingController extends ChangeNotifier {
       if (_alive(epoch)) _fail(const ApiFailure(ApiFailureKind.unavailable));
     } finally {
       if (_alive(epoch)) {
-        loading = false;
+        _loading = false;
         _notify();
         if (_invalidated) {
           _invalidated = false;
@@ -207,9 +240,9 @@ class BillingController extends ChangeNotifier {
       return;
     }
     final epoch = _epoch;
-    busy = true;
-    failure = null;
-    notice = null;
+    _busy = true;
+    _failure = null;
+    _notice = null;
     _notify();
     try {
       final intent = await repository.intent(gateway.provider, _scope);
@@ -226,14 +259,15 @@ class BillingController extends ChangeNotifier {
           )) {
         throw const ApiFailure(ApiFailureKind.invalidResponse);
       }
-      purchasePending = true;
+      _finished.clear();
+      _purchasePending = true;
       if (intent.provider != gateway.provider) {
         throw const ApiFailure(ApiFailureKind.invalidResponse);
       }
       final accepted = await gateway.buy(offer, intent.binding);
       if (!_alive(epoch)) return;
       if (!accepted) {
-        purchasePending = false;
+        _purchasePending = false;
         throw const ApiFailure(
           ApiFailureKind.unavailable,
           code: 'store_unavailable',
@@ -241,17 +275,17 @@ class BillingController extends ChangeNotifier {
       }
     } on ApiFailure catch (error) {
       if (_alive(epoch)) {
-        purchasePending = false;
+        _purchasePending = false;
         _fail(error);
       }
     } catch (_) {
       if (_alive(epoch)) {
-        purchasePending = false;
+        _purchasePending = false;
         _fail(const ApiFailure(ApiFailureKind.unavailable));
       }
     } finally {
       if (_alive(epoch)) {
-        busy = false;
+        _busy = false;
         _notify();
         if (_invalidated) {
           _invalidated = false;
@@ -265,12 +299,12 @@ class BillingController extends ChangeNotifier {
     if (_disposed) return;
     for (final purchase in updates) {
       if (purchase.status == StorePurchaseStatus.pending) {
-        purchasePending = true;
+        _purchasePending = true;
         continue;
       }
       if (purchase.status == StorePurchaseStatus.error ||
           purchase.status == StorePurchaseStatus.canceled) {
-        purchasePending = false;
+        _purchasePending = false;
         if (purchase.status == StorePurchaseStatus.error) {
           _fail(
             const ApiFailure(
@@ -284,7 +318,8 @@ class BillingController extends ChangeNotifier {
       if (purchase.status == StorePurchaseStatus.purchased ||
           purchase.status == StorePurchaseStatus.restored) {
         try {
-          _queue[gateway.reference(purchase)] = purchase;
+          final reference = gateway.reference(purchase);
+          if (!_finished.contains(reference)) _queue[reference] = purchase;
         } on ApiFailure catch (error) {
           _fail(error);
         }
@@ -301,29 +336,59 @@ class BillingController extends ChangeNotifier {
     _processing = true;
     final epoch = _epoch;
     try {
+      final attempted = <String>{};
       // Store events can arrive while a different receipt is being verified.
       while (_alive(epoch) && _queue.isNotEmpty) {
-        final reference = _queue.keys.first;
+        final reference = _queue.keys
+            .where((key) => !attempted.contains(key))
+            .firstOrNull;
+        if (reference == null) break;
+        attempted.add(reference);
+        var verified = false;
         try {
           await repository.verify(gateway.provider, reference, _scope);
           if (!_alive(epoch)) return;
-          final purchase = _queue[reference]!;
+          verified = true;
+          final purchase = _queue[reference];
+          if (purchase == null) continue;
           if (purchase.pendingCompletePurchase) {
             await gateway.complete(purchase);
           }
           if (!_alive(epoch)) return;
+          if (purchase.pendingCompletePurchase) {
+            _finished.add(reference);
+            if (_finished.length > 64) _finished.remove(_finished.first);
+          }
           _queue.remove(reference);
-          purchasePending = false;
-          notice = 'confirmed';
-          fresh = false;
+          _purchasePending = false;
+          _notice = 'confirmed';
+          _fresh = false;
         } on ApiFailure catch (error) {
-          if (_alive(epoch)) _fail(error);
-          break;
+          if (!_alive(epoch)) return;
+          // Only a definitive rejection can leave this pass. The store
+          // remains authoritative and may redeliver an unfinished receipt.
+          if (!verified && error.kind == ApiFailureKind.validation) {
+            _queue.remove(reference);
+            _purchasePending = false;
+            _fail(error);
+            continue;
+          }
+          _fail(error);
+          // Keep ambiguous receipts for resume/restore. Account and throttling
+          // failures apply to the entire batch, not just this purchase.
+          if (retrySeconds > 0 ||
+              const {
+                ApiFailureKind.rateLimited,
+                ApiFailureKind.unauthenticated,
+                ApiFailureKind.consentRequired,
+                ApiFailureKind.cancelled,
+              }.contains(error.kind)) {
+            break;
+          }
         } catch (_) {
           if (_alive(epoch)) {
             _fail(const ApiFailure(ApiFailureKind.unavailable));
           }
-          break;
         }
       }
     } finally {
@@ -331,7 +396,9 @@ class BillingController extends ChangeNotifier {
       if (_alive(epoch)) {
         if ((busy || loading) && _queue.isEmpty) _invalidated = true;
         _notify();
-        if (!busy && !loading && active && _queue.isEmpty) await load();
+        if (!busy && !loading && active && _queue.isEmpty && !fresh) {
+          await load();
+        }
       }
     }
   }
@@ -339,16 +406,17 @@ class BillingController extends ChangeNotifier {
   Future<void> restorePurchases() async {
     if (!active || busy || !config.available || retrySeconds > 0) return;
     final epoch = _epoch;
-    busy = true;
-    failure = null;
+    _busy = true;
+    _failure = null;
     _notify();
     try {
+      _finished.clear();
       await gateway.restore();
     } catch (_) {
       if (_alive(epoch)) _fail(const ApiFailure(ApiFailureKind.unavailable));
     } finally {
       if (_alive(epoch)) {
-        busy = false;
+        _busy = false;
         _notify();
       }
     }
@@ -361,7 +429,7 @@ class BillingController extends ChangeNotifier {
       return;
     }
     final epoch = _epoch;
-    busy = true;
+    _busy = true;
     _notify();
     try {
       final opened = await gateway.manage(provider);
@@ -372,7 +440,7 @@ class BillingController extends ChangeNotifier {
       if (_alive(epoch)) _fail(const ApiFailure(ApiFailureKind.unavailable));
     } finally {
       if (_alive(epoch)) {
-        busy = false;
+        _busy = false;
         _notify();
       }
     }
@@ -388,8 +456,9 @@ class BillingController extends ChangeNotifier {
     unawaited(_purchases?.cancel());
     _realtime.dispose();
     _queue.clear();
-    subscription = null;
-    offers = [];
+    _finished.clear();
+    _subscription = null;
+    _offers = const [];
     super.dispose();
   }
 }

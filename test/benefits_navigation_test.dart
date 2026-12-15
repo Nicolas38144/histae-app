@@ -255,9 +255,8 @@ void main() {
       );
       expect(mutations, 0);
       final session = tester
-          .widget<MatchesPage>(find.byType(MatchesPage))
-          .controller
-          .session;
+          .widget<HistaeApp>(find.byType(HistaeApp))
+          .sessionController!;
       await session.logout();
       await tester.pumpAndSettle();
       expect(find.byType(MatchesPage), findsNothing);

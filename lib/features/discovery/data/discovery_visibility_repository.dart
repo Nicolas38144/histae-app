@@ -3,10 +3,10 @@ import '../../../core/network/json_fields.dart';
 import '../../auth/domain/authenticated_session.dart';
 
 abstract interface class DiscoveryVisibilityRepository {
-  factory DiscoveryVisibilityRepository(AuthenticatedSession session) =
+  factory DiscoveryVisibilityRepository(SessionApi session) =
       ApiDiscoveryVisibilityRepository;
 
-  AuthenticatedSession get session;
+  SessionApi get session;
 
   Future<bool> read(RequestCancellation cancellation);
 
@@ -17,7 +17,7 @@ final class ApiDiscoveryVisibilityRepository
     implements DiscoveryVisibilityRepository {
   ApiDiscoveryVisibilityRepository(this.session);
   @override
-  final AuthenticatedSession session;
+  final SessionApi session;
 
   Future<bool> _request(
     String method,

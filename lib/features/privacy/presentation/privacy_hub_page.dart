@@ -40,7 +40,8 @@ class PrivacyHubPage extends StatefulWidget {
 class _PrivacyHubPageState extends State<PrivacyHubPage>
     with WidgetsBindingObserver {
   late final c = PrivacyController(
-    widget.repository ?? PrivacyRepository(widget.session),
+    widget.session,
+    repository: widget.repository,
     exportStore: widget.exportStore,
   );
   late final Future<void> _startup;

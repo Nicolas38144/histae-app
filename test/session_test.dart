@@ -30,7 +30,125 @@ class _DelayedWrite extends MemorySessionVault {
   }
 }
 
+class _BlockingPurge extends MemorySessionVault {
+  final started = Completer<void>();
+  final release = Completer<void>();
+  @override
+  Future<void> write(String next) async {
+    if (SessionRecord.decode(next)?.phase == 'signed_out') {
+      started.complete();
+      await release.future;
+    }
+    await super.write(next);
+  }
+}
+
 void main() {
+  test(
+    'a consent revision cancels an earlier read even for the same account',
+    () async {
+      final started = Completer<void>(), lateRead = Completer<http.Response>();
+      var version = 'v1';
+      final session = testSession((r) async {
+        if (r.url.path == '/api/users/me/profile') {
+          started.complete();
+          return lateRead.future;
+        }
+        if (r.url.path.endsWith('/consents')) {
+          return jsonResponse(consentJson(complete: true, version: version));
+        }
+        return defaultAuthResponse(r, complete: true);
+      });
+      addTearDown(session.dispose);
+      await session.establish(testTokens);
+      final stale = expectLater(
+        session.request(
+          'GET',
+          '/api/users/me/profile',
+          expectedStatus: 200,
+          replayAfterRefresh: true,
+        ),
+        throwsA(
+          isA<ApiFailure>().having(
+            (e) => e.kind,
+            'kind',
+            ApiFailureKind.cancelled,
+          ),
+        ),
+      );
+      await started.future;
+      version = 'v2';
+      await session.synchronize();
+      lateRead.complete(jsonResponse({'obsolete': true}));
+      await stale;
+      expect(session.phase, SessionPhase.ready);
+    },
+  );
+  test(
+    'an interrupted logout cannot silently restore the old session',
+    () async {
+      final vault = MemorySessionVault();
+      final started = Completer<void>(), response = Completer<http.Response>();
+      final session = testSession((r) async {
+        if (r.url.path == '/api/auth/logout') {
+          started.complete();
+          return response.future;
+        }
+        return defaultAuthResponse(r, complete: true);
+      }, vault: vault);
+      addTearDown(session.dispose);
+      await session.establish(testTokens);
+      final logout = session.logout();
+      expect(session.identity, isNull);
+      await started.future;
+      expect(SessionRecord.decode(vault.value)?.phase, 'closing');
+      vault.failWrites = true;
+      response.complete(http.Response('', 204));
+      await logout;
+      expect(session.phase, SessionPhase.storageFailure);
+      vault.failWrites = false;
+      final restarted = testSession(
+        (r) async => fail('revived a logged out session'),
+        vault: vault,
+      );
+      addTearDown(restarted.dispose);
+      await restarted.start();
+      expect(restarted.phase, SessionPhase.signedOut);
+    },
+  );
+  test('revocation hides identity before the secure write completes', () async {
+    final vault = _BlockingPurge();
+    final session = testSession(
+      (r) async => r.url.path.endsWith('/private')
+          ? apiError(401, 'authentication_required')
+          : defaultAuthResponse(r, complete: true),
+      vault: vault,
+    );
+    addTearDown(session.dispose);
+    await session.establish(testTokens);
+    var locked = false;
+    session.addListener(() {
+      locked =
+          session.phase != SessionPhase.ready &&
+          session.identity == null &&
+          !session.hasSession;
+    });
+    final request = expectLater(
+      session.request(
+        'GET',
+        '/api/private',
+        expectedStatus: 200,
+        replayAfterRefresh: true,
+      ),
+      throwsA(isA<ApiFailure>()),
+    );
+    await vault.started.future;
+    expect(locked, isTrue);
+    vault.release.complete();
+    await request;
+    expect(session.phase, SessionPhase.signedOut);
+  });
+
   test('logout wins while the first credential is being persisted', () async {
     final vault = _DelayedWrite();
     final requests = <String>[];

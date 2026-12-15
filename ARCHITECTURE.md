@@ -28,21 +28,130 @@ support horizontal paging, and details open on the Flutter navigator. A push tap
 destination and checks the current session and resource access before opening a private route. The
 release update gate can cover existing navigation while preserving mounted routes and drafts.
 
-[SessionRepositories](lib/app/session_repositories.dart) puts the repositories, caches, drafts and
-realtime hub under the active account. Changing accounts or losing access clears private state. A
-language change refreshes localized data while preserving navigation and drafts. Responses that arrive
-after the session changes are discarded. [ReadSnapshots](lib/core/network/read_snapshots.dart) keeps
-the original read time and shares identical requests only within the same cancellation scope. Writes
-invalidate affected reads even if the response is lost.
+## Who owns what
+
+The bootstrap result is either a complete production graph or the unavailable screen. The
+[composition root](lib/app/app_dependencies.dart) supplies the secure vaults and native gateways.
+[MainFlow](lib/app/main_flow.dart) owns the tab controllers. It forwards changes to the owner's
+photo to Matches, invalidates the Feed on a visibility change and clears an encounter after a match
+is removed. Closing the shell detaches these listeners and disposes its controllers. Only the owner
+of a repository set disposes it.
+
+```mermaid
+flowchart TD
+    App[HistaeApp] --> Scope[SessionRepositories]
+    App --> Session[SessionController]
+    App --> Billing[BillingController]
+    App --> Shell[MainShell]
+    Shell --> Flow[MainFlow]
+    Flow --> Tabs[Tab controllers]
+    Tabs --> Repos[Feature repositories]
+    Scope --> Repos
+    Scope --> Drafts[DraftController and outbox]
+    Scope --> Hub[RealtimeHub]
+    Billing --> Hub
+    Tabs --> Hub
+    Repos --> API[SessionApi]
+    Session -. implements .-> API
+    Session --> Storage[SessionStorage]
+    Session --> Account[AccountApi]
+    Account --> Transport[ApiClient]
+```
+
+Arrows show ownership or use. The account adapter calls the renewable session for ordinary reads
+and uses the captured bearer for a terminal command. The controller alone publishes the identity,
+owns token rotation and decides when a generation ends. Repositories depend on
+[session capabilities](lib/features/auth/domain/authenticated_session.dart). Consent screens use
+`ConsentSession`. The privacy controller receives account commands separately from its repository.
+A narrower interface limits accidental access in Dart. The API still authorizes each operation.
+
+Features can reuse individual models or screens. For example, drafts serialize a message intent
+from Matches, and Matches consumes the draft queue. There is no circular library import. The
+[architecture tests](test/architecture_test.dart) check handwritten Dart imports and exports, keep
+core independent of features and prevent data and application code from importing presentation.
+The generated localization libraries refer to each other by design. The checks cover direct
+directives and selected public state, not runtime wiring or all possible conditional imports.
+
+## Access and freshness
+
+The [repository set](lib/app/session_repositories.dart) shares one read cache and one event source.
+A new login changes the generation. A different consent fingerprint changes the resource revision,
+cancels the previous request scope and invalidates private reads. Changing language refreshes localized
+data without dropping user input. Sign-out immediately hides private state and queues a durable
+`closing` marker. A rotation already in progress can supply credentials for remote logout but cannot
+write a new ready session over that marker. On restart a closing record requires a new sign-in.
+If secure storage fails the current process stays locked. See [recovery](docs/api.md#authentication-and-session-recovery).
+
+[ReadSnapshots](lib/core/network/read_snapshots.dart) keeps up to 128 validated results by scope,
+logical key and result type. A cache hit retains the original read time. Simultaneous reads share
+a future only under the same cancellation owner. Replacing or invalidating an entry makes the old
+completion fail with `cancelled`, including for callers that joined it. This rejects the result even
+if the HTTP operation finishes. Each write invalidates its tags before and after the operation,
+including a lost response.
+
+Use cached profile data, preferences and conversation pages for navigation within the same scope.
+A fresh request drops the previous snapshot, so a failed refresh cannot silently make it current.
+Public catalog data has its own localized repository. Consent versions, signed links, access to a
+conversation and subscription benefits have separate checks. Offline state can preserve a draft,
+but cannot establish a new grant.
+
+## HTTP and live updates
+
+Repositories own paths, payloads, expected statuses and replay choices. The transport applies
+language, deadlines, cancellation and response limits. The [API guide](docs/api.md) describes the
+single expired-token replay and the recovery rules for ambiguous writes. The
+[event hub](lib/core/realtime/realtime_hub.dart) opens a single stream on the first subscription and
+closes it on the last release. A failing listener cannot interrupt another. The decoder discards
+incomplete frames, and the connection remembers the last 128 event IDs. Duplicate events outside
+that window are possible.
+
+Events invalidate state. Re-read authoritative data on reconnect. Matches coalesces bursts for
+180 ms and marks an overlapping refresh for another pass. A removal hides content immediately.
+Reconnect uses elapsed time, capped exponential backoff with jitter and any longer server delay.
+Absolute deadlines use server timestamps when available. Timers stop on suspension or disposal.
+Debug diagnostics report the subsystem and a failure category only.
 
 ## Message drafts and sends
 
-The outbox stores a submitted message's match, text and original key before sending it. Messages go
-out in order while the composer stays editable. Server confirmation removes the pending send.
-After a network failure, [MessageRetryScheduler](lib/features/matches/application/message_retry_scheduler.dart)
-schedules up to four retries after 2, 5, 10 and 20 seconds. Reconnecting can bring the next attempt
-forward. It uses the same key and counts toward the same limit. Suspension cancels the timer.
-Reopening the conversation checks its current state before resuming the outbox.
+[DraftController](lib/features/drafts/application/draft_controller.dart) owns a single
+[outbox](lib/features/drafts/application/message_outbox.dart) per account and API origin. The tab
+and a notification route share it. A claim allows one sender per match. A submitted message has a
+fixed text and key. Each submission waits for secure persistence before transmission. An accepted
+response removes the intention and triggers another write. If the process dies between server
+acceptance and local confirmation, recovery uses the same key. This depends on server deduplication.
+
+Closing a chat leaves its active send running. A foreground refresh follows pagination to find
+pending matches, then can resume eligible sends without opening the chat. The selected chat's
+[retry scheduler](lib/features/matches/application/message_retry_scheduler.dart) permits up to
+four retries after 2, 5, 10 and 20 seconds. A reconnect can bring the next attempt forward.
+Suspension cancels the timer. A failed offscreen message can be retried on reopening.
+There is no background delivery service.
+
+A global invalidation or local deadline hides affected drafts and cancels delivery until a fresh
+grant arrives. A definitive removal, denial or absence from the complete authoritative list purges
+the conversation. A partial page cannot prove absence. Sign-out purges all private drafts.
+
+Typing uses a 250 ms debounce. The last edit can be lost on abrupt termination before the write.
+The secure vault reads the existing v1 document and adds a random revision on the next full write.
+Repeated edits to one conversation use a separate encrypted entry tied to that revision. Changes
+to pending sends, deletions, answers or multiple drafts replace the checkpoint before clearing
+the edit. An interrupted cleanup leaves an obsolete revision that is ignored. A failed read blocks
+replacement of the document. Older binaries ignore the extra entry, so a downgrade can lose the
+latest unsubmitted edit. Credentials use a different key.
+
+## Purchases
+
+[BillingController](lib/features/billing/application/billing_controller.dart) invalidates store
+offers before a reload. Checkout needs a current server subscription, matching store products
+and a server-issued account binding. A native event never grants access. Verification must succeed
+before native completion. The queue coalesces receipts by reference, retries ambiguous results on
+activation or restore and isolates validation refusals. An account error or rate limit stops the pass.
+A failed native completion stays eligible for reconciliation. Recent completed references are
+session-local and cleared on a new checkout or restore.
+
+The store and server remain the recovery sources after process death. Use Restore for unfinished
+purchases. Never persist raw receipts in the draft vault. See the [audit and external checks](docs/architecture-audit.md)
+before changing receipt recovery or consent handling.
 
 ## Private data
 
@@ -65,8 +174,9 @@ The downloader limits a file to 5,000,000 bytes and checks JPEG, PNG or WebP sig
 the declared media type when present. Flutter validates the image during decoding. Each
 [photo cache](lib/core/media/private_photo_cache.dart) budgets the file plus one RGBA frame at the
 requested dimensions. The default 8 MiB limit applies to retained entries in that cache. Visible
-widgets, temporary buffers and the engine can use additional memory. Backgrounding, sign-out and
-access revocation invalidate cached images and pending work.
+widgets, temporary buffers and the engine can use additional memory. Each cache admits at most three active downloads and queues the rest.
+Memory pressure, backgrounding, sign-out and access revocation invalidate retained images and
+pending work. These are per-cache limits. They do not measure total native or GPU memory.
 
 Cropping prepares a JPEG with metadata stripped. Saving uploads it and preserves the staged bytes
 for a supported retry.

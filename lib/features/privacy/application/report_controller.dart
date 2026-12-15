@@ -19,7 +19,7 @@ class ReportController extends ChangeNotifier {
   final String target;
   final String? matchId;
 
-  AuthenticatedSession get session => repository.session;
+  SessionApi get session => repository.session;
   late final String _key;
   final _scope = RequestCancellation();
   late final RetryTicker _timer = RetryTicker(

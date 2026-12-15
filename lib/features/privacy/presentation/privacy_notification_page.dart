@@ -37,7 +37,8 @@ class PrivacyNotificationPage extends StatefulWidget {
 class _PrivacyNotificationPageState extends State<PrivacyNotificationPage>
     with WidgetsBindingObserver {
   late final _controller = PrivacyController(
-    widget.repository ?? PrivacyRepository(widget.session),
+    widget.session,
+    repository: widget.repository,
     exportStore: widget.exportStore,
   );
   late final Future<void> _startup;

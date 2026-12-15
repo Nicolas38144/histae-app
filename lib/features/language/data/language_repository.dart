@@ -7,7 +7,7 @@ import '../../auth/domain/authenticated_session.dart';
 /// Account preference; an explicit request header may still override it.
 class LanguageRepository {
   LanguageRepository(this.session);
-  final AuthenticatedSession session;
+  final SessionApi session;
 
   Future<ApiLanguage> read(RequestCancellation cancellation) async => _parse(
     await session.request(

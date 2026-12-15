@@ -5,12 +5,10 @@ import '../../auth/domain/authenticated_session.dart';
 import 'privacy_models.dart';
 
 abstract interface class PrivacyRepository {
-  factory PrivacyRepository(
-    AuthenticatedSession session, {
-    ReadSnapshots? cache,
-  }) = ApiPrivacyRepository;
+  factory PrivacyRepository(SessionApi session, {ReadSnapshots? cache}) =
+      ApiPrivacyRepository;
 
-  AuthenticatedSession get session;
+  SessionApi get session;
 
   String get owner;
 
@@ -50,7 +48,7 @@ final class ApiPrivacyRepository implements PrivacyRepository {
   final ReadSnapshots _reads;
   String get _scopeKey => '${session.resourceKey}:${session.language.code}';
   @override
-  final AuthenticatedSession session;
+  final SessionApi session;
 
   @override
   String get owner => session.identity?.userId ?? invalidResponse();

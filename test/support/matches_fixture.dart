@@ -1,4 +1,4 @@
-import 'package:histae_app/features/matches/data/realtime_client.dart';
+import 'package:histae_app/core/realtime/realtime_client.dart';
 import 'package:http/http.dart' as http;
 
 import 'auth_fixture.dart';

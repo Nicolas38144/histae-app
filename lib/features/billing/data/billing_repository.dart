@@ -6,9 +6,8 @@ import 'billing_models.dart';
 import 'store_models.dart';
 
 abstract interface class BillingRepository {
-  factory BillingRepository(AuthenticatedSession session) =
-      ApiBillingRepository;
-  AuthenticatedSession get session;
+  factory BillingRepository(SessionApi session) = ApiBillingRepository;
+  SessionApi get session;
   Future<SubscriptionState> load(RequestCancellation scope);
   Future<List<StoreProduct>> products(
     StoreProvider provider,
@@ -25,7 +24,7 @@ abstract interface class BillingRepository {
 final class ApiBillingRepository implements BillingRepository {
   ApiBillingRepository(this.session);
   @override
-  final AuthenticatedSession session;
+  final SessionApi session;
   @override
   Future<SubscriptionState> load(RequestCancellation scope) async =>
       SubscriptionState.fromJson(

@@ -17,7 +17,7 @@ class DevicesController extends ChangeNotifier {
   }
   final DeviceRepository repository;
 
-  AuthenticatedSession get session => repository.session;
+  SessionApi get session => repository.session;
   late final String _key;
   RequestCancellation _scope = RequestCancellation();
   bool _disposed = false, _active = true;

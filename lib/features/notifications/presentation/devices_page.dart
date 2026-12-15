@@ -41,7 +41,7 @@ class DevicesPage extends StatefulWidget {
     this.push,
     this.repository,
   });
-  final AuthenticatedSession session;
+  final SessionApi session;
   final PushController? push;
   final DeviceRepository? repository;
 

@@ -119,6 +119,10 @@ void main() {
     ]);
     expect(calls.where((path) => path.endsWith('/verify')), hasLength(2));
     expect(c.subscription!.accessGranted, isTrue);
+    gateway.stream.add([storePurchase(), storePurchase(id: 'second')]);
+    await pumpEventQueue();
+    expect(gateway.completed, hasLength(2));
+    expect(calls.where((path) => path.endsWith('/verify')), hasLength(2));
     expect(
       calls.where(
         (path) => path.endsWith('/checkout') || path.endsWith('/portal'),
@@ -126,6 +130,92 @@ void main() {
       isEmpty,
     );
   });
+  test('a rejected receipt cannot starve the next purchase and stale offers disappear', () async {
+    var attempts = 0;
+    final session = testSession((r) async {
+      if (r.url.path.endsWith('/verify')) {
+        attempts++;
+        return attempts == 1
+            ? apiError(422, 'invalid_receipt')
+            : http.Response('', 204);
+      }
+      if (r.url.path.endsWith('/store-products')) {
+        return jsonResponse(storeProductsJson());
+      }
+      if (r.url.path.endsWith('/subscription')) {
+        return jsonResponse(subscriptionJson());
+      }
+      return defaultAuthResponse(r, complete: true);
+    });
+    addTearDown(session.dispose);
+    await session.establish(testTokens);
+    final store = FakeBillingGateway();
+    addTearDown(store.stream.close);
+    final c = BillingController(
+      BillingRepository(session),
+      testBillingConfig,
+      store,
+      realtime: QuietRealtime(session),
+    );
+    addTearDown(c.dispose);
+    await c.activate();
+    expect(c.paymentsAvailable, isTrue);
+    store.stream.add([storePurchase(id: 'bad'), storePurchase(id: 'good')]);
+    await pumpEventQueue();
+    expect(store.completed.map((p) => p.reference), ['good']);
+    store.online = false;
+    await c.load();
+    expect(c.paymentsAvailable, isFalse);
+    expect(c.offers, isEmpty);
+    await c.checkout(BillingPeriod.monthly);
+    expect(store.bought, isEmpty);
+  });
+
+  test('ambiguous receipt is retried once on resume without starving another purchase', () async {
+    var attempts = 0;
+    var version = 'v1';
+    final session = testSession((r) async {
+      if (r.url.path.endsWith('/consents')) {
+        return jsonResponse(consentJson(complete: true, version: version));
+      }
+      if (r.url.path.endsWith('/verify')) {
+        attempts++;
+        return attempts == 1
+            ? apiError(503, 'store_unavailable')
+            : http.Response('', 204);
+      }
+      if (r.url.path.endsWith('/store-products')) {
+        return jsonResponse(storeProductsJson());
+      }
+      if (r.url.path.endsWith('/subscription')) {
+        return jsonResponse(subscriptionJson());
+      }
+      return defaultAuthResponse(r, complete: true);
+    });
+    addTearDown(session.dispose);
+    await session.establish(testTokens);
+    final store = FakeBillingGateway();
+    addTearDown(store.stream.close);
+    final c = BillingController(
+      BillingRepository(session),
+      testBillingConfig,
+      store,
+      realtime: QuietRealtime(session),
+    );
+    addTearDown(c.dispose);
+    await c.activate();
+    expect(c.paymentsAvailable, isTrue);
+    store.stream.add([storePurchase(id: 'bad'), storePurchase(id: 'good')]);
+    await pumpEventQueue();
+    expect(store.completed.map((p) => p.reference), ['good']);
+    expect(attempts, 2);
+    version = 'v2';
+    await session.synchronize();
+    await c.resume();
+    expect(attempts, 3);
+    expect(store.completed.map((p) => p.reference), ['good', 'bad']);
+  });
+
   test('unverified purchases stay unfinished; restore can retry without buying again', () async {
     var unavailable = true;
     final session = testSession((r) async {

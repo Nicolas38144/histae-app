@@ -4,7 +4,7 @@ import '../../auth/domain/authenticated_session.dart';
 import '../../matches/data/match_models.dart';
 
 abstract interface class MatchAccess implements Listenable {
-  AuthenticatedSession get session;
+  SessionApi get session;
 
   bool get active;
 
