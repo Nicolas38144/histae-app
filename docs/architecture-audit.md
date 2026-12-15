@@ -1,6 +1,6 @@
 # Architecture review
 
-This review compares the working tree with `d66fd74` (1.0.19+19). Of 84 rows, 63 client changes were verified, 10 protections were already present, 4 hosted workflow checks await execution and 7 depend on external guarantees. No row was classified as inapplicable.
+The original review started from `d66fd74`. The two message recovery fixes start from `50fca3b3` (1.0.19+19). Of 86 rows, 65 client changes were verified, 10 protections were already present, 4 hosted workflow checks await execution and 7 depend on external guarantees. No row was classified as inapplicable.
 
 The first 40 IDs preserve the original numbering. The second group covers the follow-up review. The last rows record issues found during implementation. Status labels follow the audit vocabulary. Verified means the stated client check ran locally. Store, server and hosted CI guarantees need their own evidence.
 
@@ -105,12 +105,34 @@ File and test names are stems under `lib/`, `test/` and `tool/`. For a test stem
 | NEW-01 | Early edit during restore | User input could be ignored | Language reload regression | Apply edit after same-owner ready barrier | draft_controller | api_language | Corrigé et vérifié |
 | NEW-02 | Renewable expiry treated as permanent | Temporary deadline hid a renewed match | Resume and visibility regressions | Only terminal revocation bars future fresh grants | matches_controller, message_delivery | matches_inactivity, matches_visibility | Corrigé et vérifié |
 | NEW-03 | Native receipt before identity | Authentication could clear the first event | Cold-start fake delivery | Hold until authenticated verification or explicit sign-out | billing_controller | billing | Corrigé et vérifié |
+| FIX-01 | Stale permission after a stream gap | Pending recipients with an in-memory grant escaped verification | Reconnect could retry before the lookup completed | Invalidate grants on loss, reject older reads and check access before transport | message_delivery, matches_controller | delivery_recovery, message_recovery | Corrigé et vérifié |
+| FIX-02 | Recovery stalled after a 429 | The lookup only scheduled ordinary transient failures | A restored queue remained idle past the server deadline | Share one list deadline and save it with pending sends | message_delivery, message_retry_scheduler, matches_controller, api_client, message_outbox, draft_snapshot, draft_vault | delivery_recovery, local_drafts, api_client | Corrigé et vérifié |
+
+## Message recovery follow-up
+
+Nine regression cases failed on `50fca3b3` before the fixes. In one, a queued send could reuse
+its grant after reconnect. In another, a restored queue made no second read after a seven-second
+429 expired. [The new tests](../test/delivery_recovery_test.dart) use controlled futures, fake
+time and simulated HTTP responses. The case labels group related assertions.
+
+- A01 to A13 cover permission loss, grouped reads, revocation, session changes, concurrent sends
+  and late results. A timeout during a lookup discards only that recipient's result. The original
+  acknowledgement can still settle its own claim if the stream alone dropped.
+- B01 to B14 exercise both header formats, fallback delays, oversized values, repeated 429s,
+  suspension, cold restoration, refusal and teardown.
+- C01 to C09 combine those paths and check persisted keys, request counts and ordering. The list
+  view and worker observe the [same endpoint deadline](api.md#recovering-message-permissions).
+
+In the shared hub test three immediate disconnect/connect cycles produce one verification and
+one send before the view's separate refresh. An ordinary send needs no extra permission read.
+Two existing reconnect tests now signal the worker's own subscription. The original assertions
+on duplicate keys and retry budgets still apply.
 
 ## Changes in ownership
 
 The table counts library directives, non-final instance fields and async methods
 using the Dart analyzer AST. Line counts include the whole file. Each pair compares the baseline
-with this working tree. A final list or map can still hold mutable data. These are structural
+with `50fca3b3`. A final list or map can still hold mutable data. These are structural
 indicators, not a measure of correctness or total application complexity.
 
 | Controller | Directives | Mutable fields | Async methods | Lines | Change in responsibility |
@@ -196,6 +218,31 @@ The seven blocked rows overlap across reviews. They describe the following integ
   binding remain external requirements.
 
 ## Validation record
+
+### Message recovery on 1.0.19+19
+
+The first run of the broader selection caught a manual retry returning before the send
+completed. Two more regressions exposed a list 429 reaching the view first and an in-flight
+timeout overtaking a verification. All three pass after the fixes.
+
+The Windows checks used Flutter 3.47.8 and Dart 3.13.7 via the Flutter tools snapshot and
+a writable SDK copy. Dependency resolution ran in an isolated project copy with the same
+lockfile. Formatting, analysis and tests ran in the working tree.
+
+| Check | Result |
+| --- | --- |
+| `flutter pub get --offline --enforce-lockfile` | Resolved from cache, lockfile unchanged. |
+| `dart format --output=none --set-exit-if-changed lib test tool` | 365 files, zero changes. |
+| `flutter analyze --no-pub --fatal-infos --fatal-warnings` | No issues. |
+| `flutter test --no-pub -r expanded` on 13 selected test files | 161 passed. |
+| `flutter test --no-pub -r expanded --coverage` with a temporary coverage path | 527 passed, including 30 new cases. |
+| `git diff --check` | Clean. The new test file was also checked for trailing whitespace. |
+
+These checks simulate HTTP, stream interruptions, time and storage. Live API enforcement,
+idempotency retention and real device suspension remain unverified. No build or deployment
+was run for this follow-up.
+
+### Original review through `50fca3b3`
 
 The working tree originally matched `d66fd74`. The initial full run passed 472 tests. Four new
 concurrent-read cases failed against the earlier reader. During implementation the full suite

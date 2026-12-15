@@ -156,17 +156,29 @@ response removes the intention and triggers another write. If the process dies b
 acceptance and local confirmation, recovery uses the same key. This depends on server deduplication.
 
 [MessageDelivery](lib/features/messaging/application/message_delivery.dart) belongs to the repository
-set. Closing a chat detaches its listener without cancelling the worker. On startup and foreground
-return the worker looks up restored recipients across pages before transmitting. While messages
-are pending it subscribes to the same event hub as the UI. Each conversation has a separate
-[retry scheduler](lib/features/messaging/application/message_retry_scheduler.dart) with four
-transient retries after 2, 5, 10 and 20 seconds. A reconnect can advance a scheduled attempt.
-The worker checks the send window again after storage completes. Suspension cancels work and
-quarantines the queue. Delivery during OS suspension is never assumed.
+set. Closing a chat detaches its listener. While there is pending work, the worker listens to
+the same event hub as the UI. A normal send uses the verified match. A lost stream invalidates
+all pending grants. A network error or timeout on a send invalidates that recipient's grant.
+A scheduled or manual retry then needs a fresh match read. Neither a new text in the same queue
+nor a list read started before the interruption can restore that permission.
+
+On startup, foreground return and reconnection, the worker groups pending recipients without
+a grant into one [paginated lookup](docs/api.md#recovering-message-permissions). A recipient
+added during the read can join a later batch. The hub's initial state and duplicate connected
+notifications do not trigger extra reads. The worker checks the send window again after storage
+completes. A send already on the wire when the stream drops keeps its claim. Its acknowledgement
+can settle that message without granting permission for the next one.
+
+The [retry scheduler](lib/features/messaging/application/message_retry_scheduler.dart) gives
+each conversation four transient retries after 2, 5, 10 and 20 seconds. A reconnect can advance
+a scheduled send attempt, subject to verification. The worker owns a separate timer for the
+shared lookup. Its rate limit also applies to match list refreshes. Neither timer grants access.
 
 A global invalidation or local deadline hides affected drafts and cancels delivery until a fresh
 grant arrives. A definitive removal, denial or absence from the complete authoritative list purges
-the conversation. A partial page cannot prove absence. Sign-out purges all private drafts.
+the conversation. Suspension cancels work and quarantines the queue. Returning to the foreground
+rechecks any saved deadline. Sign-out purges private drafts. Cancelled reads cannot authorize
+a later session.
 
 New submissions stop at 128 outstanding messages per owner. The next text remains a draft
 and the chat reports a storage failure. A checkpoint above 512 KiB of UTF-8 JSON or containing a

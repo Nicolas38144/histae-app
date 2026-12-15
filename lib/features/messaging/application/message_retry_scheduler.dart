@@ -20,9 +20,26 @@ final class MessageRetryScheduler {
     _ => false,
   };
 
+  // Invalid or absent Retry-After uses the same steps, capped at 20s.
+  Duration nextDelay() {
+    final delay = Duration(
+      seconds: _delays[_attempt.clamp(0, _delays.length - 1)],
+    );
+    if (_attempt < _delays.length) _attempt++;
+    return delay;
+  }
+
+  void defer(Duration remaining) {
+    if (isActive) return;
+    // Keep platform timers in range. The owner checks the absolute deadline
+    // again on each wake-up, including after suspension.
+    const chunk = Duration(days: 1);
+    _timer = Timer(remaining > chunk ? chunk : remaining, onRetry);
+  }
+
   void schedule() {
     if (isActive || _attempt >= _delays.length) return;
-    _timer = Timer(Duration(seconds: _delays[_attempt++]), onRetry);
+    defer(nextDelay());
   }
 
   // Reconnection can bring a scheduled retry forward, without granting

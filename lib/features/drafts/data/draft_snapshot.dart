@@ -10,6 +10,7 @@ class DraftSnapshot {
     required Map<String, String> messages,
     required List<SavedAnswerDraft>? answers,
     List<MessageIntent> pending = const [],
+    this.lookupNotBefore,
   }) : messages = Map.unmodifiable(messages),
        answers = answers == null ? null : List.unmodifiable(answers),
        pending = List.unmodifiable(pending);
@@ -18,6 +19,7 @@ class DraftSnapshot {
   final Map<String, String> messages;
   final List<SavedAnswerDraft>? answers;
   final List<MessageIntent> pending;
+  final DateTime? lookupNotBefore;
 
   factory DraftSnapshot.decode(String raw) {
     final value = jsonDecode(raw);
@@ -47,6 +49,9 @@ class DraftSnapshot {
       owner: value['owner'] as String,
       messages: messages.cast<String, String>(),
       answers: answers,
+      lookupNotBefore: value['lookup_not_before'] == null
+          ? null
+          : wireTime(value['lookup_not_before']),
       pending:
           (value['pending'] == null
                   ? <dynamic>[]
@@ -60,6 +65,8 @@ class DraftSnapshot {
     'owner': owner,
     'messages': messages,
     'answers': answers?.map((answer) => answer.toJson()).toList(),
+    if (lookupNotBefore case final deadline?)
+      'lookup_not_before': deadline.toUtc().toIso8601String(),
     'pending': pending.map((intent) => intent.toJson()).toList(),
   });
 }

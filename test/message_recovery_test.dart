@@ -393,8 +393,8 @@ void main() {
     await c.activate();
     await c.openChat(testMatch);
     await c.send('Changement de réseau');
-    realtime.onState?.call(false, null);
-    realtime.onState?.call(true, null);
+    c.delivery.events.onState?.call(false, null);
+    c.delivery.events.onState?.call(true, null);
     await pumpEventQueue();
     expect(keys, hasLength(2));
     expect(keys.first, keys.last);
@@ -421,8 +421,8 @@ void main() {
       await c.openChat(testMatch);
       await c.send('Offline');
       for (var i = 0; i < 7; i++) {
-        realtime.onState?.call(false, null);
-        realtime.onState?.call(true, null);
+        c.delivery.events.onState?.call(false, null);
+        c.delivery.events.onState?.call(true, null);
         await pumpEventQueue();
       }
       expect(keys, hasLength(5));

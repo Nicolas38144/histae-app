@@ -391,13 +391,15 @@ class ApiClient {
 
   DateTime? _retryAt(String? value) {
     if (value == null) return null;
-    final seconds = int.tryParse(value);
-    if (seconds != null) {
-      if (seconds < 0) return null;
+    value = value.trim();
+    if (RegExp(r'^[0-9]+$').hasMatch(value)) {
+      final seconds = int.tryParse(value);
       // Do not permit an unusually large valid delay to enable early retry.
       final now = _now().toUtc();
       final latest = DateTime.utc(9999, 12, 31);
-      if (seconds > latest.difference(now).inSeconds) return latest;
+      if (seconds == null || seconds > latest.difference(now).inSeconds) {
+        return latest;
+      }
       return now.add(Duration(seconds: seconds));
     }
     return _httpDate(value);

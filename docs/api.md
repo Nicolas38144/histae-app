@@ -128,6 +128,35 @@ the status read after the write to confirm eligibility. `429 presence_update_lim
 uses the Feed's `distance_km` as an approximate upper distance between areas. Candidate coordinates
 and update times are private.
 
+## Recovering message permissions
+
+[lookupPending](../lib/features/matches/application/match_delivery.dart) requests fresh pages of
+`GET /api/matches/me` until it finds every pending recipient or reaches the last page. A failed
+page or a repeated cursor cannot prove that a match disappeared. A confirmed removal purges that
+queue. A failed lookup leaves the text and idempotency key in storage and blocks transmission.
+
+The response does not specify a per-match quota. The app treats a 429 on this list as a limit
+on the account's list endpoint. While messages are pending, both list pagination in the UI and
+the delivery worker observe the same deadline, regardless of which received the 429 first.
+This does not extend the limit to message POSTs with independent valid grants or to other accounts.
+
+[ApiClient](../lib/core/network/api_client.dart) converts decimal seconds or an HTTP date in
+`Retry-After` to an absolute deadline. Oversized decimal values saturate at the supported calendar
+limit. A missing, malformed, zero or past value uses delays of 2, 5, 10 and then 20 seconds
+for each further 429. A valid future deadline takes precedence over that sequence. One timer
+wakes at most a day into a long wait and rechecks the deadline before making a request.
+Neither reconnecting nor tapping retry shortens the wait.
+
+The optional UTC field `lookup_not_before` lives alongside pending messages in the local
+account checkpoint. Older snapshots have no deadline. Recovery after restart depends on a
+successful secure write and a correct device clock. No background execution is required.
+Network failures, timeouts, temporary server failures and invalidated reads with a live owner
+use bounded retries. Session changes and cancellations of the owner stop that work. A refusal
+or a malformed page does not start a retry loop.
+
+Access can still change between the read and the POST. The server must check permission on
+each send and deduplicate a repeated key after a lost response. See the [replay rules](#replay-boundaries).
+
 ## Synchronization limits
 
 Treat the event stream as an invalidation hint. A page cursor continues a list read. It does

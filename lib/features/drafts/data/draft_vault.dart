@@ -68,6 +68,7 @@ class SecureDraftVault implements DraftVault {
     if (base != null &&
         base['revision'] is String &&
         base['owner'] == next['owner'] &&
+        base['lookup_not_before'] == next['lookup_not_before'] &&
         jsonEncode(base['pending']) == jsonEncode(next['pending']) &&
         jsonEncode(base['answers']) == jsonEncode(next['answers'])) {
       final old = jsonObject(base['messages']),

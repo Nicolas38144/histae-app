@@ -54,8 +54,15 @@ final class MessageDelivery {
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now {
     events.onSignal = signal;
-    events.onState = (connected, _) {
-      if (connected) reconnect();
+    events.onState = (connected, failure) {
+      // The hub synchronously reports its initial state when we subscribe.
+      if (!_listening || !_enabled) return;
+      if (!connected) {
+        _connectionLost = true;
+        _invalidateGrants();
+      } else if (_connectionLost) {
+        reconnect();
+      }
     };
     drafts.session.addListener(_changed);
     _changed();
@@ -75,6 +82,33 @@ final class MessageDelivery {
   late final _retryLookup = MessageRetryScheduler(
     onRetry: () => unawaited(_recover(_scope)),
   );
+  bool _listening = false, _connectionLost = false;
+  int _revision = 0;
+  int get revision => _revision;
+
+  void _listen() {
+    if (_listening) return;
+    events.start();
+    _listening = true;
+  }
+
+  void _stop() {
+    _listening = false;
+    _connectionLost = false;
+    events.stop();
+    _debounce?.cancel();
+    _retryLookup.reset();
+    _recovering?.request.cancel();
+    _recovering = null;
+  }
+
+  void _invalidateGrants() {
+    _revision++;
+    _grants.clear();
+    _recovering?.request.cancel();
+    _recovering = null;
+  }
+
   Timer? _debounce;
   Duration _offset = Duration.zero;
   DateTime get _time => _now().toUtc().add(_offset);
@@ -106,9 +140,8 @@ final class MessageDelivery {
   }
 
   void _reset() {
-    events.stop();
-    _debounce?.cancel();
-    _retryLookup.reset();
+    _stop();
+    _revision++;
     _scope.cancel();
     _scope = RequestCancellation();
     _outbox.quarantine();
@@ -129,33 +162,94 @@ final class MessageDelivery {
     await _recover(scope);
   }
 
-  RequestCancellation? _recovering;
-  Future<void> _recover(RequestCancellation scope) async {
-    if (scope.isCancelled || !_enabled) return;
-    final ids = _outbox.pendingIds
-        .where((id) => !_grants.containsKey(id))
-        .toSet();
-    if (ids.isEmpty || identical(_recovering, scope)) return;
-    _recovering = scope;
-    events.start();
-    try {
-      final grants = await lookup(ids, scope);
-      if (scope.isCancelled) return;
-      _retryLookup.reset();
-      for (final grant in grants) {
-        ids.remove(grant.id);
-        if (!_grants.containsKey(grant.id)) authorize(grant);
-      }
-      for (final id in ids) {
-        if (!_grants.containsKey(id)) revoke(id);
-      }
-      resume();
-    } on ApiFailure catch (error) {
-      if (scope.isCancelled) return;
-      if (MessageRetryScheduler.isRecoverable(error)) _retryLookup.schedule();
-    } finally {
-      if (identical(_recovering, scope)) _recovering = null;
+  ({RequestCancellation request, Set<String> ids})? _recovering;
+
+  DateTime? get lookupRetryAt {
+    final until = _outbox.lookupNotBefore;
+    return until != null && until.isAfter(_now()) ? until : null;
+  }
+
+  // Both the list view and the worker can receive the first 429.
+  void deferLookup(DateTime? retryAt) {
+    if (!_enabled || _outbox.pendingIds.isEmpty) return;
+    final now = _now();
+    final until = retryAt != null && retryAt.isAfter(now)
+        ? retryAt
+        : now.add(_retryLookup.nextDelay());
+    _outbox.deferLookup(until);
+    _debounce?.cancel();
+    _recovering?.request.cancel();
+    _recovering = null;
+    _retryLookup.defer(until.difference(now));
+    unawaited(drafts.flush());
+  }
+
+  // The lookup is one paginated endpoint for the account, not one request
+  // per recipient. All triggers go through the same deadline and single flight.
+  Future<void> _recover(RequestCancellation scope, {String? retryId}) async {
+    if (scope.isCancelled ||
+        !_enabled ||
+        _recovering != null ||
+        _retryLookup.isActive) {
+      return;
     }
+    final ids = _outbox.pendingIds
+        .where((id) => !_grants.containsKey(id) && !_blocked.contains(id))
+        .toSet();
+    if (ids.isEmpty) return;
+    _listen();
+    if (lookupRetryAt case final until?) {
+      _retryLookup.defer(until.difference(_now()));
+      return;
+    }
+    final request = RequestCancellation.linked(scope);
+    _recovering = (request: request, ids: ids);
+    try {
+      // A late send failure can invalidate one recipient during pagination.
+      // Keep the lookup input stable while narrowing which results can apply.
+      final grants = await lookup(Set.unmodifiable(ids), request);
+      if (request.isCancelled) return;
+      _retryLookup.reset();
+      final found = {for (final grant in grants) grant.id: grant};
+      for (final id in ids.toList()) {
+        if (request.isCancelled) return;
+        if (!_outbox.pendingIds.contains(id) || _blocked.contains(id)) continue;
+        final grant = found[id];
+        if (grant == null) {
+          revoke(id);
+          continue;
+        }
+        _accept(grant);
+      }
+      if (request.isCancelled) return;
+      _resume(except: retryId);
+      // A new conversation can join while pagination is already in progress.
+      if (_outbox.pendingIds.any(
+        (id) =>
+            !ids.contains(id) &&
+            !_grants.containsKey(id) &&
+            _retries[id]?.isActive != true,
+      )) {
+        scheduleMicrotask(() => unawaited(_recover(scope)));
+      }
+    } on ApiFailure catch (error) {
+      if (request.isCancelled) return;
+      diagnose(DiagnosticArea.delivery, error.kind);
+      if (error.kind == ApiFailureKind.rateLimited) {
+        deferLookup(error.retryAt);
+      } else if (MessageRetryScheduler.isRecoverable(error) ||
+          error.kind == ApiFailureKind.cancelled) {
+        // A write can invalidate the list snapshot while this owner is still
+        // live. Lifecycle cancellations already returned above.
+        _retryLookup.schedule();
+      }
+      return;
+    } finally {
+      request.detach();
+      if (identical(_recovering?.request, request)) _recovering = null;
+    }
+    // A caller awaiting retry() waits for its own send, never for other chats.
+    if (retryId != null && !scope.isCancelled) await _deliver(retryId);
   }
 
   void updateServerTime(DateTime server) {
@@ -171,27 +265,49 @@ final class MessageDelivery {
       _scope.cancel();
       _scope = RequestCancellation();
       _outbox.quarantine();
-      _grants.clear();
+      _invalidateGrants();
       _debounce?.cancel();
-      if (_outbox.pendingIds.isNotEmpty) {
+      if (_outbox.pendingIds.isNotEmpty && !_retryLookup.isActive) {
         _debounce = Timer(
           const Duration(milliseconds: 300),
           () => unawaited(_recover(_scope)),
         );
       }
-    } else if (signal.type == 'connected') {
-      unawaited(_recover(_scope));
+    } else if (signal.type == 'connected' && _connectionLost) {
+      reconnect();
     }
   }
 
   void reconnect() {
-    for (final retry in _retries.values.toList()) {
-      retry.retryOnReconnect();
-    }
-    _retryLookup.retryOnReconnect();
+    if (!_enabled || _outbox.pendingIds.isEmpty) return;
+    _connectionLost = false;
+    if (_recovering != null) return;
+    _invalidateGrants();
+    // The hub publishes state before the connected frame. Wait for all views
+    // to invalidate their list snapshots, coalescing any further transitions.
+    final scope = _scope, revision = _revision;
+    scheduleMicrotask(() {
+      if (scope.isCancelled || _connectionLost || revision != _revision) return;
+      for (final retry in _retries.values.toList()) {
+        retry.retryOnReconnect();
+      }
+      unawaited(_recover(scope));
+    });
   }
 
-  void authorize(DeliveryGrant grant) {
+  void authorize(DeliveryGrant grant, {int? readRevision}) {
+    if (_outbox.pendingIds.contains(grant.id) &&
+        (readRevision != _revision ||
+            _recovering != null ||
+            _connectionLost ||
+            lookupRetryAt != null ||
+            _retryLookup.isActive)) {
+      return;
+    }
+    _accept(grant);
+  }
+
+  void _accept(DeliveryGrant grant) {
     final id = grant.id;
     if (!_enabled || _revoked.contains(id) || _blocked.contains(id)) return;
     if (!grant.allowsHistory(_time)) {
@@ -227,7 +343,7 @@ final class MessageDelivery {
     _grants.remove(id);
     _retries.remove(id)?.cancel();
     _limited.remove(id)?.cancel();
-    if (_outbox.pendingIds.isEmpty) events.stop();
+    if (_outbox.pendingIds.isEmpty) _stop();
   }
 
   bool _allowed(String id) =>
@@ -248,6 +364,13 @@ final class MessageDelivery {
         validateMessage(text) != null) {
       return;
     }
+    final queued = _outbox.pendingIds.contains(id);
+    final uncertain =
+        _connectionLost ||
+        _recovering != null ||
+        _retryLookup.isActive ||
+        lookupRetryAt != null ||
+        _debounce?.isActive == true;
     if (!_outbox.prepare(id, text)) {
       _updates.add(
         DeliveryUpdate(
@@ -258,11 +381,14 @@ final class MessageDelivery {
       return;
     }
     if (_outbox.pendingFor(id) == null) return;
-    _grants[id] = grant;
-    events.start();
-    if (_outbox.failureFor(id) != null || _outbox.sending(id)) {
+    if (!queued && !uncertain) _grants[id] = grant;
+    _listen();
+    if (!_grants.containsKey(id) ||
+        _outbox.failureFor(id) != null ||
+        _outbox.sending(id)) {
       _updates.add(DeliveryUpdate(id));
       final scope = _scope;
+      if (!queued && uncertain) unawaited(_recover(_scope));
       if (!await drafts.flush() && !scope.isCancelled) {
         _updates.add(
           DeliveryUpdate(
@@ -276,8 +402,11 @@ final class MessageDelivery {
     await _deliver(id);
   }
 
-  void resume() {
+  void resume() => _resume();
+
+  void _resume({String? except}) {
     for (final id in _grants.keys.toList()) {
+      if (id == except) continue;
       final error = _outbox.failureFor(id);
       if (error == null ||
           error.kind == ApiFailureKind.cancelled ||
@@ -292,12 +421,27 @@ final class MessageDelivery {
 
   Future<void> retry(String id) {
     _retries[id]?.reset();
-    return _deliver(id);
+    return _retrySend(id);
+  }
+
+  Future<void> _retrySend(String id) async {
+    if (!_enabled ||
+        _blocked.contains(id) ||
+        _limited.containsKey(id) ||
+        !_outbox.pendingIds.contains(id)) {
+      return;
+    }
+    if (!_grants.containsKey(id)) {
+      _outbox.clearFailure(id);
+      await _recover(_scope, retryId: id);
+    } else {
+      await _deliver(id);
+    }
   }
 
   void _schedule(String id) {
     (_retries[id] ??= MessageRetryScheduler(
-      onRetry: () => unawaited(_deliver(id)),
+      onRetry: () => unawaited(_retrySend(id)),
     )).schedule();
   }
 
@@ -339,6 +483,12 @@ final class MessageDelivery {
         } on ApiFailure catch (error) {
           if (scope.isCancelled) return;
           diagnose(DiagnosticArea.delivery, error.kind);
+          if (error.kind == ApiFailureKind.network ||
+              error.kind == ApiFailureKind.timeout) {
+            _revision++;
+            _recovering?.ids.remove(id);
+            _grants.remove(id);
+          }
           _outbox.fail(id, next, error);
           final denied = messagingDenied(error);
           if (denied) {
@@ -348,7 +498,7 @@ final class MessageDelivery {
                   until.isAfter(_now())) {
             _limited[id] = Timer(until.difference(_now()), () {
               _limited.remove(id);
-              unawaited(_deliver(id));
+              unawaited(_retrySend(id));
             });
           } else if (MessageRetryScheduler.isRecoverable(error)) {
             _schedule(id);

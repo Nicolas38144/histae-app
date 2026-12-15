@@ -41,7 +41,6 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     realtime.onState = (connected, _) {
       if (!active || !_realtimeEnabled) return;
       _realtimeConnected = connected;
-      if (connected) delivery.reconnect();
       _notify();
     };
   }
@@ -526,6 +525,28 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     });
   }
 
+  Future<MatchPage> _readPage(
+    RequestCancellation scope, {
+    String? cursor,
+    ReadPolicy policy = ReadPolicy.refresh,
+  }) async {
+    if (delivery.lookupRetryAt case final until?) {
+      throw ApiFailure(
+        ApiFailureKind.rateLimited,
+        statusCode: 429,
+        retryAt: until,
+      );
+    }
+    try {
+      return await repository.matches(scope, cursor: cursor, policy: policy);
+    } on ApiFailure catch (error) {
+      if (!scope.isCancelled && error.kind == ApiFailureKind.rateLimited) {
+        delivery.deferLookup(error.retryAt);
+      }
+      rethrow;
+    }
+  }
+
   Future<void> _refresh(
     ReadPolicy policy, {
     required bool background,
@@ -534,6 +555,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     final epoch = _epoch, chatEpoch = _chatEpoch;
     final languageRevision = session.localizationRevision;
     final photoChangeRevision = _photos.revision;
+    final deliveryRevision = delivery.revision;
     final recentOnly = background && !_fullHistory;
     _fullHistory = false;
     final previousBoundary = _items.lastOrNull;
@@ -559,11 +581,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
       var coversLoadedMatches = false;
       String? cursor;
       do {
-        final page = await repository.matches(
-          scope,
-          cursor: cursor,
-          policy: policy,
-        );
+        final page = await _readPage(scope, cursor: cursor, policy: policy);
         if (!_alive(epoch)) return;
         if (languageRevision != session.localizationRevision) {
           _dirty = true;
@@ -612,7 +630,10 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
         if (target == id) _notice = 'ended';
       }
       for (final item in items) {
-        delivery.authorize(permissionFor(repository, item));
+        delivery.authorize(
+          permissionFor(repository, item),
+          readRevision: deliveryRevision,
+        );
       }
       _photos.accept(items, serverNow, startedAt: photoChangeRevision);
       if (cursor == null) {
@@ -697,11 +718,12 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     final epoch = _epoch, revision = _listRevision;
     final languageRevision = session.localizationRevision;
     final cursor = listCursor;
+    final deliveryRevision = delivery.revision;
     _listLoading = true;
     _failure = null;
     _notify();
     try {
-      final page = await repository.matches(_scope, cursor: cursor);
+      final page = await _readPage(_scope, cursor: cursor);
       if (!_alive(epoch) || revision != _listRevision) return;
       if (page.cursor != null && page.cursor == cursor) {
         throw const ApiFailure(ApiFailureKind.invalidResponse);
@@ -720,7 +742,10 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
         if (!_removed.contains(item.id) &&
             !delivery.revoked(item.id) &&
             ids.add(item.id)) {
-          delivery.authorize(permissionFor(repository, item));
+          delivery.authorize(
+            permissionFor(repository, item),
+            readRevision: deliveryRevision,
+          );
           _items.add(item);
         }
       }

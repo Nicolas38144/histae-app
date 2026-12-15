@@ -47,9 +47,18 @@ class MessageOutbox {
   void authorize(String id) => _hidden.remove(id);
   bool get requiresVerification => _hidden.isNotEmpty;
 
+  DateTime? _lookupNotBefore;
+  DateTime? get lookupNotBefore => _lookupNotBefore;
+  void deferLookup(DateTime deadline) {
+    if (_lookupNotBefore?.isBefore(deadline) == false) return;
+    _lookupNotBefore = deadline;
+    onChanged?.call();
+  }
+
   DraftSnapshot snapshot(String owner, List<SavedAnswerDraft>? answers) =>
       DraftSnapshot(
         owner: owner,
+        lookupNotBefore: _pending.isEmpty ? null : _lookupNotBefore,
         messages: _drafts,
         answers: answers,
         pending: _pending.values.expand((items) => items).toList(),
@@ -93,6 +102,7 @@ class MessageOutbox {
   void restore(DraftSnapshot snapshot) {
     clear();
     _drafts.addAll(snapshot.messages);
+    _lookupNotBefore = snapshot.lookupNotBefore;
     _restorePending(snapshot.pending);
   }
 
@@ -147,6 +157,7 @@ class MessageOutbox {
 
   void clear() {
     quarantine();
+    _lookupNotBefore = null;
     _hidden.clear();
     _drafts.clear();
     _pending.clear();
