@@ -8,11 +8,12 @@ import 'package:histae_app/core/l10n/api_language.dart';
 import 'package:histae_app/core/l10n/locale_controller.dart';
 import 'package:histae_app/core/network/api_client.dart';
 import 'package:histae_app/core/network/api_failure.dart';
+import 'package:histae_app/features/auth/domain/authenticated_session.dart'
+    show ReplayPolicy;
 import 'package:histae_app/features/catalog/application/catalog_controller.dart';
 import 'package:histae_app/features/catalog/data/catalog_repository.dart';
 import 'package:histae_app/features/consents/domain/consent_state.dart';
 import 'package:histae_app/features/language/data/language_repository.dart';
-import 'package:histae_app/features/matches/application/matches_controller.dart';
 import 'package:histae_app/features/matches/data/matches_repository.dart';
 import 'package:histae_app/features/notifications/application/push_controller.dart';
 import 'package:histae_app/features/notifications/data/device_repository.dart';
@@ -99,7 +100,7 @@ void main() {
         'GET',
         '/api/language-probe',
         expectedStatus: 200,
-        replayAfterRefresh: true,
+        replay: ReplayPolicy.read,
       );
       expect(headers, ['it', 'it']);
     },
@@ -342,7 +343,7 @@ void main() {
     await session.establish(testTokens);
     final profile = ProfileController(ProfileRepository(session));
     addTearDown(profile.dispose);
-    final matches = MatchesController(
+    final matches = testMatches(
       MatchesRepository(session),
       realtime: QuietRealtime(session),
     );

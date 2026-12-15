@@ -26,14 +26,14 @@ class CaseworkRepository {
     Object? body,
     int expected = 200,
     Map<String, String>? query,
-    bool retryExpiredAccess = false,
+    ReplayPolicy replay = ReplayPolicy.never,
   }) => session.request(
     method,
     path,
     body: body,
     query: query,
     expectedStatus: expected,
-    replayAfterRefresh: method == 'GET' || retryExpiredAccess,
+    replay: method == 'GET' ? ReplayPolicy.read : replay,
     cancellation: _scope,
   );
 
@@ -98,7 +98,7 @@ class CaseworkRepository {
         _threadPath,
         body: {'message': message},
         expected: 204,
-        retryExpiredAccess: true,
+        replay: ReplayPolicy.beforeHandler,
       );
     } else {
       final created = jsonObject(
@@ -107,7 +107,7 @@ class CaseworkRepository {
           '/api/users/me/support-cases',
           body: {'category': category, 'message': message},
           expected: 201,
-          retryExpiredAccess: true,
+          replay: ReplayPolicy.beforeHandler,
         ),
       );
       serverId(created, 'id');
@@ -119,7 +119,7 @@ class CaseworkRepository {
       await _authenticated(
         'POST',
         '/api/users/me/erasure-receipt',
-        retryExpiredAccess: true,
+        replay: ReplayPolicy.beforeHandler,
       ),
     );
     final code = jsonString(answer, 'code');

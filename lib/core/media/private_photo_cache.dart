@@ -2,31 +2,116 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../diagnostics.dart';
 import '../network/api_failure.dart';
 import '../network/photo_url_policy.dart';
 import '../network/signed_photo_loader.dart';
 
 typedef PrivatePhotoAccess = ({String url, DateTime? readAt});
 
+/// Shared LRU and transfer slots. Keys and grant revocation stay cache-local.
+final class PrivatePhotoBudget {
+  PrivatePhotoBudget({
+    this.limit = 8 * 1024 * 1024,
+    DateTime Function()? now,
+    Duration Function()? elapsed,
+  }) : _now = now ?? DateTime.now,
+       _elapsed = elapsed ?? _timer();
+  static Duration Function() _timer() {
+    final watch = Stopwatch()..start();
+    return () => watch.elapsed;
+  }
+
+  final int limit;
+  final DateTime Function() _now;
+  final Duration Function() _elapsed;
+  final _issued = Expando<({Duration origin, int epoch})>();
+  int _epoch = 0;
+  void suspend() => _epoch++;
+  void remember(DateTime stamp) {
+    _issued[stamp] ??= (
+      origin: _elapsed() - _now().toUtc().difference(stamp),
+      epoch: _epoch,
+    );
+  }
+
+  bool fresh(DateTime? stamp) {
+    if (stamp == null) return false;
+    remember(stamp);
+    final grant = _issued[stamp]!;
+    final wallAge = _now().toUtc().difference(stamp);
+    final elapsed = _elapsed() - grant.origin;
+    return grant.epoch == _epoch &&
+        !elapsed.isNegative &&
+        elapsed < privatePhotoLifetime &&
+        !wallAge.isNegative &&
+        wallAge < privatePhotoLifetime;
+  }
+
+  final _lru = <_PhotoEntry, VoidCallback>{};
+  int _bytes = 0;
+  int get retainedBytes => _bytes;
+  void _retain(_PhotoEntry entry, VoidCallback evict) {
+    _lru[entry] = evict;
+    _bytes += entry.bytes;
+    if (_bytes > limit) diagnose(DiagnosticArea.photoBudget);
+    while (_bytes > limit && _lru.isNotEmpty) {
+      _lru.values.first();
+    }
+  }
+
+  void _touch(_PhotoEntry entry) {
+    final callback = _lru.remove(entry);
+    if (callback != null) _lru[entry] = callback;
+  }
+
+  void _release(_PhotoEntry entry) {
+    if (_lru.remove(entry) != null) _bytes -= entry.bytes;
+  }
+
+  // Bound compressed response buffers separately from the retained image LRU.
+  static const _parallelDownloads = 3;
+  int _downloading = 0;
+  final _waiting = <_PhotoLoad>{};
+
+  bool _queue(_PhotoLoad task) {
+    if (_downloading < _parallelDownloads) {
+      _downloading++;
+      return false;
+    }
+    _waiting.add(task);
+    return true;
+  }
+
+  void _complete() {
+    if (_waiting.isEmpty) {
+      _downloading--;
+      return;
+    }
+    final next = _waiting.first;
+    _waiting.remove(next);
+    next.slot.complete(true);
+  }
+}
+
 /// Foreground-only memory for private photos, owned by a session controller or view.
 class PrivatePhotoCache with WidgetsBindingObserver {
   PrivatePhotoCache({
+    PrivatePhotoBudget? budget,
     this.maxEntries = 48,
     this.maxBytes = 8 * 1024 * 1024,
     this.photoUrls = const PhotoUrlPolicy(),
-  }) : assert(maxEntries >= 0),
+  }) : budget = budget ?? PrivatePhotoBudget(limit: maxBytes),
+       assert(maxEntries >= 0),
        assert(maxBytes >= 0);
 
+  final PrivatePhotoBudget budget;
   final int maxEntries, maxBytes;
   final PhotoUrlPolicy photoUrls;
   final _entries = <String, _PhotoEntry>{};
   final _pending = <String, _PhotoLoad>{};
   final _renewals = <Object, ({String key, String resource})>{};
   int _bytes = 0;
-  // Bound compressed response buffers separately from the retained image LRU.
-  static const _parallelDownloads = 3;
-  int _downloading = 0;
-  final _waiting = <_PhotoLoad>{};
   bool _observing = false, _disposed = false;
 
   bool get _foreground =>
@@ -51,6 +136,7 @@ class PrivatePhotoCache with WidgetsBindingObserver {
     }
     _entries.remove(key);
     _entries[key] = entry;
+    budget._touch(entry);
     return entry.image;
   }
 
@@ -95,7 +181,7 @@ class PrivatePhotoCache with WidgetsBindingObserver {
 
     final access = readAccess();
     if (access == null) return null;
-    if (_fresh(access.readAt)) {
+    if (budget.fresh(access.readAt)) {
       try {
         return await download(access.url);
       } on ApiFailure catch (error) {
@@ -122,14 +208,10 @@ class PrivatePhotoCache with WidgetsBindingObserver {
     }
     final renewed = readAccess();
     if (renewed == null) return null;
-    if (!_fresh(renewed.readAt)) throw const ApiFailure(ApiFailureKind.expired);
+    if (!budget.fresh(renewed.readAt)) {
+      throw const ApiFailure(ApiFailureKind.expired);
+    }
     return download(renewed.url);
-  }
-
-  bool _fresh(DateTime? readAt) {
-    if (readAt == null) return false;
-    final age = DateTime.now().toUtc().difference(readAt);
-    return !age.isNegative && age < privatePhotoLifetime;
   }
 
   @override
@@ -141,13 +223,8 @@ class PrivatePhotoCache with WidgetsBindingObserver {
     String url,
     PhotoClientFactory? photoClient,
   ) async {
-    if (_downloading >= _parallelDownloads) {
-      _waiting.add(task);
-      if (!await task.slot.future) {
-        throw const ApiFailure(ApiFailureKind.cancelled);
-      }
-    } else {
-      _downloading++;
+    if (budget._queue(task) && !await task.slot.future) {
+      throw const ApiFailure(ApiFailureKind.cancelled);
     }
     try {
       if (_disposed || !_foreground || !identical(_pending[key], task)) {
@@ -173,6 +250,7 @@ class PrivatePhotoCache with WidgetsBindingObserver {
       if (cost <= maxBytes && maxEntries > 0) {
         _entries[key] = _PhotoEntry(task.resource, task.width, image, cost);
         _bytes += cost;
+        budget._retain(_entries[key]!, () => _evict(key));
         while (_entries.length > maxEntries || _bytes > maxBytes) {
           _evict(_entries.keys.first);
         }
@@ -180,19 +258,14 @@ class PrivatePhotoCache with WidgetsBindingObserver {
       return image;
     } finally {
       if (identical(_pending[key], task)) _pending.remove(key);
-      if (_waiting.isEmpty) {
-        _downloading--;
-      } else {
-        final next = _waiting.first;
-        _waiting.remove(next);
-        next.slot.complete(true);
-      }
+      budget._complete();
     }
   }
 
   void _evict(String key) {
     final entry = _entries.remove(key);
     if (entry == null) return;
+    budget._release(entry);
     _bytes -= entry.bytes;
     unawaited(entry.image.evict());
   }
@@ -201,7 +274,7 @@ class PrivatePhotoCache with WidgetsBindingObserver {
     _renewals.removeWhere((_, grant) => grant.key == key);
     final task = _pending.remove(key);
     if (task != null) {
-      if (_waiting.remove(task)) task.slot.complete(false);
+      if (budget._waiting.remove(task)) task.slot.complete(false);
       task.request?.cancel();
     }
     _evict(key);

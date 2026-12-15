@@ -17,6 +17,7 @@ import 'package:histae_app/features/registration/presentation/registration_prefe
 import 'support/auth_fixture.dart';
 import 'support/profile_fixture.dart';
 import 'support/registration_fixture.dart';
+import 'support/session_scope_fixture.dart';
 
 Future<RegistrationController> prepared(RegistrationFixture fixture) async {
   final session = testSession(fixture.handle);
@@ -280,7 +281,9 @@ void main() {
     (tester) async {
       final fixture = RegistrationFixture();
       final session = testSession(fixture.handle);
-      await tester.pumpWidget(HistaeApp(sessionController: session));
+      await tester.pumpWidget(
+        HistaeApp(repositories: testScope(session), sessionController: session),
+      );
       await tester.pumpAndSettle();
       await tapVisible(tester, find.text('Créer mon compte'));
       expect(find.byKey(const Key('phone')), findsNothing);

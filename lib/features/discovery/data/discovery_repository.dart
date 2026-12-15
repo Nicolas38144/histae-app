@@ -57,7 +57,7 @@ final class ApiDiscoveryRepository implements DiscoveryRepository {
       body: body,
       query: query,
       expectedStatus: status,
-      replayAfterRefresh: true,
+      replay: method == 'GET' ? ReplayPolicy.read : ReplayPolicy.beforeHandler,
       cancellation: scope,
       onServerDate: onServerDate,
     ),

@@ -5,7 +5,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/app.dart';
-import 'package:histae_app/app/session_repositories.dart';
 import 'package:histae_app/app/theme.dart';
 import 'package:histae_app/core/network/api_client.dart';
 import 'package:histae_app/core/network/read_snapshots.dart';
@@ -16,7 +15,6 @@ import 'package:histae_app/features/billing/application/billing_controller.dart'
 import 'package:histae_app/features/billing/data/billing_repository.dart';
 import 'package:histae_app/features/continuation/presentation/partner_photo.dart';
 import 'package:histae_app/features/discovery/data/discovery_models.dart';
-import 'package:histae_app/features/matches/application/matches_controller.dart';
 import 'package:histae_app/features/matches/data/matches_repository.dart';
 import 'package:histae_app/features/matches/presentation/chat_page.dart';
 import 'package:histae_app/features/notifications/application/push_controller.dart';
@@ -33,6 +31,7 @@ import 'support/discovery_fixture.dart';
 import 'support/matches_fixture.dart';
 import 'support/notifications_fixture.dart';
 import 'support/privacy_fixture.dart';
+import 'support/session_scope_fixture.dart';
 
 void main() {
   setUpAll(() => initializeDateFormatting('fr'));
@@ -110,10 +109,7 @@ void main() {
         vault,
         appVersion: () async => '1.0',
       );
-      final repositories = SessionRepositories(
-        session,
-        devices: push.repository,
-      );
+      final repositories = testScope(session, devices: push.repository);
       final billing = BillingController(
         BillingRepository(session),
         testBillingConfig,
@@ -168,7 +164,7 @@ void main() {
         return defaultNotificationsResponse(r);
       });
       await session.establish(testTokens);
-      final repositories = SessionRepositories(session);
+      final repositories = testScope(session);
       final scope = RequestCancellation();
       Future<Object?> read() =>
           repositories.devices.list(scope, policy: ReadPolicy.cached);
@@ -213,7 +209,7 @@ void main() {
         return defaultMatchesResponse(r);
       });
       await session.establish(testTokens);
-      final repositories = SessionRepositories(session);
+      final repositories = testScope(session);
       final scope = RequestCancellation();
       expect(
         await repositories.privacy.blocks(scope, policy: ReadPolicy.cached),
@@ -259,7 +255,7 @@ void main() {
         return defaultMatchesResponse(r);
       });
       await session.establish(testTokens);
-      final c = MatchesController(
+      final c = testMatches(
         MatchesRepository(session),
         realtime: QuietRealtime(session),
       );

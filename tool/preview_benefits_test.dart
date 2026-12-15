@@ -19,6 +19,7 @@ import '../test/support/continuation_fixture.dart';
 import '../test/support/matches_fixture.dart';
 import '../test/support/rewarded_video_fixture.dart';
 import '../test/support/scrolling.dart';
+import '../test/support/session_scope_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -89,6 +90,7 @@ void main() {
       RepaintBoundary(
         key: frame,
         child: HistaeApp(
+          repositories: testScope(session),
           sessionController: session,
           billingController: billing,
           rewardedVideoGateway: FakeRewardedVideoGateway(),

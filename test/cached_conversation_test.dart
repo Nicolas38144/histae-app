@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/core/realtime/realtime_client.dart';
-import 'package:histae_app/features/matches/application/matches_controller.dart';
 import 'package:histae_app/features/matches/data/matches_repository.dart';
 
 import 'support/auth_fixture.dart';
@@ -19,10 +18,7 @@ void main() {
       addTearDown(session.dispose);
       await session.establish(testTokens);
       final realtime = QuietRealtime(session);
-      final c = MatchesController(
-        MatchesRepository(session),
-        realtime: realtime,
-      );
+      final c = testMatches(MatchesRepository(session), realtime: realtime);
       addTearDown(c.dispose);
       await c.activate();
       await c.openChat(testMatch);
@@ -70,10 +66,7 @@ void main() {
       addTearDown(session.dispose);
       await session.establish(testTokens);
       final realtime = QuietRealtime(session);
-      final c = MatchesController(
-        MatchesRepository(session),
-        realtime: realtime,
-      );
+      final c = testMatches(MatchesRepository(session), realtime: realtime);
       addTearDown(c.dispose);
       await c.activate();
       await c.openChat(testMatch);

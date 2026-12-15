@@ -41,7 +41,7 @@ void main() {
       });
       addTearDown(session.dispose);
       await session.establish(testTokens);
-      final c = MatchesController(
+      final c = testMatches(
         MatchesRepository(session),
         realtime: QuietRealtime(session),
       );
@@ -112,7 +112,7 @@ void main() {
     });
     addTearDown(session.dispose);
     await session.establish(testTokens);
-    final c = MatchesController(
+    final c = testMatches(
       MatchesRepository(session),
       realtime: QuietRealtime(session),
     );
@@ -240,10 +240,7 @@ void main() {
       addTearDown(session.dispose);
       await session.establish(testTokens);
       final realtime = QuietRealtime(session);
-      final c = MatchesController(
-        MatchesRepository(session),
-        realtime: realtime,
-      );
+      final c = testMatches(MatchesRepository(session), realtime: realtime);
       addTearDown(c.dispose);
 
       Finder photo(String id) => find.descendant(

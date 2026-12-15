@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:histae_app/app/main_shell.dart';
 import 'package:histae_app/app/theme.dart';
 import 'package:histae_app/core/l10n/app_strings.dart';
 import 'package:histae_app/core/l10n/generated/app_messages.dart';
@@ -25,6 +24,7 @@ import 'support/continuation_fixture.dart';
 import 'support/discovery_fixture.dart';
 import 'support/matches_fixture.dart';
 import 'support/profile_fixture.dart';
+import 'support/session_scope_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -343,7 +343,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: histaeTheme(Brightness.dark),
-          home: MainShell(session: env.session),
+          home: testShell(env.session),
         ),
       );
       await tester.pumpAndSettle();

@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/theme.dart';
 import 'package:histae_app/core/l10n/generated/app_messages.dart';
 import 'package:histae_app/core/realtime/realtime_client.dart';
-import 'package:histae_app/features/matches/application/matches_controller.dart';
 import 'package:histae_app/features/matches/data/match_models.dart';
 import 'package:histae_app/features/matches/data/matches_repository.dart';
 import 'package:histae_app/features/matches/presentation/chat_page.dart';
@@ -62,7 +61,7 @@ void main() {
         return defaultMatchesResponse(r);
       });
       await session.establish(testTokens);
-      final c = MatchesController(
+      final c = testMatches(
         MatchesRepository(session),
         realtime: QuietRealtime(session),
       );
@@ -134,7 +133,7 @@ void main() {
         return defaultMatchesResponse(r);
       });
       await session.establish(testTokens);
-      final c = MatchesController(
+      final c = testMatches(
         MatchesRepository(session),
         realtime: QuietRealtime(session),
       );
@@ -287,7 +286,7 @@ void main() {
       return defaultMatchesResponse(r);
     });
     await session.establish(testTokens);
-    final c = MatchesController(
+    final c = testMatches(
       MatchesRepository(session),
       realtime: QuietRealtime(session),
     );
@@ -328,7 +327,7 @@ void main() {
       });
       addTearDown(session.dispose);
       await session.establish(testTokens);
-      final c = MatchesController(
+      final c = testMatches(
         MatchesRepository(session),
         realtime: QuietRealtime(session),
       );
@@ -381,10 +380,7 @@ void main() {
       addTearDown(session.dispose);
       await session.establish(testTokens);
       final realtime = QuietRealtime(session);
-      final c = MatchesController(
-        MatchesRepository(session),
-        realtime: realtime,
-      );
+      final c = testMatches(MatchesRepository(session), realtime: realtime);
       addTearDown(c.dispose);
       await c.activate();
       await c.openChat(testMatch);

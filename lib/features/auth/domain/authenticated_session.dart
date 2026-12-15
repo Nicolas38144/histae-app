@@ -41,11 +41,19 @@ abstract interface class SessionReader implements Listenable {
   bool get isSynchronizing;
 
   int get retrySeconds;
-
-  Future<void> synchronize();
 }
 
-abstract interface class SessionApi implements SessionReader, EventSource {
+enum ReplayPolicy {
+  read,
+  idempotentWrite,
+  keyedWrite,
+  // The endpoint rejects expired access before running its handler.
+  beforeHandler,
+  never,
+}
+
+abstract interface class SessionApi implements SessionReader {
+  Future<void> synchronize();
   Future<Object?> publicJson(String path, {RequestCancellation? cancellation});
 
   Future<Object?> request(
@@ -57,7 +65,7 @@ abstract interface class SessionApi implements SessionReader, EventSource {
     UploadPart? upload,
     String? idempotencyKey,
     required int expectedStatus,
-    required bool replayAfterRefresh,
+    required ReplayPolicy replay,
     RequestCancellation? cancellation,
     void Function(DateTime)? onServerDate,
   });
@@ -72,7 +80,7 @@ abstract interface class ConsentSession implements SessionReader {
 }
 
 abstract interface class AuthenticatedSession
-    implements SessionApi, ConsentSession {
+    implements SessionApi, ConsentSession, EventSource {
   Future<void> logout();
 
   Future<void> eraseAccount(String confirmationToken);

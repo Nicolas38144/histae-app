@@ -17,6 +17,7 @@ import 'support/continuation_fixture.dart';
 import 'support/discovery_fixture.dart';
 import 'support/profile_fixture.dart';
 import 'support/scrolling.dart';
+import 'support/session_scope_fixture.dart';
 
 void main() {
   testWidgets('a missing locked sex leads to a privacy correction request', (
@@ -47,7 +48,9 @@ void main() {
       return defaultContinuationResponse(r);
     });
     await session.establish(testTokens);
-    await tester.pumpWidget(HistaeApp(sessionController: session));
+    await tester.pumpWidget(
+      HistaeApp(repositories: testScope(session), sessionController: session),
+    );
     await tester.pumpAndSettle();
     final correction = find.text('Demander une correction');
     await tester.scrollUntilVisible(
@@ -138,7 +141,9 @@ void main() {
         return defaultContinuationResponse(r);
       });
       await session.establish(testTokens);
-      await tester.pumpWidget(HistaeApp(sessionController: session));
+      await tester.pumpWidget(
+        HistaeApp(repositories: testScope(session), sessionController: session),
+      );
       await tester.pumpAndSettle();
       expect(find.byType(FeedProfileCard), findsOneWidget);
       await tester.tap(find.byKey(const Key('main-tab-profile')));

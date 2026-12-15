@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import '../../../core/network/json_fields.dart';
-import '../../matches/data/match_models.dart';
+import 'message_intent.dart';
 import 'saved_answer_draft.dart';
 
 class DraftSnapshot {

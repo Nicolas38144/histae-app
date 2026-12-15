@@ -1,7 +1,7 @@
 import '../../../core/network/api_failure.dart';
 import '../../../core/network/request_cancellation.dart';
-import '../../matches/data/match_models.dart';
 import '../data/draft_snapshot.dart';
+import '../data/message_intent.dart';
 import '../data/saved_answer_draft.dart';
 
 /// Drafts and immutable send intentions are restored from the account's vault.
@@ -23,6 +23,8 @@ class MessageOutbox {
     _deliveries[id] = scope;
     return scope;
   }
+
+  bool sending(String? id) => _deliveries.containsKey(id);
 
   void release(String id, RequestCancellation scope) {
     if (identical(_deliveries[id], scope)) _deliveries.remove(id);
@@ -94,13 +96,19 @@ class MessageOutbox {
     _restorePending(snapshot.pending);
   }
 
-  void prepare(String id, String text) {
-    if (_hidden.contains(id)) return;
+  static const maxPending = 128;
+  bool prepare(String id, String text) {
+    if (_hidden.contains(id) ||
+        _pending.values.fold<int>(0, (n, items) => n + items.length) >=
+            maxPending) {
+      return false;
+    }
     final intent = MessageIntent(id, text);
     (_pending[id] ??= []).add(intent);
     _drafts.remove(id);
     // Once submitted, a message must never return as a new sendable draft.
     onChanged?.call();
+    return true;
   }
 
   void _restorePending(List<MessageIntent> values) {

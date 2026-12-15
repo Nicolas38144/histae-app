@@ -16,6 +16,7 @@ import 'support/auth_fixture.dart';
 import 'support/matches_fixture.dart';
 import 'support/notifications_fixture.dart';
 import 'support/privacy_fixture.dart';
+import 'support/session_scope_fixture.dart';
 
 void main() {
   testWidgets('casework push opens only the authenticated dossier', (
@@ -96,6 +97,7 @@ void main() {
     final push = PushController(DeviceRepository(session), gateway, vault);
     await tester.pumpWidget(
       HistaeApp(
+        repositories: testScope(session, devices: push.repository),
         sessionController: session,
         pushController: push,
         privacyExportStore: PreviewExportStore(),
@@ -205,6 +207,7 @@ void main() {
       );
       await tester.pumpWidget(
         HistaeApp(
+          repositories: testScope(session, devices: push.repository),
           sessionController: session,
           pushController: push,
           privacyExportStore: PreviewExportStore(),
@@ -276,7 +279,11 @@ void main() {
         appVersion: () async => '1.0',
       );
       await tester.pumpWidget(
-        HistaeApp(sessionController: session, pushController: push),
+        HistaeApp(
+          repositories: testScope(session, devices: push.repository),
+          sessionController: session,
+          pushController: push,
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.byType(MatchesPage), findsOneWidget);

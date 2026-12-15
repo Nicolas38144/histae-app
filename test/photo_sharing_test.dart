@@ -7,7 +7,6 @@ import 'package:histae_app/app/app.dart';
 import 'package:histae_app/core/l10n/locale_controller.dart';
 import 'package:histae_app/features/discovery/presentation/discovery_status_sections.dart';
 import 'package:histae_app/features/discovery/presentation/feed_profile_card.dart';
-import 'package:histae_app/features/matches/application/matches_controller.dart';
 import 'package:histae_app/features/matches/data/matches_repository.dart';
 import 'package:histae_app/features/matches/presentation/match_photo_avatar.dart';
 import 'package:histae_app/features/profile/presentation/photo_page.dart';
@@ -21,6 +20,7 @@ import 'support/matches_fixture.dart';
 import 'support/photo_crop_fixture.dart';
 import 'support/profile_fixture.dart';
 import 'support/scrolling.dart';
+import 'support/session_scope_fixture.dart';
 
 void main() {
   testWidgets(
@@ -57,7 +57,11 @@ void main() {
       final locale = LocaleController();
       await locale.select('fr');
       await tester.pumpWidget(
-        HistaeApp(sessionController: session, localeController: locale),
+        HistaeApp(
+          repositories: testScope(session),
+          sessionController: session,
+          localeController: locale,
+        ),
       );
       await tester.pumpAndSettle();
       final initialReads = statusReads;
@@ -158,7 +162,7 @@ void main() {
     });
     addTearDown(session.dispose);
     await session.establish(testTokens);
-    final matches = MatchesController(
+    final matches = testMatches(
       MatchesRepository(session),
       realtime: QuietRealtime(session),
     );

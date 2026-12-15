@@ -19,6 +19,7 @@ import 'support/catalog_fixture.dart';
 import 'support/continuation_fixture.dart';
 import 'support/matches_fixture.dart';
 import 'support/scrolling.dart';
+import 'support/session_scope_fixture.dart';
 
 Future<void> subscriptionUpdated(WidgetTester tester) {
   final c = tester
@@ -65,6 +66,7 @@ Future<void> mountBenefits(
   );
   await tester.pumpWidget(
     HistaeApp(
+      repositories: testScope(session),
       sessionController: session,
       billingController: billing,
       catalogRepository: catalog,

@@ -11,7 +11,6 @@ import 'package:histae_app/features/help/application/help_controller.dart';
 import 'package:histae_app/features/help/data/feed_guide_store.dart';
 import 'package:histae_app/features/help/presentation/help_page.dart';
 import 'package:histae_app/features/help/presentation/help_scope.dart';
-import 'package:histae_app/features/matches/application/matches_controller.dart';
 import 'package:histae_app/features/matches/data/matches_repository.dart';
 import 'package:histae_app/features/matches/presentation/match_preview_card.dart';
 import 'package:histae_app/features/matches/presentation/matches_page.dart';
@@ -87,7 +86,7 @@ void main() {
       });
       addTearDown(session.dispose);
       await session.establish(testTokens);
-      final matches = MatchesController(
+      final matches = testMatches(
         MatchesRepository(session),
         realtime: QuietRealtime(session),
       );

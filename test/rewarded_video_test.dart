@@ -12,7 +12,6 @@ import 'package:histae_app/features/continuation/data/continuation_models.dart';
 import 'package:histae_app/features/continuation/data/rewarded_video_gateway.dart';
 import 'package:histae_app/features/continuation/presentation/credits_page.dart';
 import 'package:histae_app/features/continuation/presentation/rewarded_video_scope.dart';
-import 'package:histae_app/features/matches/application/matches_controller.dart';
 import 'package:histae_app/features/matches/data/matches_repository.dart';
 import 'package:http/http.dart' as http;
 
@@ -21,6 +20,7 @@ import 'support/continuation_fixture.dart';
 import 'support/matches_fixture.dart';
 import 'support/rewarded_video_fixture.dart';
 import 'support/scrolling.dart';
+import 'support/session_scope_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -49,7 +49,7 @@ void main() {
     });
     addTearDown(session.dispose);
     await session.establish(testTokens);
-    final access = MatchesController(
+    final access = testMatches(
       MatchesRepository(session),
       realtime: QuietRealtime(session),
     );
@@ -113,7 +113,7 @@ void main() {
       });
       addTearDown(session.dispose);
       await session.establish(testTokens);
-      final access = MatchesController(
+      final access = testMatches(
         MatchesRepository(session),
         realtime: QuietRealtime(session),
       );
@@ -182,7 +182,7 @@ void main() {
     });
     addTearDown(session.dispose);
     await session.establish(testTokens);
-    final access = MatchesController(
+    final access = testMatches(
       MatchesRepository(session),
       realtime: QuietRealtime(session),
     );
@@ -233,7 +233,7 @@ void main() {
     });
     addTearDown(session.dispose);
     await session.establish(testTokens);
-    final access = MatchesController(
+    final access = testMatches(
       MatchesRepository(session),
       realtime: QuietRealtime(session),
     );
@@ -276,7 +276,7 @@ void main() {
         });
         addTearDown(session.dispose);
         await session.establish(testTokens);
-        final access = MatchesController(
+        final access = testMatches(
           MatchesRepository(session),
           realtime: QuietRealtime(session),
         );
@@ -368,7 +368,11 @@ void main() {
         final gateway = FakeRewardedVideoGateway();
         gateway.video.showGate = Completer<bool>();
         await tester.pumpWidget(
-          HistaeApp(sessionController: session, rewardedVideoGateway: gateway),
+          HistaeApp(
+            repositories: testScope(session),
+            sessionController: session,
+            rewardedVideoGateway: gateway,
+          ),
         );
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(Key('main-tab-$entry')));

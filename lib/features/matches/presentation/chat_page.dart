@@ -124,7 +124,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       _scheduleRead();
       _ensureContinuation();
     } else {
-      unawaited(c.drafts?.flush());
+      unawaited(c.drafts.flush());
     }
   }
 
@@ -307,7 +307,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    unawaited(c.drafts?.flush());
+    unawaited(c.drafts.flush());
     WidgetsBinding.instance.removeObserver(this);
     _readTimer?.cancel();
     c.removeListener(_changed);

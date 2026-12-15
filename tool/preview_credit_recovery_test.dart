@@ -20,7 +20,6 @@ import 'package:histae_app/features/catalog/data/catalog_repository.dart';
 import 'package:histae_app/features/catalog/presentation/subscription_plan_carousel.dart';
 import 'package:histae_app/features/continuation/presentation/credits_page.dart';
 import 'package:histae_app/features/continuation/presentation/rewarded_video_scope.dart';
-import 'package:histae_app/features/matches/application/matches_controller.dart';
 import 'package:histae_app/features/matches/data/matches_repository.dart';
 import 'package:histae_app/features/matches/presentation/matches_page.dart';
 import 'package:http/http.dart' as http;
@@ -92,7 +91,7 @@ void main() {
       };
     });
     await session.establish(testTokens);
-    final matches = MatchesController(
+    final matches = testMatches(
       MatchesRepository(session),
       realtime: QuietRealtime(session),
     );

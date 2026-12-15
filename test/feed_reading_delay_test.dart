@@ -8,6 +8,7 @@ import 'package:histae_app/features/discovery/presentation/feed_profile_transiti
 import 'support/auth_fixture.dart';
 import 'support/continuation_fixture.dart';
 import 'support/discovery_fixture.dart';
+import 'support/session_scope_fixture.dart';
 
 FeedProfile _profile(String id) => FeedProfile.fromJson({
   ...candidateJson(id, bio: null),
@@ -142,7 +143,9 @@ void main() {
         return defaultContinuationResponse(request);
       });
       await session.establish(testTokens);
-      await tester.pumpWidget(HistaeApp(sessionController: session));
+      await tester.pumpWidget(
+        HistaeApp(repositories: testScope(session), sessionController: session),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Léa, 27'), findsOneWidget);
       final scroll = find.byKey(const Key('feed-profile-scroll'));

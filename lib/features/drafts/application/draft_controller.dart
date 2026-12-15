@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -92,6 +93,9 @@ class DraftController extends ChangeNotifier {
           } else {
             if (!_alive(epoch)) return;
             outbox.restore(value);
+            for (final id in outbox.pendingIds) {
+              outbox.quarantineMatch(id);
+            }
             _savedRevision = _revision;
             _answers = value.answers;
           }
@@ -111,8 +115,24 @@ class DraftController extends ChangeNotifier {
   }
 
   void setMessage(String id, String? text) {
-    if (!loaded || _owner == null) return;
-    outbox.setDraft(id, text);
+    if (_disposed || _owner == null) return;
+    if (loaded) {
+      outbox.setDraft(id, text);
+      return;
+    }
+    // A user edit arriving during restore must win over the checkpoint.
+    final epoch = _epoch;
+    final key = session.resourceKey;
+    unawaited(
+      ready.then((_) {
+        if (_alive(epoch) &&
+            loaded &&
+            key == session.resourceKey &&
+            session.phase == SessionPhase.ready) {
+          outbox.setDraft(id, text);
+        }
+      }),
+    );
   }
 
   void setAnswers(List<SavedAnswerDraft>? values) {
@@ -132,6 +152,9 @@ class DraftController extends ChangeNotifier {
     _notify();
   }
 
+  // Never truncate an old intent. Reject an oversized checkpoint before I/O.
+  static const maxSnapshotBytes = 512 * 1024;
+  static const maxDraftRunes = 2000;
   Future<bool> flush() {
     _debounce?.cancel();
     if (!loaded || _owner == null || _disposed) return Future.value(false);
@@ -151,6 +174,13 @@ class DraftController extends ChangeNotifier {
           ? null
           : snapshot.encode();
       try {
+        if (value != null &&
+            (utf8.encode(value).length > maxSnapshotBytes ||
+                snapshot.messages.values.any(
+                  (text) => text.runes.length > maxDraftRunes,
+                ))) {
+          throw const FormatException();
+        }
         await vault.write(value);
         if (_epoch != epoch || _owner == null) return false;
         _savedRevision = revision;

@@ -1,23 +1,22 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/painting.dart';
 
 import '../../../core/media/private_photo_cache.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../core/network/read_snapshots.dart';
 import '../../../core/network/retry_after.dart';
-import '../../../core/network/signed_photo_loader.dart';
 import '../../auth/domain/authenticated_session.dart';
 import '../../consents/domain/consent_state.dart';
 import '../../drafts/application/draft_controller.dart';
 import '../data/profile_models.dart';
 import '../data/profile_repository.dart';
 import 'profile_feed_preview.dart';
+import 'profile_photos.dart';
 
 class ProfileController extends ChangeNotifier {
-  ProfileController(this.repository, {this.drafts}) {
+  ProfileController(this.repository, {this.drafts, this.photoBudget}) {
     _key = session.resourceKey;
     _localeRevision = session.localizationRevision;
     session.addListener(_sessionChanged);
@@ -26,10 +25,9 @@ class ProfileController extends ChangeNotifier {
   final DraftController? drafts;
   static const ownerPreviewPhotoKey = 'owner-preview';
   static const ownerPreviewPhotoWidth = 640;
-  late final ownerPreviewPhotos = PrivatePhotoCache(
-    maxEntries: 1,
-    photoUrls: session.photoUrls,
-  );
+  final PrivatePhotoBudget? photoBudget;
+  late final _photos = ProfilePhotos(session.photoUrls, photoBudget);
+  PrivatePhotoCache get ownerPreviewPhotos => _photos.cache;
 
   SessionApi get session => repository.session;
   OwnerProfile? _profile;
@@ -58,18 +56,15 @@ class ProfileController extends ChangeNotifier {
       if (!_disposed) notifyListeners();
     },
   );
-  int _photoRevision = 0;
-  int get photoRevision => _photoRevision;
+  int get photoRevision => _photos.revision;
   int _discoveryDetailsRevision = 0;
   int get discoveryDetailsRevision => _discoveryDetailsRevision;
   bool _discoveryDetailsConfirmed = false;
   bool get discoveryDetailsConfirmed => _discoveryDetailsConfirmed;
-  PhotoIntent? _photoIntent;
-  PhotoIntent? get photoIntent => _photoIntent;
-  DateTime? _photoReadAt;
-  DateTime? get photoReadAt => _photoReadAt;
+  PhotoIntent? get photoIntent => _photos.intent;
+  DateTime? get photoReadAt => _photos.readAt;
   @visibleForTesting
-  set photoReadAt(DateTime? value) => _photoReadAt = value;
+  set photoReadAt(DateTime? value) => _photos.readAt = value;
 
   bool get sensitiveAllowed =>
       session.consents?.consents.any(
@@ -112,15 +107,12 @@ class ProfileController extends ChangeNotifier {
       : null;
 
   void _acceptProfile(OwnerProfile? value) {
-    String? resource(String? url) =>
-        url == null ? null : signedPhotoResource(url);
-    final previous = profile;
-    if (previous != null &&
-        resource(previous.photo) != resource(value?.photo)) {
-      _photoRevision++;
+    if (profile != null) {
+      _photos.accept(profile?.photo, value?.photo, repository.profileReadAt);
+    } else {
+      _photos.readAt = repository.profileReadAt;
     }
     _profile = value;
-    _photoReadAt = repository.profileReadAt;
   }
 
   void _notify() {
@@ -135,7 +127,7 @@ class ProfileController extends ChangeNotifier {
       if (_localeRevision != session.localizationRevision) {
         _localeRevision = session.localizationRevision;
         _readRevision++;
-        _photoRefresh = null;
+        _photos.invalidate();
         _scope.cancel();
         _scope = RequestCancellation();
         _loading = false;
@@ -147,7 +139,7 @@ class ProfileController extends ChangeNotifier {
     _key = session.resourceKey;
     _localeRevision = session.localizationRevision;
     _generation++;
-    _photoRefresh = null;
+    _photos.invalidate();
     _scope.cancel();
     _scope = RequestCancellation();
     _profile = null;
@@ -156,8 +148,8 @@ class ProfileController extends ChangeNotifier {
     _selectedTraits = [];
     _questions = [];
     _answers = [];
-    _discardIntent();
-    _photoReadAt = null;
+    _photos.replace(null);
+    _photos.readAt = null;
     _errors.clear();
     _loading = false;
     _saving = false;
@@ -180,11 +172,8 @@ class ProfileController extends ChangeNotifier {
 
   Future<void> ensureLoaded() => load(policy: ReadPolicy.cached);
 
-  Future<void>? _photoRefresh;
-
   /// Renew an expired owner-photo URL without reloading answers or preferences.
   Future<void> refreshPhotoPreview() {
-    if (_photoRefresh case final pending?) return pending;
     if (!accessible || loading || saving || retrySeconds > 0) {
       return Future.value();
     }
@@ -192,7 +181,7 @@ class ProfileController extends ChangeNotifier {
         revision = _readRevision,
         photo = photoRevision;
     final scope = _scope;
-    final task = () async {
+    return _photos.renew(() async {
       try {
         final value = await repository.profile(
           scope,
@@ -221,10 +210,6 @@ class ProfileController extends ChangeNotifier {
         }
         rethrow;
       }
-    }();
-    _photoRefresh = task;
-    return task.whenComplete(() {
-      if (identical(_photoRefresh, task)) _photoRefresh = null;
     });
   }
 
@@ -372,7 +357,7 @@ class ProfileController extends ChangeNotifier {
     final generation = _generation;
     if (photo) {
       _readRevision++;
-      _photoRefresh = null;
+      _photos.invalidate();
     }
     _saving = true;
     _notify();
@@ -383,9 +368,9 @@ class ProfileController extends ChangeNotifier {
         throw const ApiFailure(ApiFailureKind.cancelled);
       }
       if (photo) {
-        _discardIntent();
+        _photos.replace(null);
         _profile = null;
-        _photoReadAt = null;
+        _photos.readAt = null;
       }
       saved = true;
     } on ApiFailure catch (e) {
@@ -402,7 +387,7 @@ class ProfileController extends ChangeNotifier {
             (e.code == 'idempotency_key_consumed' ||
                 e.code == 'idempotency_key_conflict' ||
                 e.kind == ApiFailureKind.expired)) {
-          _discardIntent();
+          _photos.replace(null);
           _uncertain = true;
         }
         if (e.kind == ApiFailureKind.consentRequired) {
@@ -413,7 +398,7 @@ class ProfileController extends ChangeNotifier {
     } finally {
       if (!_disposed && generation == _generation) {
         _saving = false;
-        if (photo && saved) _photoRevision++;
+        if (photo && saved) _photos.changed();
         _notify();
         if (_languageDirty) {
           _localeRevision = session.localizationRevision;
@@ -454,22 +439,14 @@ class ProfileController extends ChangeNotifier {
   }
 
   void setPhoto(List<int>? bytes) {
-    _discardIntent();
-    _photoIntent = bytes == null ? null : PhotoIntent(bytes);
+    _photos.replace(bytes);
     _notify();
-  }
-
-  void _discardIntent() {
-    if (photoIntent case final intent?) {
-      unawaited(MemoryImage(intent.bytes).evict());
-    }
-    _photoIntent = null;
   }
 
   @override
   void dispose() {
     _disposed = true;
-    ownerPreviewPhotos.dispose();
+    _photos.dispose();
     _generation++;
     _scope.cancel();
     _timer.cancel();
@@ -480,7 +457,6 @@ class ProfileController extends ChangeNotifier {
     _selectedTraits = [];
     _questions = [];
     _answers = [];
-    _discardIntent();
     super.dispose();
   }
 }

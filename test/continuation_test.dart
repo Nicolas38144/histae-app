@@ -11,7 +11,6 @@ import 'package:histae_app/features/continuation/application/reward_tracker.dart
 import 'package:histae_app/features/continuation/data/continuation_models.dart';
 import 'package:histae_app/features/continuation/data/continuation_repository.dart';
 import 'package:histae_app/features/continuation/presentation/partner_photo.dart';
-import 'package:histae_app/features/matches/application/matches_controller.dart';
 import 'package:histae_app/features/matches/data/match_models.dart';
 import 'package:histae_app/features/matches/data/matches_repository.dart';
 import 'package:http/http.dart' as http;
@@ -37,7 +36,7 @@ void main() {
         return defaultContinuationResponse(request);
       });
       await session.establish(testTokens);
-      final access = MatchesController(
+      final access = testMatches(
         MatchesRepository(session),
         realtime: QuietRealtime(session),
         now: () => clock,
@@ -83,7 +82,7 @@ void main() {
       });
       await session.establish(testTokens);
       final realtime = QuietRealtime(session);
-      final access = MatchesController(
+      final access = testMatches(
         MatchesRepository(session),
         realtime: realtime,
       );
@@ -110,7 +109,7 @@ void main() {
     });
     addTearDown(session.dispose);
     await session.establish(testTokens);
-    final access = MatchesController(
+    final access = testMatches(
       MatchesRepository(session),
       realtime: QuietRealtime(session),
     );
@@ -186,7 +185,7 @@ void main() {
     });
     addTearDown(session.dispose);
     await session.establish(testTokens);
-    final access = MatchesController(
+    final access = testMatches(
       MatchesRepository(session),
       realtime: QuietRealtime(session),
     );
@@ -239,7 +238,7 @@ void main() {
     });
     addTearDown(session.dispose);
     await session.establish(testTokens);
-    final access = MatchesController(
+    final access = testMatches(
       MatchesRepository(session),
       realtime: QuietRealtime(session),
     );
@@ -284,7 +283,7 @@ void main() {
     });
     addTearDown(session.dispose);
     await session.establish(testTokens);
-    final access = MatchesController(
+    final access = testMatches(
       MatchesRepository(session),
       realtime: QuietRealtime(session),
       now: () => clock,
@@ -336,7 +335,7 @@ void main() {
     });
     addTearDown(session.dispose);
     await session.establish(testTokens);
-    final access = MatchesController(
+    final access = testMatches(
       MatchesRepository(session),
       realtime: QuietRealtime(session),
     );
@@ -392,7 +391,7 @@ void main() {
         return defaultContinuationResponse(r);
       });
       await session.establish(testTokens);
-      final access = MatchesController(
+      final access = testMatches(
         MatchesRepository(session),
         realtime: QuietRealtime(session),
       );
@@ -448,7 +447,7 @@ void main() {
     );
     addTearDown(session.dispose);
     await session.establish(testTokens);
-    final access = MatchesController(
+    final access = testMatches(
       MatchesRepository(session),
       realtime: QuietRealtime(session),
     );

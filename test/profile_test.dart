@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/core/network/api_client.dart';
 import 'package:histae_app/core/network/api_failure.dart';
+import 'package:histae_app/features/auth/domain/authenticated_session.dart'
+    show ReplayPolicy;
 import 'package:histae_app/features/consents/domain/consent_state.dart';
 import 'package:histae_app/features/profile/application/profile_controller.dart';
 import 'package:histae_app/features/profile/data/profile_models.dart';
@@ -533,7 +535,7 @@ void main() {
           maxBytes: 500000,
         ),
         expectedStatus: 200,
-        replayAfterRefresh: true,
+        replay: ReplayPolicy.idempotentWrite,
       ),
       throwsA(
         isA<ApiFailure>().having(

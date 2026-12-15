@@ -10,6 +10,7 @@ import 'package:histae_app/features/reading/domain/reading_preferences.dart';
 import 'support/auth_fixture.dart';
 import 'support/discovery_fixture.dart';
 import 'support/reading_fixture.dart';
+import 'support/session_scope_fixture.dart';
 
 void main() {
   test('late restore cannot overwrite choices; reopening restores the final choice and reset', () async {
@@ -58,7 +59,11 @@ void main() {
       final store = TestReadingStore();
       final reading = ReadingController(store: store);
       await tester.pumpWidget(
-        HistaeApp(sessionController: session, readingController: reading),
+        HistaeApp(
+          repositories: testScope(session),
+          sessionController: session,
+          readingController: reading,
+        ),
       );
       await tester.pump(const Duration(milliseconds: 1600));
       for (var i = 0; i < 10; i++) {

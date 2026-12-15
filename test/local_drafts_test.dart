@@ -7,7 +7,6 @@ import 'package:histae_app/features/drafts/application/draft_controller.dart';
 import 'package:histae_app/features/drafts/data/draft_snapshot.dart';
 import 'package:histae_app/features/drafts/data/draft_vault.dart';
 import 'package:histae_app/features/drafts/data/saved_answer_draft.dart';
-import 'package:histae_app/features/matches/application/matches_controller.dart';
 import 'package:histae_app/features/matches/data/matches_repository.dart';
 import 'package:histae_app/features/profile/application/profile_controller.dart';
 import 'package:histae_app/features/profile/data/profile_repository.dart';
@@ -48,6 +47,30 @@ class CountingVault extends MemoryDraftVault {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'oversized edits keep the prior checkpoint until the user shortens them',
+    () async {
+      final session = testSession((r) async => defaultMatchesResponse(r));
+      addTearDown(session.dispose);
+      await session.establish(testTokens);
+      final vault = CountingVault();
+      final drafts = DraftController(session, vault);
+      addTearDown(drafts.dispose);
+      await drafts.ready;
+      drafts.setMessage(testMatch, 'saved');
+      expect(await drafts.flush(), isTrue);
+      final saved = vault.value;
+      drafts.setMessage(testMatch, 'x' * (DraftController.maxDraftRunes + 1));
+      expect(await drafts.flush(), isFalse);
+      expect(drafts.storageFailed, isTrue);
+      expect(vault.value, saved);
+      drafts.setMessage(testMatch, 'short');
+      expect(await drafts.flush(), isTrue);
+      expect(drafts.storageFailed, isFalse);
+      expect(vault.writes, 2);
+    },
+  );
 
   test(
     'legacy drafts migrate on write and typing updates one encrypted entry',
@@ -230,7 +253,7 @@ void main() {
     await session.establish(testTokens);
     final local = DraftController(session, vault);
     addTearDown(local.dispose);
-    final matches = MatchesController(
+    final matches = testMatches(
       MatchesRepository(session),
       drafts: local,
       realtime: QuietRealtime(session),

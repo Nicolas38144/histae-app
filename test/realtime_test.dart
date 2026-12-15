@@ -8,6 +8,8 @@ import 'package:histae_app/core/realtime/realtime_client.dart';
 import 'package:histae_app/core/realtime/realtime_hub.dart';
 import 'package:histae_app/features/auth/application/session_controller.dart';
 import 'package:histae_app/features/auth/data/auth_repository.dart';
+import 'package:histae_app/features/auth/domain/authenticated_session.dart'
+    show ReplayPolicy;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -139,7 +141,7 @@ void main() {
         'GET',
         '/api/protected',
         expectedStatus: 200,
-        replayAfterRefresh: true,
+        replay: ReplayPolicy.read,
       ),
     ]);
     expect(rotations, 1);

@@ -24,6 +24,36 @@ Future<void> flush() async {
 void main() {
   setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.android);
   tearDown(() => debugDefaultTargetPlatformOverride = null);
+  test(
+    'cold native redelivery waits for a verified owner without a billing page',
+    () async {
+      var attempts = 0;
+      final session = testSession((r) async {
+        if (r.url.path.endsWith('/verify')) {
+          attempts++;
+          return http.Response('', 204);
+        }
+        return defaultAuthResponse(r, complete: true);
+      });
+      addTearDown(session.dispose);
+      final gateway = FakeBillingGateway();
+      addTearDown(gateway.stream.close);
+      final controller = BillingController(
+        BillingRepository(session),
+        testBillingConfig,
+        gateway,
+        realtime: QuietRealtime(session),
+      );
+      addTearDown(controller.dispose);
+      gateway.stream.add([storePurchase(), storePurchase()]);
+      await pumpEventQueue();
+      expect(attempts, 0);
+      await session.establish(testTokens);
+      await pumpEventQueue();
+      expect(attempts, 1);
+      expect(gateway.completed, hasLength(1));
+    },
+  );
   test('native billing is opt-in on Android and iOS only', () {
     expect(const BillingConfig().available, isFalse);
     expect(testBillingConfig.available, isTrue);

@@ -16,6 +16,7 @@ import 'package:histae_app/features/profile/presentation/identity_editor.dart';
 import 'support/auth_fixture.dart';
 import 'support/profile_fixture.dart';
 import 'support/scrolling.dart';
+import 'support/session_scope_fixture.dart';
 
 class MemoryLocaleStore implements LocalePreferenceStore {
   String? saved;
@@ -367,7 +368,11 @@ void main() {
       await session.establish(testTokens);
       final locale = LocaleController();
       await tester.pumpWidget(
-        HistaeApp(sessionController: session, localeController: locale),
+        HistaeApp(
+          repositories: testScope(session),
+          sessionController: session,
+          localeController: locale,
+        ),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('main-tab-profile')));

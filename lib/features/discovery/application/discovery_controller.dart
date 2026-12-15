@@ -12,6 +12,7 @@ import '../../profile/application/profile_controller.dart';
 import '../data/device_location.dart';
 import '../data/discovery_models.dart';
 import '../data/discovery_repository.dart';
+import 'discovery_expiry.dart';
 
 class EncounterReceipt {
   const EncounterReceipt(this.match, this.profile);
@@ -106,7 +107,6 @@ class DiscoveryController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  Timer? _expiryTimer;
   late final RetryTicker _retryTimer = RetryTicker(
     remaining: () => retrySeconds > locationRetrySeconds
         ? retrySeconds
@@ -118,32 +118,15 @@ class DiscoveryController extends ChangeNotifier {
       _notify();
     },
   );
-  DateTime? _retryAt, _checkedExpiry;
-  DateTime? _timedDeadline, _wallExpiry;
-  Duration? _expiresAt, _locationRetryAt;
-  bool _serverTimed = false;
+  DateTime? _retryAt;
+  Duration? _locationRetryAt;
 
   bool get accessible =>
       !_disposed && session.hasSession && session.phase == SessionPhase.ready;
 
   bool get active => _active && accessible;
 
-  Duration? get _timeUntilExpiry {
-    final end = _expiresAt;
-    final wall = _wallExpiry;
-    if (end == null || wall == null) return null;
-    final elapsedRemaining = end - _elapsed();
-    // The wall clock can account for device sleep on platforms whose
-    // monotonic clock stops in suspend. A rollback never increases the budget.
-    final wallRemaining = wall.difference(_now().toUtc());
-    return elapsedRemaining < wallRemaining ? elapsedRemaining : wallRemaining;
-  }
-
-  bool get _deadlineReached =>
-      status?.ready == true &&
-      (_checkedExpiry == status?.discoveryUntil ||
-          (_timeUntilExpiry ?? Duration.zero) <= Duration.zero);
-
+  bool get _deadlineReached => _expiry.reached(status);
   bool get locationExpired =>
       _deadlineReached ||
       status?.location?.status == DiscoveryLocationStatus.expired ||
@@ -278,11 +261,7 @@ class DiscoveryController extends ChangeNotifier {
     _completedProfiles = 0;
     _cursor = null;
     _retryAt = null;
-    _checkedExpiry = null;
-    _timedDeadline = null;
-    _wallExpiry = null;
-    _serverTimed = false;
-    _expiresAt = null;
+    _expiry.reset();
     _locationRetryAt = null;
     _retryTimer.cancel();
     _notify();
@@ -304,7 +283,7 @@ class DiscoveryController extends ChangeNotifier {
     _scope.cancel();
     _locationScope?.cancel();
     _locationScope = null;
-    _expiryTimer?.cancel();
+    _expiry.cancel();
     _statusCheckPending = false;
     if (sending && pending != null) _uncertain = true;
     _loading = false;
@@ -350,66 +329,27 @@ class DiscoveryController extends ChangeNotifier {
 
   void _forgetStatus() {
     _status = null;
-    _expiryTimer?.cancel();
+    _expiry.cancel();
     _clearFeed();
   }
 
   void _acceptStatus(DiscoveryStatus next, Duration readStarted) {
     _status = next;
-    if (next.discoveryUntil case final deadline?) {
-      // The HTTP Date comes from the response. Counting time from the start
-      // of the read also accounts for the follow-up profile reads.
-      final elapsed = _elapsed();
-      final now = _now().toUtc();
-      final sameDeadline = _timedDeadline == deadline;
-      final estimate = next.serverDate == null
-          ? elapsed + deadline.difference(now)
-          : readStarted + deadline.difference(next.serverDate!);
-      if (!sameDeadline ||
-          (next.serverDate != null && !_serverTimed) ||
-          _expiresAt == null ||
-          estimate < _expiresAt!) {
-        _expiresAt = estimate;
-      }
-      if (!sameDeadline || next.serverDate != null) {
-        _wallExpiry = now.add(_expiresAt! - elapsed);
-      }
-      if (next.serverDate != null && _expiresAt! > elapsed) {
-        // A trusted read can correct an early wall-clock expiry.
-        _checkedExpiry = null;
-      }
-      _timedDeadline = deadline;
-      _serverTimed = next.serverDate != null || (sameDeadline && _serverTimed);
-    }
+    _expiry.accept(next, readStarted);
     if (!ready) _clearFeed();
     _armExpiry();
   }
 
-  void _armExpiry() {
-    _expiryTimer?.cancel();
-    final deadline = status?.discoveryUntil;
-    final wait = _timeUntilExpiry;
-    if (!_foreground ||
-        status?.ready != true ||
-        deadline == null ||
-        deadline == _checkedExpiry ||
-        wait == null) {
-      return;
-    }
-    _expiryTimer = Timer(wait.isNegative ? Duration.zero : wait, () {
-      if (!active || !_foreground) return;
-      if (!_deadlineReached) {
-        _armExpiry();
-        return;
-      }
-      _expireZone();
-      _statusCheckPending = true;
-      unawaited(_refreshPending());
-    });
-  }
+  late final _expiry = DiscoveryExpiry(_now, _elapsed, () {
+    if (!active || !_foreground) return;
+    _expireZone();
+    _statusCheckPending = true;
+    unawaited(_refreshPending());
+  });
+  void _armExpiry() => _expiry.arm(_foreground ? status : null);
 
   void _expireZone() {
-    _checkedExpiry = status?.discoveryUntil;
+    _expiry.checked(status);
     // Let an in-flight write finish. Only its response can confirm the choice.
     _clearFeed();
     _notify();
@@ -419,7 +359,7 @@ class DiscoveryController extends ChangeNotifier {
     if (_disposed || _foreground == foreground) return;
     _foreground = foreground;
     if (!foreground) {
-      _expiryTimer?.cancel();
+      _expiry.cancel();
       _locationScope?.cancel();
       return;
     }
@@ -753,7 +693,7 @@ class DiscoveryController extends ChangeNotifier {
     _epoch++;
     _scope.cancel();
     _locationScope?.cancel();
-    _expiryTimer?.cancel();
+    _expiry.cancel();
     _retryTimer.cancel();
     session.removeListener(_sessionChanged);
     _queue.clear();

@@ -21,18 +21,18 @@ class MainShell extends StatefulWidget {
     super.key,
     required this.session,
     this.catalog,
-    this.repositories,
+    required this.repositories,
   });
   final AuthenticatedSession session;
   final CatalogRepository? catalog;
-  final SessionRepositories? repositories;
+  final SessionRepositories repositories;
 
   @override
   State<MainShell> createState() => _MainShellState();
 }
 
 class _MainShellState extends State<MainShell> {
-  late final _flow = MainFlow(widget.session, widget.repositories);
+  late final _flow = MainFlow(widget.repositories);
   final _pageStorage = PageStorageBucket();
   final _pages = PageController(initialPage: MainTab.discovery.index);
   PushController? _push;

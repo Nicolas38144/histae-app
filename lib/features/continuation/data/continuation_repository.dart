@@ -50,7 +50,7 @@ final class ApiContinuationRepository implements ContinuationRepository {
     body: body,
     cancellation: scope,
     expectedStatus: status,
-    replayAfterRefresh: true,
+    replay: method == 'GET' ? ReplayPolicy.read : ReplayPolicy.beforeHandler,
   );
 
   @override

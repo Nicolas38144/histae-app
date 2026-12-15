@@ -3,9 +3,12 @@ import 'package:flutter/services.dart';
 
 import 'app/app.dart';
 import 'app/bootstrap.dart';
+import 'core/diagnostics.dart';
 import 'core/l10n/locale_controller.dart';
 
-Future<void> main() async {
+Future<void> main() => DiagnosticCounts().run(_start);
+
+Future<void> _start() async {
   WidgetsFlutterBinding.ensureInitialized();
   final locale = LocaleController(store: const SecureLocalePreferenceStore());
   await Future.wait([

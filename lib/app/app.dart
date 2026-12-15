@@ -71,11 +71,16 @@ class _HistaeAppState extends State<HistaeApp> with WidgetsBindingObserver {
   int _resourceRevision = 0;
   SessionPhase? _previousPhase;
   late final NotificationNavigation _notifications;
-  SessionRepositories? _repositories;
+  SessionRepositories? get _repositories => widget.repositories;
 
   @override
   void initState() {
     super.initState();
+    if (!identical(widget.sessionController, widget.repositories?.session)) {
+      throw ArgumentError(
+        'An authenticated app requires its own repository scope.',
+      );
+    }
     WidgetsBinding.instance.addObserver(this);
     unawaited(widget.updateController?.check());
     unawaited(widget.helpController?.load());
@@ -85,12 +90,6 @@ class _HistaeAppState extends State<HistaeApp> with WidgetsBindingObserver {
       _resourceRevision = session.resourceRevision;
       _previousPhase = session.phase;
       session.addListener(_sessionChanged);
-      _repositories =
-          widget.repositories ??
-          SessionRepositories(
-            session,
-            devices: widget.pushController?.repository,
-          );
     }
     _notifications = NotificationNavigation(
       privacyExportStore: widget.privacyExportStore,
@@ -142,6 +141,7 @@ class _HistaeAppState extends State<HistaeApp> with WidgetsBindingObserver {
     }
     final push = widget.pushController;
     if (state == AppLifecycleState.resumed) {
+      _repositories?.delivery.setForeground(true);
       widget.updateController?.setActive(true);
       final session = widget.sessionController;
       if (session != null &&
@@ -155,6 +155,8 @@ class _HistaeAppState extends State<HistaeApp> with WidgetsBindingObserver {
       AppLifecycleState.hidden,
       AppLifecycleState.detached,
     ].contains(state)) {
+      _repositories?.photos.suspend();
+      _repositories?.delivery.setForeground(false);
       widget.updateController?.setActive(false);
       push?.suspend();
     }
@@ -226,7 +228,7 @@ class _HistaeAppState extends State<HistaeApp> with WidgetsBindingObserver {
                   builder: (context, _) => SessionGate(
                     session: widget.sessionController!,
                     catalog: widget.catalogRepository,
-                    repositories: _repositories,
+                    repositories: widget.repositories!,
                   ),
                 ),
         ),

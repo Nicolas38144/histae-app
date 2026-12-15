@@ -1,4 +1,12 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:histae_app/core/network/api_failure.dart';
 import 'package:histae_app/core/realtime/realtime_client.dart';
+import 'package:histae_app/features/drafts/application/draft_controller.dart';
+import 'package:histae_app/features/drafts/data/draft_vault.dart';
+import 'package:histae_app/features/matches/application/match_delivery.dart';
+import 'package:histae_app/features/matches/application/matches_controller.dart';
+import 'package:histae_app/features/matches/data/matches_repository.dart';
+import 'package:histae_app/features/messaging/application/message_delivery.dart';
 import 'package:http/http.dart' as http;
 
 import 'auth_fixture.dart';
@@ -72,4 +80,43 @@ class QuietRealtime extends RealtimeClient {
   @override
   void stop() {}
   void emit(MobileSignal signal) => onSignal?.call(signal);
+}
+
+MatchesController testMatches(
+  MatchesRepository repository, {
+  required RealtimeSubscription realtime,
+  DateTime Function()? now,
+  DraftController? drafts,
+  void Function(String)? onRemoved,
+}) {
+  final store =
+      drafts ?? DraftController(repository.session, MemoryDraftVault());
+  if (drafts == null) addTearDown(store.dispose);
+  final delivery = MessageDelivery(
+    store,
+    events: _SilentEvents(),
+    lookup: (ids, scope) => lookupPending(repository, ids, scope),
+    now: now,
+  );
+  addTearDown(delivery.dispose);
+  return MatchesController(
+    repository,
+    delivery: delivery,
+    realtime: realtime,
+    now: now,
+    onRemoved: onRemoved,
+  );
+}
+
+class _SilentEvents implements RealtimeSubscription {
+  @override
+  void start() {}
+  @override
+  void stop() {}
+  @override
+  void dispose() {}
+  @override
+  void Function(MobileSignal)? onSignal;
+  @override
+  void Function(bool, ApiFailure?)? onState;
 }

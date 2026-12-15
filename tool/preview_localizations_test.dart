@@ -13,6 +13,7 @@ import 'package:histae_app/features/matches/presentation/matches_page.dart';
 import '../test/support/auth_fixture.dart';
 import '../test/support/continuation_fixture.dart';
 import '../test/support/rewarded_video_fixture.dart';
+import '../test/support/session_scope_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -86,6 +87,7 @@ void main() {
         RepaintBoundary(
           key: const Key('locale-preview'),
           child: HistaeApp(
+            repositories: testScope(session),
             localeController: privateLocale,
             sessionController: session,
             rewardedVideoGateway: FakeRewardedVideoGateway(),

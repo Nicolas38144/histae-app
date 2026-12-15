@@ -28,18 +28,22 @@ final class _Snapshot<T> {
   final Set<Object> tags;
 }
 
-final class _PendingRead<T> {
-  _PendingRead(this.cancellation, Set<Object> tags) : tags = {...tags};
-  final RequestCancellation? cancellation;
-  final Set<Object> tags;
-  final result = Completer<T>();
+/// A batch survives independent route cancellations. Removing the batch is
+/// the invalidation barrier for every reader of this resource generation.
+final class _ReadBatch<T> {
+  final owners = <RequestCancellation?, Completer<T>>{};
+  final tags = <Object>{};
+  int started = 0, published = 0;
+  _Snapshot<T>? latest;
 }
 
 /// Repository-owned, typed snapshots. Only validated models enter this cache.
 /// Policy is explicit; refreshes and writes never depend on a widget's Zone.
 final class ReadSnapshots {
+  ReadSnapshots({this.onRead});
+  final void Function(DateTime)? onRead;
   final _values = <(Object, Type), _Snapshot<Object?>>{};
-  final _pending = <(Object, Type), _PendingRead<Object?>>{};
+  final _pending = <(Object, Type), _ReadBatch<Object?>>{};
   String? _scope;
 
   DateTime? readAt<T>(Object key) => _values[(key, T)]?.readAt;
@@ -85,51 +89,55 @@ final class ReadSnapshots {
       return value.value;
     }
     final current = _pending[index];
-    // Share only requests with the same cancellation owner. Closing one route
-    // must never abort a different route's independent read.
-    if (current is _PendingRead<T> &&
-        identical(current.cancellation, cancellation)) {
-      current.tags.addAll(tags);
-      return current.result.future;
-    }
-    // A failed refresh must not leave a previously successful view reusable.
-    _values.remove(index);
-    final pending = _PendingRead<T>(cancellation, tags);
-    _pending[index] = pending;
-    unawaited(_fetch(index, pending, fetch));
-    return pending.result.future;
-  }
+    final batch = current is _ReadBatch<T> ? current : _ReadBatch<T>();
+    _pending[index] = batch;
+    batch.tags.addAll(tags);
+    final joined = batch.owners[cancellation];
+    if (joined != null) return joined.future;
 
-  Future<void> _fetch<T>(
-    (Object, Type) key,
-    _PendingRead<T> pending,
-    Future<T> Function() fetch,
-  ) async {
-    try {
-      final result = await fetch();
-      if (!identical(_pending[key], pending) ||
-          pending.cancellation?.isCancelled == true) {
-        throw const ApiFailure(ApiFailureKind.cancelled);
+    _values.remove(index);
+    final result = Completer<T>();
+    batch.owners[cancellation] = result;
+    final order = ++batch.started;
+    bool stale() =>
+        !identical(_pending[index], batch) || cancellation?.isCancelled == true;
+    Future<void> run() async {
+      try {
+        final value = await fetch();
+        if (stale()) throw const ApiFailure(ApiFailureKind.cancelled);
+        // Complete an older reader with the fresher result if it already won.
+        final newer = batch.latest;
+        if (order < batch.published && newer != null) {
+          result.complete(newer.value);
+          return;
+        }
+        final snapshot = _Snapshot<T>(
+          value,
+          DateTime.now().toUtc(),
+          Set.unmodifiable(batch.tags),
+        );
+        onRead?.call(snapshot.readAt);
+        batch.published = order;
+        batch.latest = snapshot;
+        _values[index] = snapshot;
+        while (_values.length > 128) {
+          _values.remove(_values.keys.first);
+        }
+        result.complete(value);
+      } catch (error, stack) {
+        result.completeError(
+          stale() ? const ApiFailure(ApiFailureKind.cancelled) : error,
+          stack,
+        );
+      } finally {
+        batch.owners.remove(cancellation);
+        if (batch.owners.isEmpty && identical(_pending[index], batch)) {
+          _pending.remove(index);
+        }
       }
-      _values[key] = _Snapshot<T>(
-        result,
-        DateTime.now().toUtc(),
-        Set.unmodifiable(pending.tags),
-      );
-      while (_values.length > 128) {
-        _values.remove(_values.keys.first);
-      }
-      pending.result.complete(result);
-    } catch (error, stack) {
-      final stale =
-          !identical(_pending[key], pending) ||
-          pending.cancellation?.isCancelled == true;
-      pending.result.completeError(
-        stale ? const ApiFailure(ApiFailureKind.cancelled) : error,
-        stack,
-      );
-    } finally {
-      if (identical(_pending[key], pending)) _pending.remove(key);
     }
+
+    unawaited(run());
+    return result.future;
   }
 }

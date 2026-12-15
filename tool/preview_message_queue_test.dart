@@ -10,7 +10,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/theme.dart';
 import 'package:histae_app/core/l10n/generated/app_messages.dart';
-import 'package:histae_app/features/matches/application/matches_controller.dart';
 import 'package:histae_app/features/matches/data/matches_repository.dart';
 import 'package:histae_app/features/matches/presentation/chat_page.dart';
 import 'package:histae_app/features/updates/application/store_update_controller.dart';
@@ -102,7 +101,7 @@ void main() {
         return defaultMatchesResponse(request);
       });
       await session.establish(testTokens);
-      final matches = MatchesController(
+      final matches = testMatches(
         MatchesRepository(session),
         realtime: QuietRealtime(session),
       );

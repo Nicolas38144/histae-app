@@ -23,7 +23,7 @@ final class AccountApi {
       language: language,
       onServerDate: onServerDate,
       expectedStatus: 200,
-      replayAfterRefresh: true,
+      replay: ReplayPolicy.read,
     ),
   );
 
@@ -36,7 +36,9 @@ final class AccountApi {
       '/api/users/me/consents',
       language: language,
       expectedStatus: 200,
-      replayAfterRefresh: true,
+      replay: changes == null
+          ? ReplayPolicy.read
+          : ReplayPolicy.idempotentWrite,
       body: changes == null
           ? null
           : {

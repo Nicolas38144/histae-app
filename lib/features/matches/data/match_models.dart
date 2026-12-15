@@ -1,12 +1,12 @@
-import '../../../core/models/client_message.dart';
 import '../../../core/models/public_profile_answer.dart';
-import '../../../core/network/api_client.dart';
 import '../../../core/network/json_fields.dart';
 import '../../../core/network/photo_url_policy.dart';
-import '../../../core/text/whitespace.dart';
+import '../../messaging/data/message_models.dart';
 import '../domain/match_lifecycle.dart';
 
 export '../../../core/network/json_fields.dart' show pageCursor;
+export '../../drafts/data/message_intent.dart';
+export '../../messaging/data/message_models.dart';
 export '../domain/match_lifecycle.dart' show MatchStatus;
 
 MatchStatus parseMatchStatus(String value) => switch (value) {
@@ -17,42 +17,6 @@ MatchStatus parseMatchStatus(String value) => switch (value) {
   'ended' => MatchStatus.ended,
   _ => invalidResponse(),
 };
-
-class ChatMessage {
-  const ChatMessage(
-    this.id,
-    this.matchId,
-    this.senderId,
-    this.content,
-    this.createdAt,
-    this.readAt,
-  );
-
-  factory ChatMessage.fromJson(
-    Object? value,
-    String matchId,
-    Set<String> members, {
-    bool summary = false,
-  }) {
-    final j = jsonObject(value);
-    final sender = serverId(j, 'sender_id');
-    if (!members.contains(sender) ||
-        (!summary && serverId(j, 'match_id') != matchId)) {
-      invalidResponse();
-    }
-    return ChatMessage(
-      serverId(j, 'id'),
-      matchId,
-      sender,
-      jsonString(j, 'content'),
-      wireTime(j['created_at']),
-      j['read_at'] == null ? null : wireTime(j['read_at']),
-    );
-  }
-  final String id, matchId, senderId, content;
-  final DateTime createdAt;
-  final DateTime? readAt;
-}
 
 class MatchPartner {
   MatchPartner(
@@ -217,56 +181,4 @@ class MatchPage {
     final order = last.activityAt.compareTo(boundary.activityAt);
     return order < 0 || (order == 0 && last.id.compareTo(boundary.id) <= 0);
   }
-}
-
-class MessagePage {
-  MessagePage(List<ChatMessage> items, this.cursor)
-    : items = List.unmodifiable(items);
-  final List<ChatMessage> items;
-  final String? cursor;
-}
-
-String trimMessage(String value) => trimOuterWhitespace(value);
-
-const messageCharacterLimit = 500;
-const _queuedMessageApiCharacterLimit = 2000;
-
-ClientMessage? validateMessage(String value) {
-  final content = trimMessage(value);
-  if (content.isEmpty) return ClientMessage.messageEmpty;
-  if (content.runes.length > messageCharacterLimit) {
-    return ClientMessage.messageTooLong;
-  }
-  return null;
-}
-
-final class MessageIntent {
-  factory MessageIntent(String matchId, String content) {
-    if (validateMessage(content) != null) invalidResponse();
-    return MessageIntent._(matchId, trimMessage(content), newUuidV4());
-  }
-  MessageIntent._(this.matchId, this.content, this.key);
-  factory MessageIntent.fromJson(Object? value) {
-    final j = jsonObject(value);
-    final content = jsonString(j, 'content');
-    // Replay pre-update messages with their original content and operation key.
-    if (content.runes.length > _queuedMessageApiCharacterLimit ||
-        content != trimMessage(content)) {
-      invalidResponse();
-    }
-    return MessageIntent._(
-      serverId(j, 'match_id'),
-      content,
-      serverId(j, 'key'),
-    );
-  }
-  Map<String, String> toJson() => {
-    'match_id': matchId,
-    'content': content,
-    'key': key,
-  };
-  final String matchId, content, key;
-
-  @override
-  String toString() => 'MessageIntent(redacted)';
 }

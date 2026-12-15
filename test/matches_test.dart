@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/theme.dart';
 import 'package:histae_app/core/network/api_failure.dart';
 import 'package:histae_app/core/realtime/realtime_client.dart';
-import 'package:histae_app/features/matches/application/matches_controller.dart';
 import 'package:histae_app/features/matches/data/match_models.dart';
 import 'package:histae_app/features/matches/data/matches_repository.dart';
 import 'package:histae_app/features/matches/presentation/chat_page.dart';
@@ -42,7 +41,7 @@ void main() {
     });
     addTearDown(session.dispose);
     await session.establish(testTokens);
-    final c = MatchesController(
+    final c = testMatches(
       MatchesRepository(session),
       realtime: QuietRealtime(session),
     );
@@ -111,7 +110,7 @@ void main() {
     });
     addTearDown(session.dispose);
     await session.establish(testTokens);
-    final c = MatchesController(
+    final c = testMatches(
       MatchesRepository(session),
       realtime: QuietRealtime(session),
     );
@@ -170,7 +169,7 @@ void main() {
     });
     addTearDown(session.dispose);
     await session.establish(testTokens);
-    final c = MatchesController(
+    final c = testMatches(
       MatchesRepository(session),
       realtime: QuietRealtime(session),
     );
@@ -209,7 +208,7 @@ void main() {
     });
     addTearDown(session.dispose);
     await session.establish(testTokens);
-    final c = MatchesController(
+    final c = testMatches(
       MatchesRepository(session),
       realtime: QuietRealtime(session),
     );
@@ -251,7 +250,7 @@ void main() {
     addTearDown(session.dispose);
     await session.establish(testTokens);
     final realtime = QuietRealtime(session);
-    final c = MatchesController(MatchesRepository(session), realtime: realtime);
+    final c = testMatches(MatchesRepository(session), realtime: realtime);
     addTearDown(c.dispose);
     await c.activate();
     await c.openChat(testMatch);
@@ -298,7 +297,7 @@ void main() {
     });
     addTearDown(session.dispose);
     await session.establish(testTokens);
-    final c = MatchesController(
+    final c = testMatches(
       MatchesRepository(session),
       realtime: QuietRealtime(session),
     );
@@ -315,7 +314,7 @@ void main() {
     expect(ends, 2);
     expect(c.selected, isNull);
     expect(c.draftFor(testMatch), isEmpty);
-    final other = MatchesController(
+    final other = testMatches(
       MatchesRepository(session),
       realtime: QuietRealtime(session),
     );
@@ -343,10 +342,7 @@ void main() {
       });
       await session.establish(testTokens);
       final realtime = QuietRealtime(session);
-      final c = MatchesController(
-        MatchesRepository(session),
-        realtime: realtime,
-      );
+      final c = testMatches(MatchesRepository(session), realtime: realtime);
       await c.activate();
       await c.openChat(testMatch);
       realtime.emit(const MobileSignal('message.created', matchId: testMatch));

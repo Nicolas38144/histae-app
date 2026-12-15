@@ -76,30 +76,24 @@ final class ApiProfileRepository implements ProfileRepository {
     String? key,
     int status = 200,
     RequestCancellation? cancellation,
-  }) => method == 'GET'
-      ? session.request(
-          method,
-          path,
-          body: body,
-          upload: upload,
-          idempotencyKey: key,
-          expectedStatus: status,
-          replayAfterRefresh: true,
-          cancellation: cancellation,
-        )
-      : _reads.mutate(
-          _affected(path),
-          () => session.request(
-            method,
-            path,
-            body: body,
-            upload: upload,
-            idempotencyKey: key,
-            expectedStatus: status,
-            replayAfterRefresh: true,
-            cancellation: cancellation,
-          ),
-        );
+  }) {
+    Future<Object?> send() => session.request(
+      method,
+      path,
+      body: body,
+      upload: upload,
+      idempotencyKey: key,
+      expectedStatus: status,
+      replay: method == 'GET'
+          ? ReplayPolicy.read
+          : key != null
+          ? ReplayPolicy.keyedWrite
+          : ReplayPolicy.beforeHandler,
+      cancellation: cancellation,
+    );
+    if (method == 'GET') return send();
+    return _reads.mutate(_affected(path), send);
+  }
 
   Set<Object> _affected(String path) => switch (path) {
     '/api/users/me/preferences' => {DataResource.preferences},

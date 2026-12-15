@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/theme.dart';
 import 'package:histae_app/features/continuation/presentation/credits_page.dart';
 import 'package:histae_app/features/continuation/presentation/rewarded_video_scope.dart';
-import 'package:histae_app/features/matches/application/matches_controller.dart';
 import 'package:histae_app/features/matches/data/matches_repository.dart';
 
 import '../test/support/auth_fixture.dart';
@@ -74,7 +73,7 @@ void main() {
         return defaultContinuationResponse(r);
       });
       await session.establish(testTokens);
-      final access = MatchesController(
+      final access = testMatches(
         MatchesRepository(session),
         realtime: QuietRealtime(session),
       );

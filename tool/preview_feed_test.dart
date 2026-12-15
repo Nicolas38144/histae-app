@@ -14,6 +14,7 @@ import 'package:histae_app/core/l10n/locale_controller.dart';
 import '../test/support/auth_fixture.dart';
 import '../test/support/continuation_fixture.dart';
 import '../test/support/discovery_fixture.dart';
+import '../test/support/session_scope_fixture.dart';
 
 const _biography =
     'Je suis le genre de personne qui entre dans une librairie '
@@ -95,7 +96,11 @@ void main() {
     await tester.pumpWidget(
       RepaintBoundary(
         key: const Key('feed-preview'),
-        child: HistaeApp(localeController: locale, sessionController: session),
+        child: HistaeApp(
+          repositories: testScope(session),
+          localeController: locale,
+          sessionController: session,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -152,7 +157,11 @@ void main() {
               textDirection: TextDirection.ltr,
               fit: StackFit.expand,
               children: [
-                HistaeApp(localeController: locale, sessionController: session),
+                HistaeApp(
+                  repositories: testScope(session),
+                  localeController: locale,
+                  sessionController: session,
+                ),
                 // Demonstration touch marker only; it is not part of the app UI.
                 ValueListenableBuilder(
                   valueListenable: touch,

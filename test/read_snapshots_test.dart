@@ -10,6 +10,62 @@ void main() {
     isA<ApiFailure>().having((e) => e.kind, 'kind', ApiFailureKind.cancelled),
   );
 
+  for (final reverse in [true, false]) {
+    for (final cancel in [
+      'neither',
+      'first',
+      'second',
+      'invalidate',
+      'switch',
+    ]) {
+      test('independent readers reverse=$reverse cancel=$cancel', () async {
+        final cache = ReadSnapshots();
+        final gates = [Completer<int>(), Completer<int>()];
+        final owners = [RequestCancellation(), RequestCancellation()];
+        final seen = <int>[];
+        final tasks = [
+          for (var i = 0; i < 2; i++)
+            cache.read<int>(
+              scope: 'a',
+              key: 'key',
+              tags: {'tag'},
+              cancellation: owners[i],
+              fetch: () => gates[i].future,
+            ),
+        ];
+        if (cancel == 'first') owners[0].cancel();
+        if (cancel == 'second') owners[1].cancel();
+        if (cancel == 'invalidate') cache.invalidate({'tag'});
+        if (cancel == 'switch') {
+          await cache.read<int>(scope: 'b', key: 'key', fetch: () async => 7);
+        }
+        for (final i in reverse ? [1, 0] : [0, 1]) {
+          gates[i].complete(i + 1);
+          if (cancel == 'invalidate' ||
+              cancel == 'switch' ||
+              owners[i].isCancelled) {
+            await expectLater(tasks[i], cancelledRead);
+          } else {
+            seen.add(await tasks[i]);
+          }
+        }
+        final latest = await cache.read<int>(
+          scope: cancel == 'switch' ? 'b' : 'a',
+          key: 'key',
+          policy: ReadPolicy.cached,
+          fetch: () async => 99,
+        );
+        expect(latest, switch (cancel) {
+          'invalidate' => 99,
+          'switch' => 7,
+          'second' => 1,
+          _ => 2,
+        });
+        if (cancel == 'neither') expect(seen, reverse ? [2, 2] : [1, 2]);
+      });
+    }
+  }
+
   test('a late failure cannot overwrite the result of a mutation', () async {
     final cache = ReadSnapshots();
     final pending = Completer<int>();

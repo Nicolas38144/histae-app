@@ -13,6 +13,7 @@ import 'package:histae_app/features/consents/presentation/consents_page.dart';
 import 'package:http/http.dart' as http;
 
 import 'support/auth_fixture.dart';
+import 'support/session_scope_fixture.dart';
 
 void main() {
   testWidgets(
@@ -33,7 +34,9 @@ void main() {
         }
         return defaultAuthResponse(r);
       }, vault: vault);
-      await tester.pumpWidget(HistaeApp(sessionController: session));
+      await tester.pumpWidget(
+        HistaeApp(repositories: testScope(session), sessionController: session),
+      );
       await tester.pumpAndSettle();
       expect(session.phase, SessionPhase.unavailable);
       expect(find.text(const AppStrings().retry), findsOneWidget);
@@ -103,7 +106,9 @@ void main() {
             ? jsonResponse(consentJson(version: version))
             : defaultAuthResponse(request),
       );
-      await tester.pumpWidget(HistaeApp(sessionController: session));
+      await tester.pumpWidget(
+        HistaeApp(repositories: testScope(session), sessionController: session),
+      );
       await tester.pumpAndSettle();
       await session.establish(testTokens);
       await tester.pumpAndSettle();
@@ -152,7 +157,9 @@ void main() {
         }
         return defaultAuthResponse(request);
       });
-      await tester.pumpWidget(HistaeApp(sessionController: session));
+      await tester.pumpWidget(
+        HistaeApp(repositories: testScope(session), sessionController: session),
+      );
       await tester.pumpAndSettle();
       await revealAndTap(tester, find.text('J’ai déjà un compte'));
       await tester.enterText(find.byKey(const Key('phone')), '0612345678');
@@ -210,7 +217,9 @@ void main() {
         }
         return defaultAuthResponse(request);
       });
-      await tester.pumpWidget(HistaeApp(sessionController: session));
+      await tester.pumpWidget(
+        HistaeApp(repositories: testScope(session), sessionController: session),
+      );
       await tester.pumpAndSettle();
       await revealAndTap(tester, find.text('J’ai déjà un compte'));
       await tester.enterText(find.byKey(const Key('phone')), '0612345678');
@@ -263,7 +272,9 @@ void main() {
         }
         return defaultAuthResponse(request, complete: complete);
       });
-      await tester.pumpWidget(HistaeApp(sessionController: session));
+      await tester.pumpWidget(
+        HistaeApp(repositories: testScope(session), sessionController: session),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Mon profil'), findsNothing);
       expect(find.text('J’ai déjà un compte'), findsOneWidget);
@@ -559,7 +570,9 @@ void main() {
       final session = testSession(
         (request) async => defaultAuthResponse(request),
       );
-      await tester.pumpWidget(HistaeApp(sessionController: session));
+      await tester.pumpWidget(
+        HistaeApp(repositories: testScope(session), sessionController: session),
+      );
       await tester.pumpAndSettle();
       final semantics = tester.ensureSemantics();
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));

@@ -14,6 +14,7 @@ import '../data/notification_models.dart';
 import '../data/notification_preferences_repository.dart';
 import '../data/push_gateway.dart';
 import '../data/push_vault.dart';
+import 'notification_opens.dart';
 
 class PushController extends ChangeNotifier {
   PushController(
@@ -72,7 +73,7 @@ class PushController extends ChangeNotifier {
 
   SessionApi get session => repository.session;
   final _subscriptions = <StreamSubscription<dynamic>>[];
-  final _opened = <String>[];
+  final _opens = NotificationOpens();
   final _obsolete = <String>{};
   RequestCancellation _scope = RequestCancellation();
   final _queue = SerialExecutor();
@@ -99,9 +100,7 @@ class PushController extends ChangeNotifier {
   DeviceRegistration? get pending => _pending;
   ApiFailure? _failure;
   ApiFailure? get failure => _failure;
-  PushIntent? _pendingOpen;
-  PushIntent? get pendingOpen => _pendingOpen;
-  String? _pendingOwner;
+  PushIntent? get pendingOpen => _opens.pending;
   late final RetryTicker _timer = RetryTicker(
     remaining: () => retrySeconds,
     onTick: () {
@@ -246,10 +245,9 @@ class PushController extends ChangeNotifier {
         _enabled = false;
         _deviceId = null;
         _pending = null;
-        _pendingOpen = null;
-        _pendingOwner = null;
+        _opens.discard();
         _latestRegistration = null;
-        _opened.clear();
+        _opens.clear();
         _obsolete.clear();
         _saved = null;
         _restoredKey = null;
@@ -283,7 +281,7 @@ class PushController extends ChangeNotifier {
     if (!_alive(epoch)) return;
     _saved = saved;
     if (saved == null) {
-      _pendingOpen = null;
+      _opens.discard();
       await _enableDefault(epoch);
       return;
     }
@@ -291,7 +289,7 @@ class PushController extends ChangeNotifier {
       await vault.write(null);
       if (configured) await gateway.disable();
       _saved = null;
-      _pendingOpen = null;
+      _opens.discard();
       await _enableDefault(epoch);
       return;
     }
@@ -308,16 +306,10 @@ class PushController extends ChangeNotifier {
       await gateway.disable();
       await vault.write(null);
       _saved = null;
-      _pendingOpen = null;
+      _opens.discard();
       return;
     }
-    _opened
-      ..clear()
-      ..addAll(saved.opened);
-    if (pendingOpen != null && _opened.contains(pendingOpen!.id)) {
-      _pendingOpen = null;
-      _pendingOwner = null;
-    }
+    _opens.restore(saved.opened);
     final devices = await repository.list(_scope);
     if (!_alive(epoch)) return;
     if (!devices.any((d) => d.id == saved.deviceId)) {
@@ -327,7 +319,7 @@ class PushController extends ChangeNotifier {
       await vault.write(choice);
       await gateway.disable();
       _saved = choice;
-      _pendingOpen = null;
+      _opens.discard();
       _notice = 'removed_elsewhere';
       _notify();
       return;
@@ -352,7 +344,7 @@ class PushController extends ChangeNotifier {
       _origin,
       session.identity!.userId,
       deviceId: id ?? deviceId,
-      opened: List.of(_opened),
+      opened: _opens.opened,
     );
     await vault.write(record);
     if (_alive(epoch)) _saved = record;
@@ -580,7 +572,7 @@ class PushController extends ChangeNotifier {
     _enabled = false;
     _pending = null;
     _latestRegistration = null;
-    _pendingOpen = null;
+    _opens.discard();
     final tombstone = PushRecord(
       _origin,
       session.identity!.userId,
@@ -669,59 +661,34 @@ class PushController extends ChangeNotifier {
   }
 
   void _open(PushIntent intent) {
-    if (!configured || _opened.contains(intent.id)) return;
-    final savedOwner = _saved?.origin == _origin && _saved?.optedIn == true
-        ? _saved?.owner
-        : null;
-    final owner =
-        accessible && (enabled || savedOwner == session.identity!.userId)
-        ? session.identity!.userId
-        : _key == null &&
-              [
-                SessionPhase.restoring,
-                SessionPhase.synchronizing,
-                SessionPhase.unavailable,
-              ].contains(session.phase)
-        ? savedOwner
-        : null;
-    if (owner == null) return;
-    _pendingOpen = intent;
-    _pendingOwner = owner;
-    _notify();
+    if (configured &&
+        _opens.receive(
+          intent,
+          session,
+          _saved,
+          accessible: accessible,
+          enabled: enabled,
+          restoring: _key == null,
+        )) {
+      _notify();
+    }
   }
 
   Future<PushIntent?> authorizeOpen() async {
-    final intent = pendingOpen, epoch = _epoch;
-    if (intent == null ||
-        !active ||
-        !enabled ||
-        busy ||
-        _opened.contains(intent.id) ||
-        _pendingOwner != session.identity!.userId) {
-      return null;
-    }
-    await session.synchronize();
-    if (!_alive(epoch) ||
-        !enabled ||
-        pendingOpen != intent ||
-        _pendingOwner != session.identity!.userId) {
-      return null;
-    }
-    _opened.insert(0, intent.id);
-    if (_opened.length > 64) _opened.removeLast();
+    if (!active || !enabled || busy || pendingOpen == null) return null;
+    final epoch = _epoch;
     try {
-      await _persist(epoch);
-    } catch (e) {
-      _error(e);
-      _pendingOpen = null;
-      _notify();
+      return await _opens.consume(
+        session,
+        current: () => _alive(epoch) && enabled,
+        persist: () => _persist(epoch),
+      );
+    } catch (error) {
+      if (_alive(epoch)) _error(error);
       return null;
+    } finally {
+      if (_alive(epoch)) _notify();
     }
-    if (!_alive(epoch)) return null;
-    _pendingOpen = null;
-    _pendingOwner = null;
-    _notify();
-    return intent;
   }
 
   void coverMainFlow(bool value) {
@@ -742,7 +709,7 @@ class PushController extends ChangeNotifier {
     session.removeListener(_sessionChanged);
     _languageChanges?.removeListener(_languageChanged);
     _pending = null;
-    _pendingOpen = null;
+    _opens.discard();
     super.dispose();
   }
 }

@@ -21,6 +21,7 @@ import '../test/support/discovery_fixture.dart';
 import '../test/support/matches_fixture.dart';
 import '../test/support/profile_fixture.dart';
 import '../test/support/rewarded_video_fixture.dart';
+import '../test/support/session_scope_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -208,6 +209,7 @@ void main() {
         RepaintBoundary(
           key: const Key('website-preview'),
           child: HistaeApp(
+            repositories: testScope(session),
             localeController: locale,
             sessionController: session,
             rewardedVideoGateway: FakeRewardedVideoGateway(),

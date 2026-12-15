@@ -60,28 +60,19 @@ final class ApiPrivacyRepository implements PrivacyRepository {
     Object? body,
     int status = 200,
     Map<String, String>? query,
-  }) => method == 'GET'
-      ? session.request(
-          method,
-          path,
-          body: body,
-          expectedStatus: status,
-          replayAfterRefresh: true,
-          cancellation: scope,
-          query: query,
-        )
-      : _reads.mutate(
-          _affected(path),
-          () => session.request(
-            method,
-            path,
-            body: body,
-            expectedStatus: status,
-            replayAfterRefresh: true,
-            cancellation: scope,
-            query: query,
-          ),
-        );
+  }) {
+    Future<Object?> send() => session.request(
+      method,
+      path,
+      body: body,
+      expectedStatus: status,
+      replay: method == 'GET' ? ReplayPolicy.read : ReplayPolicy.beforeHandler,
+      cancellation: scope,
+      query: query,
+    );
+    if (method == 'GET') return send();
+    return _reads.mutate(_affected(path), send);
+  }
 
   Set<Object> _affected(String path) => switch (path) {
     _ when path.startsWith('/api/auth/sessions') => {DataResource.sessions},

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/theme.dart';
 import 'package:histae_app/core/realtime/realtime_client.dart';
-import 'package:histae_app/features/matches/application/matches_controller.dart';
 import 'package:histae_app/features/matches/data/matches_repository.dart';
 import 'package:histae_app/features/matches/presentation/matches_page.dart';
 import 'package:http/http.dart' as http;
@@ -32,7 +31,7 @@ void main() {
       addTearDown(session.dispose);
       await session.establish(testTokens);
       final realtime = QuietRealtime(session);
-      final controller = MatchesController(
+      final controller = testMatches(
         MatchesRepository(session),
         realtime: realtime,
       );

@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:histae_app/app/main_shell.dart';
 import 'package:histae_app/app/theme.dart';
 import 'package:histae_app/core/widgets/histae_button.dart';
 import 'package:histae_app/core/widgets/histae_empty_state.dart';
@@ -25,6 +24,7 @@ import 'support/auth_fixture.dart';
 import 'support/discovery_fixture.dart';
 import 'support/profile_fixture.dart';
 import 'support/scrolling.dart';
+import 'support/session_scope_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -272,7 +272,7 @@ void main() {
               .copyWith(textScaler: const TextScaler.linear(2)),
           child: child!,
         ),
-        home: MainShell(session: session),
+        home: testShell(session),
       ),
     );
     await tester.pumpAndSettle();
@@ -312,7 +312,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: histaeTheme(Brightness.dark),
-          home: MainShell(session: session),
+          home: testShell(session),
         ),
       );
       await tester.pumpAndSettle();
@@ -365,7 +365,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: histaeTheme(Brightness.dark),
-          home: MainShell(session: session),
+          home: testShell(session),
         ),
       );
       await tester.pumpAndSettle();
@@ -442,7 +442,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: histaeTheme(Brightness.dark),
-          home: MainShell(session: session),
+          home: testShell(session),
         ),
       );
       await tester.pumpAndSettle();
@@ -540,7 +540,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: histaeTheme(Brightness.dark),
-          home: MainShell(session: session),
+          home: testShell(session),
         ),
       );
       await tester.pumpAndSettle();

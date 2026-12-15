@@ -30,7 +30,9 @@ final class ApiDiscoveryVisibilityRepository
         '/api/users/me/discovery-settings',
         body: paused == null ? null : {'paused': paused},
         expectedStatus: 200,
-        replayAfterRefresh: true,
+        replay: method == 'GET'
+            ? ReplayPolicy.read
+            : ReplayPolicy.beforeHandler,
         cancellation: cancellation,
       ),
     ),

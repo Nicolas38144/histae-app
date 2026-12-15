@@ -18,6 +18,7 @@ import '../test/support/auth_fixture.dart';
 import '../test/support/continuation_fixture.dart';
 import '../test/support/discovery_fixture.dart';
 import '../test/support/matches_fixture.dart';
+import '../test/support/session_scope_fixture.dart';
 
 const _output = String.fromEnvironment(
   'REFACTOR_PREVIEW_OUTPUT',
@@ -196,7 +197,11 @@ void main() {
             fit: StackFit.expand,
             textDirection: TextDirection.ltr,
             children: [
-              HistaeApp(sessionController: session, localeController: locale),
+              HistaeApp(
+                repositories: testScope(session),
+                sessionController: session,
+                localeController: locale,
+              ),
               const Positioned(
                 top: 4,
                 left: 0,

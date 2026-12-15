@@ -54,6 +54,86 @@ void main() {
   );
 
   testWidgets(
+    'three slots cover all caches, including during memory pressure',
+    (tester) async {
+      final budget = PrivatePhotoBudget();
+      final cache = PrivatePhotoCache(budget: budget),
+          other = PrivatePhotoCache(budget: budget);
+      addTearDown(other.dispose);
+      addTearDown(cache.dispose);
+      final gate = Completer<http.Response>();
+      var opened = 0;
+      final reads = List.generate(
+        12,
+        (i) => expectLater(
+          (i.isEven ? cache : other).load(
+            key: i.toString(),
+            url: url,
+            width: 144,
+            photoClient: () {
+              opened++;
+              return MockClient((_) => gate.future);
+            },
+          ),
+          throwsA(
+            isA<ApiFailure>().having(
+              (e) => e.kind,
+              'kind',
+              ApiFailureKind.cancelled,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(opened, 3);
+      cache.didHaveMemoryPressure();
+      other.didHaveMemoryPressure();
+      gate.complete(http.Response.bytes(pixels, 200));
+      await tester.pump();
+      await Future.wait(reads);
+      expect(opened, 3);
+    },
+  );
+
+  testWidgets('eviction crosses caches without sharing their keys', (
+    tester,
+  ) async {
+    final budget = PrivatePhotoBudget(limit: 100000);
+    final a = PrivatePhotoCache(budget: budget),
+        b = PrivatePhotoCache(budget: budget);
+    addTearDown(a.dispose);
+    addTearDown(b.dispose);
+    for (final cache in [a, b]) {
+      await cache.load(
+        key: 'same',
+        url: url,
+        width: 144,
+        photoClient: () =>
+            MockClient((_) async => http.Response.bytes(pixels, 200)),
+      );
+    }
+    expect(a.lookup('same', url, 144), isNull);
+    expect(b.lookup('same', url, 144), isNotNull);
+    expect(budget.retainedBytes, 144 * 144 * 4 + pixels.length);
+    b.clear();
+    expect(budget.retainedBytes, 0);
+  });
+
+  test('clock rollback cannot extend a grant, nor can suspension', () {
+    var now = DateTime.utc(2026), elapsed = Duration.zero;
+    final budget = PrivatePhotoBudget(now: () => now, elapsed: () => elapsed);
+    final stamp = now;
+    budget.remember(stamp);
+    now = now.add(const Duration(seconds: 1));
+    expect(budget.fresh(stamp), isTrue);
+    elapsed = const Duration(hours: 1);
+    expect(budget.fresh(stamp), isFalse);
+    budget.remember(now);
+    budget.suspend();
+    expect(budget.fresh(now), isFalse);
+  });
+
+  testWidgets(
     'a future timestamp cannot extend a grant and memory pressure releases entries',
     (tester) async {
       final cache = PrivatePhotoCache();

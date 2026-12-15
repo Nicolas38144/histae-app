@@ -74,37 +74,31 @@ final class ApiMatchesRepository implements MatchesRepository {
     String? key,
     Map<String, String>? query,
     int status = 200,
-  }) => method == 'GET'
-      ? session.request(
-          method,
-          path,
-          body: body,
-          idempotencyKey: key,
-          query: query,
-          expectedStatus: status,
-          replayAfterRefresh: true,
-          cancellation: scope,
-        )
-      : _reads.mutate(
-          {
-            DataResource.matches,
-            if (path.startsWith('/api/matches/'))
-              (DataResource.messages, path.split('/')[3])
-            else
-              DataResource.messages,
-            if (path.startsWith('/api/users/me/blocks')) DataResource.blocks,
-          },
-          () => session.request(
-            method,
-            path,
-            body: body,
-            idempotencyKey: key,
-            query: query,
-            expectedStatus: status,
-            replayAfterRefresh: true,
-            cancellation: scope,
-          ),
-        );
+  }) {
+    Future<Object?> send() => session.request(
+      method,
+      path,
+      body: body,
+      idempotencyKey: key,
+      query: query,
+      expectedStatus: status,
+      replay: method == 'GET'
+          ? ReplayPolicy.read
+          : key != null
+          ? ReplayPolicy.keyedWrite
+          : ReplayPolicy.beforeHandler,
+      cancellation: scope,
+    );
+    if (method == 'GET') return send();
+    return _reads.mutate({
+      DataResource.matches,
+      if (path.startsWith('/api/matches/'))
+        (DataResource.messages, path.split('/')[3])
+      else
+        DataResource.messages,
+      if (path.startsWith('/api/users/me/blocks')) DataResource.blocks,
+    }, send);
+  }
 
   @override
   Future<MatchPage> matches(

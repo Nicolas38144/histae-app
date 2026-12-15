@@ -7,7 +7,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/app.dart';
-import 'package:histae_app/app/session_repositories.dart';
 import 'package:histae_app/core/l10n/app_strings.dart';
 import 'package:histae_app/core/l10n/locale_controller.dart';
 import 'package:histae_app/core/network/api_client.dart';
@@ -29,6 +28,7 @@ import '../test/support/matches_fixture.dart';
 import '../test/support/privacy_fixture.dart';
 import '../test/support/rewarded_video_fixture.dart';
 import '../test/support/scrolling.dart';
+import '../test/support/session_scope_fixture.dart';
 
 const _output = 'build/previews/continuation-2026-11-05';
 const _boundary = Key('continuation-video');
@@ -190,7 +190,7 @@ void main() {
     };
     first.responses['/api/users/me/blocks'] = {'blocks': <Object?>[]};
     await first.session.establish(testTokens);
-    final repositories = SessionRepositories(first.session);
+    final repositories = testScope(first.session);
     final locale = LocaleController();
     await locale.select('fr');
     final store = FakeBillingGateway();
@@ -317,7 +317,7 @@ void main() {
 
     final empty = ContinuationScenario(remaining: 0, advertising: 0);
     await empty.session.establish(testTokens);
-    final secondRepositories = SessionRepositories(empty.session);
+    final secondRepositories = testScope(empty.session);
     final secondLocale = LocaleController();
     await secondLocale.select('fr');
     caption.value = 'Autre situation : aucun crédit disponible';

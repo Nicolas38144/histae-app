@@ -58,11 +58,32 @@ whether the API confirmed it, refused it or left the result uncertain. For erasu
 `status: in_progress` means the API accepted the request and erasure is still running. See the
 [privacy tests](../test/privacy_test.dart) and [casework recovery tests](../test/casework_recovery_test.dart).
 
+## Replay boundaries
+
+[ReplayPolicy](../lib/features/auth/domain/authenticated_session.dart) describes what can run
+again **after a rejected access token**. The session renews once only for a 401 with the exact
+code `invalid_or_expired_access_token`. A second rejection ends that attempt. Transport failures
+do not trigger that path. The following reflects the mobile request builders and fake HTTP tests.
+A staging integration run is still needed to establish the server guarantees.
+
+| Request | What the client does | Server property to verify |
+| --- | --- | --- |
+| Read | Uses `read` for GET. A failed read can be requested again. | Reads have no business side effects. |
+| Message or owner photo upload | Uses `keyedWrite` and freezes the key with the text or bytes. The message worker can retry a lost response. Upload retry is explicit. | Bind each key to account, operation and payload, return the original result on repeats and reject conflicting payloads. Retention must cover offline recovery. |
+| Other profile edits, match actions, support and purchase intents | Uses `beforeHandler` where an expired token is rejected before mutation. Reconcile ambiguous outcomes against the resource. | Authentication must precede all writes. Never infer success or safe duplication from a transport timeout. |
+| Consent choices, device removal and notification preferences | Uses `idempotentWrite` for replacement or removal. | Applying the same target state twice must have the same business effect. That does not protect against a new document revision. |
+| Receipt verification | Sends a store reference to the provider-specific verification endpoint. Only a 204 allows native completion. | Check the store purchase and account binding atomically. Duplicate verification after a lost response must not grant a second entitlement or transfer ownership. |
+| Terminal account actions | The captured credential bypasses renewable replay after local closure. `never` disables the regular session retry for other non-replayable requests. | Provide a safe status lookup if the outcome must be recovered without resubmitting. |
+
 ## Other client contracts
 
 For existing accounts, the client re-reads consent versions and document metadata before
 `PUT /api/users/me/consents`. It sends consent types and boolean choices. A document can change
-between that read and the write. See [outstanding contracts](architecture-audit.md#external-guarantees).
+between that read and the write. The mobile contract has no atomic precondition. The API would
+need to issue a revision for the displayed documents, require that revision on save, compare it
+inside the write transaction and reject stale choices without applying any of them. A conflict
+should return enough information to reload and ask for fresh consent. No speculative field is sent.
+See [outstanding contracts](architecture-audit.md#external-guarantees).
 
 Public `GET /api/legal/documents` provides localized legal metadata. The app checks it again before
 saving onboarding choices. The [localization guide](../lib/core/l10n/README.md#legal-documents)
@@ -106,3 +127,19 @@ the status read after the write to confirm eligibility. `429 presence_update_lim
 `Retry-After` delay another location attempt while any still-valid area remains usable. The client
 uses the Feed's `distance_km` as an approximate upper distance between areas. Candidate coordinates
 and update times are private.
+
+## Synchronization limits
+
+Treat the event stream as an invalidation hint. A page cursor continues a list read. It does
+not establish which changes occurred since a previous read. The app uses stable message IDs and
+the newest-first order to reconcile the visible prefix. If the boundary is missing it reads the
+rest of the loaded window. An explicit revocation hides data immediately. Reconnect and manual
+refresh revisit the loaded window, including older read receipts.
+
+A silent deletion outside the refreshed prefix cannot be detected from a message-created or
+message-read event alone. A fully differential contract needs an account-bound revision,
+ordered changes with stable IDs, read receipts, deletion markers and explicit access revocations.
+Return a replacement snapshot when the cursor is too old or invalid. Until that exists, retain
+full reconciliation on uncertainty. For a live check, interrupt the stream, remove an older
+message or revoke the conversation, reconnect and compare all loaded IDs with the API. Also
+verify that paginating across concurrent inserts never skips a grant change.

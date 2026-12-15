@@ -32,7 +32,7 @@ final class ApiBillingRepository implements BillingRepository {
           'GET',
           '/api/users/me/subscription',
           expectedStatus: 200,
-          replayAfterRefresh: true,
+          replay: ReplayPolicy.read,
           cancellation: scope,
         ),
       );
@@ -47,7 +47,7 @@ final class ApiBillingRepository implements BillingRepository {
         '/api/billing/store-products',
         query: {'provider': provider.wire},
         expectedStatus: 200,
-        replayAfterRefresh: true,
+        replay: ReplayPolicy.read,
         cancellation: scope,
       ),
     );
@@ -65,7 +65,7 @@ final class ApiBillingRepository implements BillingRepository {
       'POST',
       '/api/users/me/subscription/purchase-intents',
       expectedStatus: 200,
-      replayAfterRefresh: true,
+      replay: ReplayPolicy.beforeHandler,
       cancellation: scope,
       body: {'provider': provider.wire},
     ),
@@ -80,7 +80,7 @@ final class ApiBillingRepository implements BillingRepository {
       'POST',
       '/api/users/me/subscription/${provider == StoreProvider.appStore ? 'apple' : 'google-play'}/verify',
       expectedStatus: 204,
-      replayAfterRefresh: true,
+      replay: ReplayPolicy.beforeHandler,
       cancellation: scope,
       body: {'reference': reference},
     );

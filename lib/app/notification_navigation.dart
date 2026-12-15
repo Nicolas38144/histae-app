@@ -9,7 +9,6 @@ import '../features/catalog/data/catalog_repository.dart';
 import '../features/catalog/presentation/catalog_page.dart';
 import '../features/help/presentation/casework_page.dart';
 import '../features/matches/application/matches_controller.dart';
-import '../features/matches/data/matches_repository.dart';
 import '../features/matches/presentation/matches_page.dart';
 import '../features/notifications/application/push_controller.dart';
 import '../features/notifications/data/notification_models.dart';
@@ -86,12 +85,15 @@ class NotificationNavigation {
       if (!mounted || intent == null || session.phase != SessionPhase.ready) {
         return;
       }
+      final scope = repositories;
+      if (scope == null || !identical(scope.session, session)) return;
       push.coverMainFlow(true);
       if (intent.matchId != null) {
         final matches = _pushMatches ??= MatchesController(
-          repositories?.matches ?? MatchesRepository(session),
-          drafts: repositories?.drafts,
-          realtime: repositories?.realtime.channel(),
+          scope.matches,
+          photoBudget: scope.photos,
+          delivery: scope.delivery,
+          realtime: scope.realtime.channel(),
         );
         _pushRoute = MaterialPageRoute<void>(
           settings: const RouteSettings(name: '/notification/match'),
@@ -118,7 +120,7 @@ class NotificationNavigation {
           settings: const RouteSettings(name: '/notification/privacy'),
           builder: (_) => PrivacyNotificationPage(
             session: session,
-            repository: repositories?.privacy,
+            repository: scope.privacy,
             section: intent.kind.destination == PushDestination.requests
                 ? PrivacySection.rights
                 : PrivacySection.sessions,

@@ -21,11 +21,11 @@ class SessionGate extends StatefulWidget {
     super.key,
     required this.session,
     this.catalog,
-    this.repositories,
+    required this.repositories,
   });
   final SessionController session;
   final CatalogRepository? catalog;
-  final SessionRepositories? repositories;
+  final SessionRepositories repositories;
 
   @override
   State<SessionGate> createState() => _SessionGateState();
@@ -35,7 +35,7 @@ class _SessionGateState extends State<SessionGate> {
   RegistrationController? _registration;
   SessionController get session => widget.session;
   CatalogRepository? get catalog => widget.catalog;
-  SessionRepositories? get repositories => widget.repositories;
+  SessionRepositories get repositories => widget.repositories;
 
   void _register() => setState(() {
     _registration = RegistrationController(session);

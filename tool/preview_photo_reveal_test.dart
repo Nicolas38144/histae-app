@@ -19,6 +19,7 @@ import 'package:http/testing.dart';
 import '../test/support/auth_fixture.dart';
 import '../test/support/continuation_fixture.dart';
 import '../test/support/matches_fixture.dart';
+import '../test/support/session_scope_fixture.dart';
 
 const _output = String.fromEnvironment(
   'PHOTO_PREVIEW_OUTPUT',
@@ -223,7 +224,11 @@ void main() {
               textDirection: TextDirection.ltr,
               fit: StackFit.expand,
               children: [
-                HistaeApp(localeController: locale, sessionController: session),
+                HistaeApp(
+                  repositories: testScope(session),
+                  localeController: locale,
+                  sessionController: session,
+                ),
                 const Positioned(
                   bottom: 4,
                   left: 0,

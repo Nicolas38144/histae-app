@@ -8,6 +8,8 @@ import 'package:histae_app/core/network/api_failure.dart';
 import 'package:histae_app/features/auth/application/session_controller.dart';
 import 'package:histae_app/features/auth/data/session_vault.dart';
 import 'package:histae_app/features/auth/domain/auth_models.dart';
+import 'package:histae_app/features/auth/domain/authenticated_session.dart'
+    show ReplayPolicy;
 import 'package:histae_app/features/privacy/application/privacy_controller.dart';
 import 'package:histae_app/features/privacy/application/report_controller.dart';
 import 'package:histae_app/features/privacy/data/privacy_models.dart';
@@ -130,7 +132,7 @@ void main() {
         'GET',
         '/api/auth/me',
         expectedStatus: 200,
-        replayAfterRefresh: true,
+        replay: ReplayPolicy.read,
       ),
       throwsA(isA<ApiFailure>()),
     );
@@ -407,7 +409,7 @@ void main() {
         'GET',
         '/api/auth/me',
         expectedStatus: 200,
-        replayAfterRefresh: true,
+        replay: ReplayPolicy.read,
       );
       await expectLater(
         readIdentity(),

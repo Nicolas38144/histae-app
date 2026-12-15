@@ -26,6 +26,7 @@ import 'support/auth_fixture.dart';
 import 'support/photo_crop_fixture.dart';
 import 'support/profile_fixture.dart';
 import 'support/scrolling.dart';
+import 'support/session_scope_fixture.dart';
 
 class _CancelledPicker extends ImagePicker {
   final sources = <ImageSource>[];
@@ -371,7 +372,9 @@ void main() {
         return defaultProfileResponse(r);
       });
       await session.establish(testTokens);
-      await tester.pumpWidget(HistaeApp(sessionController: session));
+      await tester.pumpWidget(
+        HistaeApp(repositories: testScope(session), sessionController: session),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('main-tab-profile')));
       await tester.pumpAndSettle();
@@ -428,7 +431,9 @@ void main() {
         return defaultProfileResponse(r);
       });
       await session.establish(testTokens);
-      await tester.pumpWidget(HistaeApp(sessionController: session));
+      await tester.pumpWidget(
+        HistaeApp(repositories: testScope(session), sessionController: session),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('main-tab-profile')));
       await tester.pumpAndSettle();
@@ -611,7 +616,10 @@ void main() {
       await tester.pumpWidget(
         MediaQuery(
           data: const MediaQueryData(textScaler: TextScaler.linear(2)),
-          child: HistaeApp(sessionController: session),
+          child: HistaeApp(
+            repositories: testScope(session),
+            sessionController: session,
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -647,7 +655,9 @@ void main() {
         return defaultProfileResponse(r);
       });
       await session.establish(testTokens);
-      await tester.pumpWidget(HistaeApp(sessionController: session));
+      await tester.pumpWidget(
+        HistaeApp(repositories: testScope(session), sessionController: session),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('main-tab-profile')));
       await tester.pumpAndSettle();

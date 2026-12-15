@@ -23,7 +23,7 @@ class ContinuationScenario {
   }) {
     session = testSession(_reply);
     realtime = QuietRealtime(session);
-    matches = MatchesController(MatchesRepository(session), realtime: realtime);
+    matches = testMatches(MatchesRepository(session), realtime: realtime);
   }
 
   final bool premium;

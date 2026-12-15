@@ -16,6 +16,7 @@ import 'support/auth_fixture.dart';
 import 'support/continuation_fixture.dart';
 import 'support/discovery_fixture.dart';
 import 'support/matches_fixture.dart';
+import 'support/session_scope_fixture.dart';
 
 void main() {
   testWidgets('revealed thumbnails stay mounted during tab transitions', (
@@ -54,7 +55,12 @@ void main() {
 
     await http.runWithClient(
       () async {
-        await tester.pumpWidget(HistaeApp(sessionController: session));
+        await tester.pumpWidget(
+          HistaeApp(
+            repositories: testScope(session),
+            sessionController: session,
+          ),
+        );
         await tester.pumpAndSettle();
         expect(downloads, 0);
         final matchesTab = find.byKey(const Key('main-tab-matches'));
@@ -130,7 +136,9 @@ void main() {
         return defaultContinuationResponse(r);
       });
       await session.establish(testTokens);
-      await tester.pumpWidget(HistaeApp(sessionController: session));
+      await tester.pumpWidget(
+        HistaeApp(repositories: testScope(session), sessionController: session),
+      );
       await tester.pumpAndSettle();
       final discovery = tester
           .widget<DiscoveryPage>(find.byType(DiscoveryPage))
@@ -257,7 +265,9 @@ void main() {
         return defaultContinuationResponse(r);
       });
       await session.establish(testTokens);
-      await tester.pumpWidget(HistaeApp(sessionController: session));
+      await tester.pumpWidget(
+        HistaeApp(repositories: testScope(session), sessionController: session),
+      );
       await tester.pumpAndSettle();
       final initialReads = Map<String, int>.from(reads);
       final discovery = tester
@@ -433,7 +443,9 @@ void main() {
       return defaultMatchesResponse(r);
     });
     await session.establish(testTokens);
-    await tester.pumpWidget(HistaeApp(sessionController: session));
+    await tester.pumpWidget(
+      HistaeApp(repositories: testScope(session), sessionController: session),
+    );
     await tester.pumpAndSettle();
     final discovery = tester
         .widget<DiscoveryPage>(find.byType(DiscoveryPage))

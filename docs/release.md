@@ -24,7 +24,9 @@ flutter test tool/check_release_config_test.dart --dart-define=EXPECTED_ENV=stag
 ```
 
 For production, set `EXPECTED_ENV=production`. Add `--dart-define=EXPECTED_BILLING=true` for native
-purchases. When push is enabled, supply `EXPECTED_FIREBASE_PROJECT`. Supply `EXPECTED_ADMOB_ANDROID`
+purchases. When push is enabled, supply `EXPECTED_FIREBASE_PROJECT` and the public
+`EXPECTED_FIREBASE_ANDROID_APP_ID` and/or `EXPECTED_FIREBASE_IOS_APP_ID` for the configured
+platforms. The iOS check compares the Firebase bundle setting against the Runner project. Supply `EXPECTED_ADMOB_ANDROID`
 and `EXPECTED_ADMOB_IOS` for configured public application IDs. Use one `--dart-define=KEY=value`
 per setting. The check fails on mismatches without printing configuration values. It cannot verify
 ownership of a public host, native app registration or the live product catalog. Verify those in the

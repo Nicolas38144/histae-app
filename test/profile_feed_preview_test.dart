@@ -10,6 +10,7 @@ import 'support/auth_fixture.dart';
 import 'support/continuation_fixture.dart';
 import 'support/profile_fixture.dart';
 import 'support/scrolling.dart';
+import 'support/session_scope_fixture.dart';
 
 void main() {
   testWidgets(
@@ -57,7 +58,9 @@ void main() {
         return defaultContinuationResponse(r);
       });
       await session.establish(testTokens);
-      await tester.pumpWidget(HistaeApp(sessionController: session));
+      await tester.pumpWidget(
+        HistaeApp(repositories: testScope(session), sessionController: session),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('main-tab-profile')));
       await tester.pumpAndSettle();

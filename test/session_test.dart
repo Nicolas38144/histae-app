@@ -6,6 +6,8 @@ import 'package:histae_app/core/network/api_failure.dart';
 import 'package:histae_app/features/auth/application/session_controller.dart';
 import 'package:histae_app/features/auth/data/session_vault.dart';
 import 'package:histae_app/features/auth/domain/auth_models.dart';
+import 'package:histae_app/features/auth/domain/authenticated_session.dart'
+    show ReplayPolicy;
 import 'package:histae_app/features/consents/domain/consent_state.dart';
 import 'package:http/http.dart' as http;
 
@@ -45,6 +47,42 @@ class _BlockingPurge extends MemorySessionVault {
 
 void main() {
   test(
+    'never replay rejects an expired write without rotation or a second call',
+    () async {
+      var attempts = 0, rotations = 0;
+      final session = testSession((r) async {
+        if (r.url.path == '/api/auth/refresh') rotations++;
+        if (r.url.path == '/api/private') {
+          attempts++;
+          return apiError(401, 'invalid_or_expired_access_token');
+        }
+        return defaultAuthResponse(r, complete: true);
+      });
+      addTearDown(session.dispose);
+      await session.establish(testTokens);
+      await expectLater(
+        session.request(
+          'POST',
+          '/api/private',
+          expectedStatus: 204,
+          replay: ReplayPolicy.never,
+        ),
+        throwsA(isA<ApiFailure>()),
+      );
+      expect(attempts, 1);
+      expect(rotations, 0);
+      expect(
+        () => session.request(
+          'POST',
+          '/api/private',
+          expectedStatus: 204,
+          replay: ReplayPolicy.keyedWrite,
+        ),
+        throwsArgumentError,
+      );
+    },
+  );
+  test(
     'a consent revision cancels an earlier read even for the same account',
     () async {
       final started = Completer<void>(), lateRead = Completer<http.Response>();
@@ -66,7 +104,7 @@ void main() {
           'GET',
           '/api/users/me/profile',
           expectedStatus: 200,
-          replayAfterRefresh: true,
+          replay: ReplayPolicy.read,
         ),
         throwsA(
           isA<ApiFailure>().having(
@@ -138,7 +176,7 @@ void main() {
         'GET',
         '/api/private',
         expectedStatus: 200,
-        replayAfterRefresh: true,
+        replay: ReplayPolicy.read,
       ),
       throwsA(isA<ApiFailure>()),
     );

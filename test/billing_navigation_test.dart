@@ -19,6 +19,7 @@ import 'support/catalog_fixture.dart';
 import 'support/matches_fixture.dart';
 import 'support/notifications_fixture.dart';
 import 'support/scrolling.dart';
+import 'support/session_scope_fixture.dart';
 
 void main() {
   testWidgets(
@@ -145,6 +146,7 @@ void main() {
       );
       await tester.pumpWidget(
         HistaeApp(
+          repositories: testScope(session, devices: push.repository),
           sessionController: session,
           pushController: push,
           billingController: c,

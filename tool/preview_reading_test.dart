@@ -14,6 +14,7 @@ import 'package:histae_app/features/reading/application/reading_controller.dart'
 import '../test/support/auth_fixture.dart';
 import '../test/support/discovery_fixture.dart';
 import '../test/support/reading_fixture.dart';
+import '../test/support/session_scope_fixture.dart';
 
 const _output = 'build/previews/reading';
 const _boundary = Key('reading-demo');
@@ -92,6 +93,7 @@ void main() {
           fit: StackFit.expand,
           children: [
             HistaeApp(
+              repositories: testScope(session),
               localeController: locale,
               sessionController: session,
               readingController: ReadingController(store: TestReadingStore()),

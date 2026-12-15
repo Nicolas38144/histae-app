@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:histae_app/features/matches/application/matches_controller.dart';
 import 'package:histae_app/features/matches/data/match_models.dart';
 import 'package:histae_app/features/matches/data/matches_repository.dart';
 import 'package:histae_app/features/matches/presentation/archived_matches_page.dart';
@@ -40,7 +39,7 @@ void main() {
       });
       addTearDown(session.dispose);
       await session.establish(testTokens);
-      final c = MatchesController(
+      final c = testMatches(
         MatchesRepository(session),
         realtime: QuietRealtime(session),
         now: () => clock,
@@ -106,7 +105,7 @@ void main() {
     });
     addTearDown(session.dispose);
     await session.establish(testTokens);
-    final c = MatchesController(
+    final c = testMatches(
       MatchesRepository(session),
       realtime: QuietRealtime(session),
     );
@@ -164,7 +163,7 @@ void main() {
       });
       addTearDown(session.dispose);
       await session.establish(testTokens);
-      final c = MatchesController(
+      final c = testMatches(
         MatchesRepository(session),
         realtime: QuietRealtime(session),
         now: () => clock,
@@ -229,7 +228,7 @@ void main() {
       });
       addTearDown(session.dispose);
       await session.establish(testTokens);
-      final c = MatchesController(
+      final c = testMatches(
         MatchesRepository(session),
         realtime: QuietRealtime(session),
         now: () => clock,
@@ -275,7 +274,7 @@ void main() {
       });
       addTearDown(session.dispose);
       await session.establish(testTokens);
-      final c = MatchesController(
+      final c = testMatches(
         MatchesRepository(session),
         realtime: QuietRealtime(session),
         now: () => clock,
@@ -314,7 +313,7 @@ void main() {
       });
       addTearDown(session.dispose);
       await session.establish(testTokens);
-      final c = MatchesController(
+      final c = testMatches(
         MatchesRepository(session),
         realtime: QuietRealtime(session),
         now: () => clock,
@@ -356,7 +355,7 @@ void main() {
       });
       addTearDown(session.dispose);
       await session.establish(testTokens);
-      final c = MatchesController(
+      final c = testMatches(
         MatchesRepository(session),
         realtime: QuietRealtime(session),
       );

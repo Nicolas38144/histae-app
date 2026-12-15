@@ -37,6 +37,29 @@ void main() {
         config.push.enabled ? config.push.projectId : '',
         const String.fromEnvironment('EXPECTED_FIREBASE_PROJECT'),
       );
+      final push = config.push;
+      check(
+        'FIREBASE_ANDROID_APP_ID',
+        push.enabled && push.androidReady ? push.androidAppId : '',
+        const String.fromEnvironment('EXPECTED_FIREBASE_ANDROID_APP_ID'),
+      );
+      check(
+        'FIREBASE_IOS_APP_ID',
+        push.enabled && push.iosReady ? push.iosAppId : '',
+        const String.fromEnvironment('EXPECTED_FIREBASE_IOS_APP_ID'),
+      );
+      if (push.enabled && push.iosReady) {
+        final project = await File('ios/Runner.xcodeproj/project.pbxproj')
+            .readAsString();
+        final bundles = RegExp(r'PRODUCT_BUNDLE_IDENTIFIER\s*=\s*([^;]+);')
+            .allMatches(project)
+            .map((m) => m[1])
+            .whereType<String>()
+            .where((id) => !id.endsWith('.RunnerTests'))
+            .toSet();
+        if (bundles.length != 1) fail('Check the Runner bundle identifiers');
+        check('FIREBASE_IOS_BUNDLE_ID', push.iosBundleId, bundles.single);
+      }
       check(
         'ADMOB_ANDROID_APP_ID',
         config.admobAndroidAppId ?? '',

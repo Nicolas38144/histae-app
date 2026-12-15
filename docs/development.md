@@ -2,6 +2,15 @@
 
 ## Local checks
 
+[Mobile checks](../.github/workflows/mobile.yml) pins Flutter 3.47.8 with Dart 3.13.7 and JDK 17.
+Use the same toolchain when reproducing a failure. A clean checkout uses
+`flutter pub get --enforce-lockfile`. CI supplies a synthetic staging origin under `.invalid`,
+checks the [release target](release.md#check-the-build-target), runs the tests including
+[dependency checks](../test/architecture_test.dart) and builds a debug APK. It has read-only
+repository permissions. It never signs a store release or deploys. See the
+[review results](architecture-audit.md) for what was measured locally.
+
+
 After [setting up the project](../README.md#getting-started), format the Dart files you changed with
 `dart format` and run these from the root.
 

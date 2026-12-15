@@ -40,6 +40,14 @@ void main() {
           fail('Infrastructure imports $to from $from');
         }
         if (from.startsWith('features/')) {
+          if ((from.startsWith('features/messaging/') ||
+                  from.startsWith('features/drafts/')) &&
+              (to.startsWith('features/matches/') ||
+                  to.endsWith('_page.dart'))) {
+            fail(
+              'Delivery and persistence cannot depend on match views or controllers: $from -> $to',
+            );
+          }
           if (to.startsWith('app/') || to == 'main.dart') {
             fail('Composition imported by $from');
           }
@@ -80,7 +88,29 @@ void main() {
     expect(source('app/main_shell.dart'), isNot(contains('DeviceLocation(')));
     expect(source('app/app_dependencies.dart'), contains('AppDependencies._('));
     expect(source('app/app_dependencies.dart'), contains('SecureDraftVault('));
+    for (final path in [
+      'app/main_flow.dart',
+      'app/app.dart',
+      'app/main_shell.dart',
+    ]) {
+      expect(
+        source(path),
+        isNot(contains('SessionRepositories(')),
+        reason: path,
+      );
+    }
+    final scope = source('app/session_repositories.dart');
+    expect(scope, isNot(contains('MemoryDraftVault(')));
+    expect(scope, contains('MessageDelivery('));
     final session = source('features/auth/domain/authenticated_session.dart');
+    expect(
+      session.split('abstract interface class SessionApi').first,
+      isNot(contains('synchronize(')),
+    );
+    expect(
+      session.split('abstract interface class AuthenticatedSession').first,
+      isNot(contains('implements EventSource')),
+    );
     expect(
       session.split('abstract interface class AuthenticatedSession').first,
       isNot(contains('eraseAccount(')),

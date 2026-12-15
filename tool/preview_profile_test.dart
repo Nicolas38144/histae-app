@@ -22,6 +22,7 @@ import '../test/support/auth_fixture.dart';
 import '../test/support/continuation_fixture.dart';
 import '../test/support/profile_fixture.dart';
 import '../test/support/scrolling.dart';
+import '../test/support/session_scope_fixture.dart';
 
 String _limitBiography() {
   final sample = List.filled(
@@ -218,7 +219,10 @@ void main() {
     await tester.pumpWidget(
       RepaintBoundary(
         key: frame,
-        child: HistaeApp(sessionController: session),
+        child: HistaeApp(
+          repositories: testScope(session),
+          sessionController: session,
+        ),
       ),
     );
     await tester.pumpAndSettle();

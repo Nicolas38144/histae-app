@@ -14,7 +14,7 @@ class LanguageRepository {
       'GET',
       '/api/users/me/language',
       expectedStatus: 200,
-      replayAfterRefresh: true,
+      replay: ReplayPolicy.read,
       cancellation: cancellation,
     ),
   );
@@ -29,7 +29,7 @@ class LanguageRepository {
         '/api/users/me/language',
         body: {'language': language.code},
         expectedStatus: 200,
-        replayAfterRefresh: true,
+        replay: ReplayPolicy.beforeHandler,
         cancellation: cancellation,
       ),
     );
