@@ -220,6 +220,25 @@ The seven blocked rows overlap across reviews. They describe the following integ
 
 ## Validation record
 
+### iOS privacy shield under Xcode 26.6
+
+The iOS job failed on an invalid [UIKit capture state](https://developer.apple.com/documentation/uikit/uiscenecapturestate).
+The [native shield](../ios/Runner/ScreenPrivacyShield.swift) now requires an explicit
+`.inactive` capture state before revealing an active scene on iOS 18 and later. Static
+checks covered all six combinations of scene activity and capture state, both Runner plists
+and the scene delegate callbacks. The iOS 15–17 path still observes `UIScreen.isCaptured`.
+The obsolete case no longer occurs in tracked files.
+
+On Windows, strict Flutter analysis and `git diff --check` passed. All 528 Flutter tests
+passed, including the [widget test](../test/app_privacy_shield_test.dart) for background
+masking, accessibility and draft restoration. These tests do not execute UIKit.
+
+The local Flutter CLI has no iOS build target. The attempted
+`flutter build ios --release --no-codesign --no-pub` stopped before Swift compilation.
+Rerun the macOS job to confirm the build. On a device, start and stop screen recording
+and screen sharing separately. Check that the app switcher stays masked and returning
+to the foreground reveals content only after capture stops.
+
 ### Mobile checks after `d573228`
 
 The previous GitHub run showed a successful Ubuntu job and deprecation warnings for

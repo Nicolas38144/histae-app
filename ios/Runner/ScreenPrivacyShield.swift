@@ -62,7 +62,8 @@ final class ScreenPrivacyShield: NSObject {
     guard let window = contentWindow else { return }
     let captured: Bool
     if #available(iOS 18.0, *) {
-      captured = window.traitCollection.sceneCaptureState != .notCaptured
+      // Keep the shield up when UIKit reports an unspecified capture state.
+      captured = window.traitCollection.sceneCaptureState != .inactive
     } else {
       captured = window.windowScene?.screen.isCaptured ?? false
     }
