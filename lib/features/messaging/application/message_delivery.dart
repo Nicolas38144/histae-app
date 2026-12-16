@@ -281,7 +281,7 @@ final class MessageDelivery {
   void reconnect() {
     if (!_enabled || _outbox.pendingIds.isEmpty) return;
     _connectionLost = false;
-    if (_recovering != null) return;
+    // A retry may have started a lookup while the stream was disconnected.
     _invalidateGrants();
     // The hub publishes state before the connected frame. Wait for all views
     // to invalidate their list snapshots, coalescing any further transitions.

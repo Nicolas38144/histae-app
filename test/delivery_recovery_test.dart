@@ -123,6 +123,47 @@ class _Scenario {
 
 void main() {
   testWidgets(
+    'SSE reconnect supersedes a permission lookup started during the outage',
+    (tester) async {
+      final f = _Scenario(tester);
+      await f.start();
+      await f.queue();
+      await f.queue(secondMatch);
+      final keys = f.keys;
+      final stale = Completer<List<DeliveryGrant>>();
+      final fresh = Completer<List<DeliveryGrant>>();
+      f.lookup = (_) => f.reads.length == 1 ? stale.future : fresh.future;
+
+      f.events.onState?.call(false, null);
+      // The send retry fires while the event stream is still disconnected.
+      await f.advance(2000);
+      expect(f.reads, [
+        {testMatch, secondMatch},
+      ]);
+
+      f.offline = false;
+      f.events.onState?.call(true, null);
+      f.events.emit(const MobileSignal('connected'));
+      await tester.pump();
+      f.events.onState?.call(true, null);
+      f.events.emit(const MobileSignal('connected'));
+      stale.complete([f.grant(testMatch), f.grant(secondMatch)]);
+      await tester.pump();
+      expect(f.sends, hasLength(2));
+      expect(f.keys, keys);
+      expect(f.reads, hasLength(2));
+
+      f.revoke();
+      fresh.complete([f.grant(testMatch), f.grant(secondMatch)]);
+      await tester.pump();
+      expect(f.delivery.revoked(testMatch), isTrue);
+      expect(f.sends.map((intent) => intent.key), [...keys, keys.last]);
+      expect(f.keys, isEmpty);
+      expect(f.reads, hasLength(2));
+    },
+  );
+
+  testWidgets(
     'A01-A03 A07 A11 A12: a reconnect gates retries and new text behind one fresh read',
     (tester) async {
       final f = _Scenario(tester);

@@ -1,6 +1,6 @@
 # Architecture review
 
-The original review started from `d66fd74`. The two message recovery fixes start from `50fca3b3` (1.0.19+19). Of 86 rows, 65 client changes were verified, 10 protections were already present, 4 hosted workflow checks await execution and 7 depend on external guarantees. No row was classified as inapplicable.
+The original review started from `d66fd74`. The first two message recovery fixes start from `50fca3b3` (1.0.19+19). The SSE follow-up starts from `6dc30829`. Of 87 rows, 66 client changes were verified, 10 protections were already present, 4 hosted workflow checks await execution and 7 depend on external guarantees. No row was classified as inapplicable.
 
 The first 40 IDs preserve the original numbering. The second group covers the follow-up review. The last rows record issues found during implementation. Status labels follow the audit vocabulary. Verified means the stated client check ran locally. Store, server and hosted CI guarantees need their own evidence.
 
@@ -107,6 +107,7 @@ File and test names are stems under `lib/`, `test/` and `tool/`. For a test stem
 | NEW-03 | Native receipt before identity | Authentication could clear the first event | Cold-start fake delivery | Hold until authenticated verification or explicit sign-out | billing_controller | billing | Corrigé et vérifié |
 | FIX-01 | Stale permission after a stream gap | Pending recipients with an in-memory grant escaped verification | Reconnect could retry before the lookup completed | Invalidate grants on loss, reject older reads and check access before transport | message_delivery, matches_controller | delivery_recovery, message_recovery | Corrigé et vérifié |
 | FIX-02 | Recovery stalled after a 429 | The lookup only scheduled ordinary transient failures | A restored queue remained idle past the server deadline | Share one list deadline and save it with pending sends | message_delivery, message_retry_scheduler, matches_controller, api_client, message_outbox, draft_snapshot, draft_vault | delivery_recovery, local_drafts, api_client | Corrigé et vérifié |
+| FIX-03 | Lookup started during an SSE outage | Reconnect skipped invalidation while a read was active | A late response triggered two premature sends | Cancel the old lookup and recheck pending recipients on reconnect | message_delivery | delivery_recovery | Corrigé et vérifié |
 
 ## Message recovery follow-up
 
@@ -218,6 +219,24 @@ The seven blocked rows overlap across reviews. They describe the following integ
   binding remain external requirements.
 
 ## Validation record
+
+### SSE reconnect race at `6dc30829`
+
+The [regression test](../test/delivery_recovery_test.dart) advances the retry clock by two
+seconds while SSE is down. Two completers hold the permission reads on either side of reconnect.
+On the original code, releasing the first response raised the send count from two to four
+while the new permissions were still unknown.
+
+Removing the early return in `reconnect()` lets the existing invalidation cancel the old read
+and advance the revision. Duplicate connection notifications trigger just one replacement
+read. The existing timer still enforces `Retry-After`. The test revokes one recipient during
+the replacement read and confirms only the other message retries with its original key.
+
+The 48 targeted delivery, recovery and realtime tests passed. The full run of
+`flutter test --no-pub -r expanded` passed all 528 tests, including the original 527.
+`flutter analyze --no-pub --fatal-infos --fatal-warnings` reported no issues.
+`dart format --output=none --set-exit-if-changed lib test tool` checked 365 files
+with no changes. `git diff --check` passed. The SSE and HTTP responses were simulated.
 
 ### Message recovery on 1.0.19+19
 
