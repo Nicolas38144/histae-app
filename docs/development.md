@@ -1,15 +1,34 @@
 # Development and testing
 
+## Mobile checks on GitHub
+
+[Mobile checks](../.github/workflows/mobile.yml) runs on pushes and pull requests. Once the
+workflow is on the default branch, contributors with write access can also open **Actions →
+Mobile checks → Run workflow** and select a branch.
+
+Both jobs use Flutter 3.47.8 with Dart 3.13.7, run `flutter pub get --enforce-lockfile` and
+check the [packaged configuration](release.md#check-the-build-target). Each runner creates
+its own `.env` with `APP_ENV=staging` and `API_BASE_URL=https://api.example.invalid`. The app
+bundles these two settings. No live API, production credentials or signing secrets are needed.
+Repository access is read-only.
+
+- **verify** runs on Ubuntu with Temurin 17. It checks formatting, runs strict analysis and
+  the full test suite with coverage, then builds a debug APK.
+- **ios** runs independently on macOS 26 with Xcode 26.6. It prints the Xcode version and
+  runs `flutter build ios --release --no-codesign --no-pub`. This compiles Runner and its
+  plugins for a device. When updating the runner, check that the selected Xcode is still
+  installed and update `DEVELOPER_DIR` if needed.
+
+Download individual artifacts from the run summary. `coverage-lcov` contains `coverage/lcov.info`
+for seven days. It can be available after a failed build or a partial test run, so check the
+test result first. `android-staging-debug` contains `app-debug.apk` for three days. Its API
+address is deliberately unreachable. Neither job publishes to a store.
+
+Use the [device checklist](device-testing.md) to verify permissions, push delivery, purchases
+and live API behavior. The [release guide](release.md) covers real configuration, signing,
+distribution and testing through Play and TestFlight.
+
 ## Local checks
-
-[Mobile checks](../.github/workflows/mobile.yml) pins Flutter 3.47.8 with Dart 3.13.7 and JDK 17.
-Use the same toolchain when reproducing a failure. A clean checkout uses
-`flutter pub get --enforce-lockfile`. CI supplies a synthetic staging origin under `.invalid`,
-checks the [release target](release.md#check-the-build-target), runs the tests including
-[dependency checks](../test/architecture_test.dart) and builds a debug APK. It has read-only
-repository permissions. It never signs a store release or deploys. See the
-[review results](architecture-audit.md) for what was measured locally.
-
 
 After [setting up the project](../README.md#getting-started), format the Dart files you changed with
 `dart format` and run these from the root.

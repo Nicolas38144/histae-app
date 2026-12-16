@@ -7,6 +7,10 @@ environment. Update `version: name+number` in `pubspec.yaml`. Use a higher build
 store upload. Flutter uses it as the Android version code and iOS build number. You can also pass
 `--build-name` and `--build-number` to the build command.
 
+The [automated checks](development.md#mobile-checks-on-github) build a synthetic debug APK
+and an unsigned iOS app. For a release, repeat the target check below with the intended
+settings, verify signing and use the store builds for distribution tests.
+
 Run the [local checks](development.md#local-checks) and [test the candidate on a device](device-testing.md)
 with the services enabled for release. Before sending it for review, check the store version, release
 notes, deletion link and any reviewer access instructions. Use the SDKs and behavior of the candidate

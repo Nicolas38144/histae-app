@@ -43,8 +43,8 @@ File and test names are stems under `lib/`, `test/` and `tool/`. For a test stem
 | BILL-30 | Purchase recovery | Interrupted purchase | Native delivery may precede sign-in | Verify cold receipts, validate actual store redelivery separately | purchase_queue | billing | Bloqué par une dépendance externe |
 | BILL-31 | Queue blocking | One rejected receipt could starve others | Independent references in same batch | Keep per-pass attempted set and isolate refusal | purchase_queue | billing | Déjà corrigé |
 | BILL-32 | Store availability | Stale purchase offers | Store may disappear on reload | Invalidate offers before reload | billing_controller | billing | Déjà corrigé |
-| OPS-33 | Delivery checks | Manual release checks | Local preflight existed | Automate staging preflight and debug build | mobile.yml | check_release_config | Corrigé mais non validé à l'exécution |
-| OPS-34 | Continuous integration | No workflow in checkout | No tracked CI definition | Add read-only validation on push and pull request | mobile.yml | YAML parse | Corrigé mais non validé à l'exécution |
+| OPS-33 | Delivery checks | Manual release checks | Local preflight existed | Check staging, build Android debug and compile iOS release without signing | mobile.yml | check_release_config | Corrigé mais non validé à l'exécution |
+| OPS-34 | Continuous integration | No workflow in checkout | No tracked CI definition | Run read-only checks on push, pull request and manual dispatch | mobile.yml | YAML parse | Corrigé mais non validé à l'exécution |
 | OPS-35 | Backend contracts | Unproven server guarantees | Only mobile sources reviewed | Specify atomicity and recovery requirements | docs/api.md | casework_recovery | Bloqué par une dépendance externe |
 | OPS-36 | Concurrency and cost | Missing overlap measurements | Initial concurrency failures reproduced | Add controlled futures and request counts | read_snapshots, conversation_history | read_snapshots, message_recovery | Corrigé et vérifié |
 | OPS-37 | Reproducibility | SDK drift | Pinned dependency lock, no CI SDK | Pin Flutter and Java, enforce lock | mobile.yml, pubspec.lock | offline resolution | Corrigé et vérifié |
@@ -84,11 +84,11 @@ File and test names are stems under `lib/`, `test/` and `tool/`. For a test stem
 | API-03 | Differential sync | No delta or tombstone contract | Cursor continues pages only | Specify snapshot fallback and deletion markers | docs/api.md | message_recovery | Bloqué par une dépendance externe |
 | BILL-01 | Transaction recovery | Store recovery after process death | Unit tests cannot prove native delivery | Verify account-bound receipt before completion, require sandbox run | purchase_queue | billing | Bloqué par une dépendance externe |
 | BILL-02 | Screen lifecycle | View-independent verification | Native callback before account restoration | Drain after successful authentication without opening billing | billing_controller | billing | Corrigé et vérifié |
-| OPS-01 | CI workflow | Missing CI | No workflow at baseline | Add nine steps without deployment | mobile.yml | YAML parse | Corrigé mais non validé à l'exécution |
+| OPS-01 | CI workflow | Missing CI | No workflow at baseline | Run Ubuntu and macOS checks and retain LCOV and the debug APK | mobile.yml | YAML parse | Corrigé mais non validé à l'exécution |
 | OPS-02 | SDK selection | SDK and lock reproducibility | Existing SDK matches Flutter version metadata | Pin validation SDK and enforce lock | mobile.yml | offline resolution | Corrigé et vérifié |
 | OPS-03 | Release configuration | Target consistency | Wrong expected environment must fail | Check independent target values before build | check_release_config_test | check_release_config | Corrigé et vérifié |
 | OPS-04 | Private diagnostics | No release observation | Debug-only output | Aggregate fixed categories and sample local logs | diagnostics, main | diagnostics | Corrigé et vérifié |
-| OPS-05 | Repeatable validation | Repeated manual checks | Preflight not run in CI | Run synthetic preflight before debug build | mobile.yml | check_release_config | Corrigé mais non validé à l'exécution |
+| OPS-05 | Repeatable validation | Repeated manual checks | Preflight not run in CI | Share the Flutter setup, locked resolution and synthetic preflight between both jobs | mobile.yml | check_release_config | Corrigé mais non validé à l'exécution |
 | TEST-01 | Baseline coverage | Existing suite at risk | 472 passing before changes | Keep assertions, adapt dependency fixtures | test/support | full suite | Corrigé et vérifié |
 | TEST-02 | Race coverage | Missing race scenarios | Independent reads and late confirmations | Add controlled completions, fake clocks and store redelivery | test/ | read_snapshots, message_recovery, billing | Corrigé et vérifié |
 | TEST-03 | Performance measurements | No event cost baseline | Same probe on baseline and working tree | Record HTTP counts and cache occupancy | test/ | message_recovery, private_photo_cache | Corrigé et vérifié |
@@ -220,6 +220,37 @@ The seven blocked rows overlap across reviews. They describe the following integ
 
 ## Validation record
 
+### Mobile checks after `d573228`
+
+The previous GitHub run showed a successful Ubuntu job and deprecation warnings for
+`checkout@v4` and `setup-java@v4`. The updated [workflow](../.github/workflows/mobile.yml)
+pins the replacement actions and the artifact uploader by commit. Java annotations remain
+enabled explicitly. The [development guide](development.md#mobile-checks-on-github) lists
+the automatic checks and artifact retention periods.
+
+On Windows, the Dart YAML parser resolved both jobs. Comparing the expanded steps with the
+previous workflow confirmed that the original nine Ubuntu steps keep their order and commands,
+Temurin 17, Flutter 3.47.8 and the 35-minute timeout. Both jobs share checkout, Flutter setup,
+staging configuration and the target check. The local check also covered the three triggers,
+read-only permissions, artifact paths and iOS build flags.
+
+An isolated checkout used the synthetic staging values and
+`flutter pub get --offline --enforce-lockfile`. The release target test passed, formatting
+left 365 files unchanged and strict analysis reported no issues. All 528 tests passed
+with coverage and produced `coverage/lcov.info`. Local documentation links and
+`git diff --check` passed.
+
+The local debug APK build passed with Android Studio JBR 25.0.4.1. Gradle needed a writable
+temporary project and SDK, plus read-only access to the dependency cache. The SDK launcher
+used the matching Flutter tools snapshot. The APK contained exactly the two synthetic settings
+in its bundled `.env` and no keystore or signing properties. The existing Kotlin plugin, SDK
+XML and Java deprecation warnings remain. The Ubuntu job still uses Temurin 17.
+
+The earlier GitHub run predates these changes. A hosted run still needs to confirm action
+resolution, Java annotations, artifact uploads and downloads, and the unsigned release build
+with Swift Package Manager and Xcode. Check manual dispatch once this version is on the
+default branch. Device tests, signing and store submission remain manual.
+
 ### SSE reconnect race at `6dc30829`
 
 The [regression test](../test/delivery_recovery_test.dart) advances the retry clock by two
@@ -293,11 +324,9 @@ successful build still warned about the Kotlin plugin used by `flutter_image_com
 SDK XML versions, Java native access and deprecated Android plugin APIs. Review these when
 upgrading the SDK. No build warning was suppressed in the project.
 
-The [workflow](../.github/workflows/mobile.yml) parsed as YAML with nine steps. Hosted execution
-requires pushing a branch or opening a pull request. No release credentials or deployment steps
-are involved. A hosted run remains outstanding. The repository has no `integration_test/` suite.
+The original [workflow](../.github/workflows/mobile.yml) had nine Ubuntu steps.
+The repository has no `integration_test/` suite.
 Run [device checks](device-testing.md) on Android and iOS, including background resume, account
-switch, notification taps, consent changes, photo withdrawal and real store recovery. On macOS
-run `flutter build ios --debug --no-codesign` with Xcode and validate Swift package resolution.
+switch, notification taps, consent changes, photo withdrawal and real store recovery.
 Signed distribution requires the appropriate accounts and certificates. Remote diagnostics
 would need a privacy and product decision. Only local aggregate counters are enabled.
