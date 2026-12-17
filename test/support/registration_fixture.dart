@@ -56,7 +56,12 @@ class RegistrationFixture {
               grants[ConsentType.privacy] == true;
         }
         return jsonResponse(
-          consentJson(complete: complete, grants: grants, version: version),
+          consentJson(
+            complete: complete,
+            grants: grants,
+            version: version,
+            confirmed: request.method == 'PUT',
+          ),
         );
       case '/api/users/me':
         return profile == null

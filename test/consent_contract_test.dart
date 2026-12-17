@@ -86,6 +86,94 @@ void main() {
     );
   });
 
+  for (final (field, value) in <(String, Object?)>[
+    ('document_confirmed', null),
+    ('document_confirmed', false),
+    ('granted', false),
+    ('document_version', 'v2'),
+    ('accepted_document_language', 'it'),
+    ('accepted_document_language', null),
+  ]) {
+    test(
+      'HTTP 200 rejects a grant with $field=$value before publication',
+      () async {
+        await start();
+        final before = session.consents!;
+        session.addListener(() => expect(session.consents, same(before)));
+        submit = () async {
+          state = consentJson(
+            complete: true,
+            grants: {location: true},
+            confirmed: true,
+          );
+          final saved = item(location);
+          if (value == null) {
+            saved.remove(field);
+          } else {
+            saved[field] = value;
+          }
+          return jsonResponse(state);
+        };
+        await expectLater(
+          session.saveConsents({location: true}, before.consents),
+          throwsA(
+            isA<ApiFailure>().having(
+              (e) => e.code,
+              'code',
+              'consent_result_unknown',
+            ),
+          ),
+        );
+        expect(session.consents, same(before));
+        expect(session.failure?.code, 'consent_result_unknown');
+        expect(bodies, hasLength(1));
+        expect(reads, 1);
+      },
+    );
+  }
+
+  for (final withdrawn in [false, true]) {
+    test(
+      'HTTP 200 publishes a confirmed grant only if withdrawal matches=$withdrawn',
+      () async {
+        state = consentJson(complete: true, grants: {location: true});
+        await start();
+        final before = session.consents!;
+        submit = () async {
+          state = consentJson(
+            complete: true,
+            grants: {location: !withdrawn},
+            confirmed: true,
+          );
+          return jsonResponse(state);
+        };
+        final save = session.saveConsents({
+          terms: true,
+          location: false,
+        }, before.consents);
+        if (withdrawn) {
+          await save;
+          expect(session.consents!.forType(terms).documentConfirmed, isTrue);
+          expect(session.consents!.forType(location).granted, isFalse);
+        } else {
+          await expectLater(
+            save,
+            throwsA(
+              isA<ApiFailure>().having(
+                (e) => e.code,
+                'code',
+                'consent_result_unknown',
+              ),
+            ),
+          );
+          expect(session.consents, same(before));
+        }
+        expect(bodies, hasLength(1));
+        expect(reads, 1);
+      },
+    );
+  }
+
   test('withdrawal needs no edition or preflight; mandatory documents cannot be withdrawn', () async {
     state = consentJson(complete: true, grants: {location: true});
     await start();
@@ -177,6 +265,7 @@ void main() {
   for (final confirmed in [true, false]) {
     test('lost PUT reconciles proof=$confirmed without replay', () async {
       await start();
+      final before = session.consents!;
       submit = () async {
         state = consentJson(complete: true, grants: {location: true});
         item(location).addAll(<String, Object>{
@@ -201,6 +290,7 @@ void main() {
             ),
           ),
         );
+        expect(session.consents, same(before));
       }
       expect(bodies, hasLength(1));
       expect(reads, 2);
@@ -213,7 +303,7 @@ void main() {
       await start();
       submit = () async => bodies.length == 1
           ? apiError(401, 'invalid_or_expired_access_token')
-          : jsonResponse(state);
+          : jsonResponse(consentJson(complete: true, confirmed: true));
       await session.saveConsents({terms: true}, session.consents!.consents);
       expect(bodies, hasLength(2));
       expect(bodies.last, bodies.first);

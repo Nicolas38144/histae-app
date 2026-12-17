@@ -463,7 +463,13 @@ void main() {
               change['granted'] as bool;
         }
         if (request.url.path.endsWith('consents')) {
-          return jsonResponse(consentJson(complete: true, grants: grants));
+          return jsonResponse(
+            consentJson(
+              complete: true,
+              grants: grants,
+              confirmed: request.method == 'PUT',
+            ),
+          );
         }
         return defaultAuthResponse(request, complete: true);
       });

@@ -36,6 +36,7 @@ Map<String, dynamic> identityJson({
 
 Map<String, dynamic> consentJson({
   bool complete = false,
+  bool confirmed = false,
   Map<ConsentType, bool> grants = const {},
   String version = 'v1',
 }) => {
@@ -46,6 +47,10 @@ Map<String, dynamic> consentJson({
         'granted': grants[type] ?? (complete && !type.withdrawable),
         if (grants[type] ?? (complete && !type.withdrawable)) ...{
           'document_version': version,
+          if (confirmed) ...{
+            'document_confirmed': true,
+            'accepted_document_language': 'fr',
+          },
           'updated_at': '2026-10-16T00:00:00Z',
         },
         'required_document_version': version,
@@ -128,7 +133,9 @@ http.Response defaultAuthResponse(
 }) => switch (request.url.path) {
   '/api/users/me/language' => jsonResponse({'language': 'fr'}),
   '/api/auth/me' => jsonResponse(identityJson(complete: complete)),
-  '/api/users/me/consents' => jsonResponse(consentJson(complete: complete)),
+  '/api/users/me/consents' => jsonResponse(
+    consentJson(complete: complete, confirmed: request.method == 'PUT'),
+  ),
   '/api/auth/otp/send' => otpReceipt(),
   '/api/auth/otp/verify' => jsonResponse(tokenJson(testTokens)),
   '/api/auth/refresh' => jsonResponse(tokenJson(rotatedTokens)),

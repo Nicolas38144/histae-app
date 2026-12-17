@@ -607,6 +607,10 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
           throw review(current);
         }
       }
+      const unknown = ApiFailure(
+        ApiFailureKind.unavailable,
+        code: 'consent_result_unknown',
+      );
       ConsentState result;
       try {
         result = await _account.consents(requestLanguage, changes: decisions);
@@ -623,25 +627,24 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
             error.kind == ApiFailureKind.server;
         if (!conflict && !uncertain) rethrow;
         // A lost response is reconciled with a read, never another PUT.
-        const unknown = ApiFailure(
-          ApiFailureKind.unavailable,
-          code: 'consent_result_unknown',
-        );
+        final ConsentState current;
         try {
-          result = await _account.consents(language);
+          current = await _account.consents(language);
         } on ApiFailure catch (readError) {
           checkOwner();
           diagnose(DiagnosticArea.session, readError.kind);
           if (conflict) throw review(null, error);
           throw unknown;
         }
-        checkOwner();
-        publish(result);
-        if (conflict) throw review(result, error);
-        if (!decisions.every((d) => d.confirmedBy(result.forType(d.type)))) {
-          throw unknown;
+        if (conflict) {
+          publish(current);
+          throw review(current, error);
         }
-        return;
+        result = current;
+      }
+      checkOwner();
+      if (!decisions.every((d) => d.confirmedBy(result.forType(d.type)))) {
+        throw unknown;
       }
       publish(result);
     } on ApiFailure catch (error) {

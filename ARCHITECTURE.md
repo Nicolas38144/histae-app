@@ -96,7 +96,8 @@ directives and selected public state, not runtime wiring or all possible conditi
 ## Access and freshness
 
 The [repository set](lib/app/session_repositories.dart) shares one read cache and one event source.
-A new login changes the generation. A different consent fingerprint changes the resource revision,
+A new login changes the generation. The session checks [consent evidence](docs/api.md#legal-documents-and-consent)
+before publishing a save result. A different consent fingerprint changes the resource revision,
 cancels the previous request scope and invalidates private reads. Changing language refreshes localized
 data without dropping user input. Sign-out immediately hides private state and queues a durable
 `closing` marker. A rotation already in progress can supply credentials for remote logout but cannot
@@ -209,8 +210,8 @@ A failed native completion stays eligible for reconciliation. Recent completed r
 session-local and cleared on a new checkout or restore.
 
 The store and server remain the recovery sources after process death. Use Restore for unfinished
-purchases. Never persist raw receipts in the draft vault. See the [audit and external checks](docs/architecture-audit.md)
-before changing receipt recovery or consent handling.
+purchases. Never persist raw receipts in the draft vault. Check the [replay rules](docs/api.md#replay-boundaries)
+and [store recovery scenarios](docs/device-testing.md#privacy-and-api-compatibility) when changing receipt recovery.
 
 ## Private data
 

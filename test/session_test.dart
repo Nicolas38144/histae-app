@@ -372,6 +372,15 @@ void main() {
           await bothOld.future;
           return apiError(401, 'invalid_or_expired_access_token');
         }
+        if (request.method == 'PUT' && request.url.path.endsWith('/consents')) {
+          return jsonResponse(
+            consentJson(
+              complete: true,
+              grants: {ConsentType.location: true},
+              confirmed: true,
+            ),
+          );
+        }
         return defaultAuthResponse(request, complete: true);
       });
       addTearDown(session.dispose);

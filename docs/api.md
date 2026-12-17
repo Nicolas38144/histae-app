@@ -99,9 +99,15 @@ rejects the whole batch and triggers a fresh GET. Both paths reset affected posi
 or all positives if the changed edition cannot be identified. The registration draft and
 valid OTP session survive. Submission requires an explicit user action.
 
-After an ambiguous write, the app checks each grant, explicit proof, edition and accepted
-language against the original decision, and checks withdrawals for a false grant. Missing
-proof or a failed read leaves the result uncertain. The app never rebuilds the mutation.
+Before publishing an HTTP 200 response, [`saveConsents()`](../lib/features/auth/application/session_controller.dart)
+checks every original decision with `confirmedBy()`. A grant requires `granted: true`,
+`document_confirmed: true`, the displayed version and the accepted language matching the
+displayed translation. A withdrawal requires only `granted: false` for that type.
+
+After an ambiguous write, the app reads the account once and applies the same checks.
+If any decision lacks matching evidence or the reconciliation read fails, the app keeps
+the previous consent state and reports `consent_result_unknown` for the whole batch.
+It never resends the PUT to resolve uncertainty. See the [consent tests](../test/consent_contract_test.dart).
 Session generations reject previous accounts' responses. A successful write supersedes
 older reads even if a subsequent translation refresh fails.
 

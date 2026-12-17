@@ -222,22 +222,29 @@ void main() {
     expect(fixture.writes, isEmpty);
   });
 
-  test(
-    'an unconfirmed sensitive consent is retried before saving the profile',
-    () async {
-      final fixture = RegistrationFixture()..omitSensitiveGrant = true;
-      final controller = await prepared(fixture);
-      await controller.authenticate(testTokens);
-      expect(controller.completed, isFalse);
-      expect(fixture.profile, isNull);
+  test('an unconfirmed sensitive consent requires new choices before saving the profile', () async {
+    final fixture = RegistrationFixture()..omitSensitiveGrant = true;
+    final controller = await prepared(fixture);
+    await controller.authenticate(testTokens);
+    expect(controller.completed, isFalse);
+    expect(controller.failure?.code, 'consent_result_unknown');
+    expect(controller.step, RegistrationStep.consents);
+    expect(ConsentType.values.where(controller.choice), isEmpty);
+    expect(fixture.profile, isNull);
 
-      fixture.omitSensitiveGrant = false;
-      await controller.retrySave();
-      expect(controller.completed, isTrue);
-      expect(fixture.profile!['sex'], 'female');
-      expect(fixture.preferences!['looking_for'], 'both');
-    },
-  );
+    fixture.omitSensitiveGrant = false;
+    await controller.retrySave();
+    expect(fixture.writes, hasLength(1));
+    expect(fixture.profile, isNull);
+    for (final type in ConsentType.values) {
+      controller.setChoice(type, true);
+    }
+    controller.next();
+    await controller.retrySave();
+    expect(controller.completed, isTrue);
+    expect(fixture.profile!['sex'], 'female');
+    expect(fixture.preferences!['looking_for'], 'both');
+  });
 
   test('manual recovery checks saved state instead of repeating an uncertain preferences write', () async {
     final fixture = RegistrationFixture()..losePreferencesResponse = true;

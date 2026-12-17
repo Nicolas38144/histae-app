@@ -10,7 +10,9 @@ environment, device, OS version and result so another developer can repeat the c
 
 - **iOS:** Build and sign on macOS, then check cold launch, Keychain session restoration, picker
   cancellation, location permission/settings, data-export sharing, app-switcher and recording masks, and
-  enabled APNs and StoreKit flows. Verify the [store update gate](release.md#store-update-gate)
+  enabled APNs and StoreKit flows. Start and stop recording and screen sharing separately.
+  Check that returning to the foreground reveals content only after capture stops.
+  Verify the [store update gate](release.md#store-update-gate)
   with a production receipt.
 - **Android:** Check an upgrade and cold launch of the optimized release. Check screenshot/recording
   protection and Recents masking. Exercise location permission, the native location-services prompt and
@@ -33,8 +35,10 @@ environment, device, OS version and result so another developer can repeat the c
 Run on Android and iOS with isolated accounts, synthetic media, simulated OTP and the
 store test environment. Use a staging relay or test transport for dropped responses.
 
-1. Change one legal edition between preflight and PUT after OTP. Check that the affected
-   choice resets, the draft survives and no second SMS or automatic PUT occurs. Switch
+1. Change one legal edition between preflight and a multi-choice PUT after OTP. Expect
+   HTTP 409 `legal_document_version_conflict`. Read the account again and verify that
+   none of the choices were saved. Check that the affected choice resets, the draft
+   survives and no second SMS or automatic PUT occurs. Switch
    language during a save, check fallback per document and withdraw an outdated grant.
 2. Load 101 blocks in groups of 50, 50 and 1. Fail page two, retry, then unblock or refresh
    while a page is delayed. Switch accounts before releasing an old response.
@@ -43,11 +47,16 @@ store test environment. Use a staging relay or test transport for dropped respon
    End a conversation during reconnect and check that pending sends stop.
 4. Simulate 429 and 503 with Retry-After, background the app and restore the network.
    Check for one stream, a fresh history and updated credits. Sign out during backoff.
+   Check [pagination and missed deletions](api.md#synchronization-limits) after reconnect.
 5. Drop a refresh response and a successful message response. Restart and confirm a single
-   message with the same key. Return a key conflict and verify that retries stop.
-6. In Play test mode and the App Store sandbox, double-tap checkout, interrupt before
-   verification, restore and switch accounts during a delayed response. Check that only
-   verified rights appear and native completion follows server confirmation.
+   message with the same key. Reuse the key with a different payload and verify that the
+   server rejects it and retries stop. For support, data requests and purchase verification,
+   check that an expired-token 401 occurs [before any write](api.md#replay-boundaries).
+6. In Play test mode and the App Store sandbox, double-tap checkout. Interrupt the app
+   before verification and, in a separate run, after verification but before native
+   completion. Restart, restore and switch accounts during a delayed response. Verify
+   one entitlement for the original owner, none for the other account and native
+   completion only after server confirmation.
 
 With test accounts, withdraw sensitive-data and location consent, revoke a session, remove a push device
 and withdraw photo sharing. Check both participants' cached views and app restart. Verify a correction
@@ -55,7 +64,12 @@ request through to its reply, confirm export cleanup after leaving the sharing f
 and the available web deletion path. Review the store disclosures against the permissions, data flows
 and SDKs in the release build.
 
-## Previous device runs
+## Previous checks
+
+On 2026-12-17, the consent fix on top of `51b5bcb` (1.0.20+20) passed strict Flutter
+analysis, all 73 targeted tests, the full 571-test suite and `git diff --check` on
+Windows with Flutter 3.47.8. The HTTP responses were simulated. The staging check for
+atomic rejection of a batch remains open.
 
 An Android phone pass covered sign-in, discovery, conversations, providers and accessibility on
 2026-11-05. Push delivery was confirmed after an API deployment on 2026-11-07. Those results apply to
