@@ -127,10 +127,11 @@ language, deadlines, cancellation and response limits. The [API guide](docs/api.
 single expired-token replay and the recovery rules for ambiguous writes. The
 [event hub](lib/core/realtime/realtime_hub.dart) opens a single stream on the first subscription and
 closes it on the last release. A failing listener cannot interrupt another. The decoder discards
-incomplete frames, and the connection remembers the last 128 event IDs. Duplicate events outside
-that window are possible.
+incomplete frames. Deduplication retains up to 128 IDs for match creation and message events
+within a session. Match updates and global invalidations always reach the access checks.
 
-Events invalidate state. Re-read authoritative data on reconnect. Matches coalesces bursts for
+Events invalidate state. Reconnect and foreground return hide the private view, cancel
+older list and history reads and require fresh access checks. Matches coalesces bursts for
 180 ms and marks an overlapping refresh for another pass. A removal hides content immediately.
 Reconnect uses elapsed time, capped exponential backoff with jitter and any longer server delay.
 Absolute deadlines use server timestamps when available. Timers stop on suspension or disposal.
@@ -164,8 +165,8 @@ nor a list read started before the interruption can restore that permission.
 
 On startup, foreground return and reconnection, the worker groups pending recipients without
 a grant into one [paginated lookup](docs/api.md#recovering-message-permissions). A recipient
-added during the read can join a later batch. The hub's initial state and duplicate connected
-notifications do not trigger extra reads. The worker checks the send window again after storage
+added during the read can join a later batch. The worker ignores the hub's initial state
+and coalesces repeated connection notifications. It checks the send window again after storage
 completes. A send already on the wire when the stream drops keeps its claim. Its acknowledgement
 can settle that message without granting permission for the next one.
 

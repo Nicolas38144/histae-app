@@ -148,6 +148,34 @@ class UserMatch {
   final bool archived;
   final DateTime? inactivityExpiresAt, lastMessageAt;
 
+  /// Drop the signed URL as soon as the sharing grant needs revalidation.
+  UserMatch withoutSharedPhoto() {
+    if (!photosRevealed && partner.photo == null) return this;
+    return UserMatch(
+      id,
+      status,
+      expiresAt,
+      createdAt,
+      MatchPartner(
+        partner.id,
+        partner.firstname,
+        partner.age,
+        partner.sex,
+        partner.bio,
+        partner.traits,
+        partner.answers,
+      ),
+      myRevealed,
+      false,
+      myContinued,
+      unreadCount,
+      lastMessage,
+      archived: archived,
+      inactivityExpiresAt: inactivityExpiresAt,
+      lastMessageAt: lastMessageAt,
+    );
+  }
+
   DateTime get activityAt =>
       lastMessageAt ?? lastMessage?.createdAt ?? createdAt;
 

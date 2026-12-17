@@ -44,6 +44,42 @@ Future<RegistrationController> prepared(RegistrationFixture fixture) async {
 }
 
 void main() {
+  test('a second verification callback cannot write the draft to an active session', () async {
+    final fixture = RegistrationFixture();
+    final c = await prepared(fixture);
+    await c.session.establish(rotatedTokens);
+    await c.authenticate(testTokens);
+    expect(fixture.writes, isEmpty);
+    expect(c.verified, isFalse);
+    expect(c.session.hasSession, isTrue);
+  });
+
+  test(
+    '409 after OTP keeps the verified draft and waits for a new decision',
+    () async {
+      final fixture = RegistrationFixture()..conflictOnSubmit = true;
+      final c = await prepared(fixture);
+      await c.authenticate(testTokens);
+      expect(c.failure?.code, 'legal_document_version_conflict');
+      expect(c.step, RegistrationStep.consents);
+      expect(c.verified, isTrue);
+      expect(c.draft.profile.firstname, 'Camille');
+      expect(c.documents.map((d) => d.requiredVersion), everyElement('v2'));
+      expect(ConsentType.values.where(c.choice), isEmpty);
+      expect(fixture.writes, hasLength(1));
+      for (final type in ConsentType.values) {
+        c.setChoice(type, true);
+      }
+      c.next();
+      await c.retrySave();
+      expect(c.completed, isTrue);
+      expect(
+        fixture.requests.where((r) => r.url.path == '/api/auth/me'),
+        hasLength(1),
+      );
+    },
+  );
+
   test('sign-up defaults and latest adult birthdate remain valid at leap-day boundaries', () {
     final draft = RegistrationDraft();
     expect(draft.profile.sex, isNull);

@@ -38,8 +38,11 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     _localeRevision = session.localizationRevision;
     session.addListener(_sessionChanged);
     realtime.onSignal = _signal;
-    realtime.onState = (connected, _) {
+    realtime.onState = (connected, failure) {
       if (!active || !_realtimeEnabled) return;
+      if (!connected && (_realtimeConnected || failure != null)) {
+        _streamInterrupted = true;
+      }
       _realtimeConnected = connected;
       _notify();
     };
@@ -82,13 +85,23 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
       _items.any((m) => m.id == id && !m.lifecycle.allowsHistoryAt(serverNow));
 
   @override
-  bool photosBlocked(String id) => _photos.blocked(id);
+  bool photosBlocked(String id) => _awaitingAccess || _photos.blocked(id);
 
   @override
   void blockPhotos(String id) {
     _photos.withdraw(id);
     repository.invalidate(matchId: id);
+    _discardPhotoUrls(id);
     _notify();
+  }
+
+  void _discardPhotoUrls([String? id]) {
+    for (var i = 0; i < _items.length; i++) {
+      if (id == null || _items[i].id == id) {
+        _items[i] = _items[i].withoutSharedPhoto();
+      }
+    }
+    _armDeadline();
   }
 
   void profilePhotoChanged() {
@@ -115,13 +128,14 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     if (_realtimeEnabled == enabled) return;
     _realtimeEnabled = enabled;
     if (!enabled) {
+      if (active) _hideUntilRefresh();
       realtime.stop();
       _debounce?.cancel();
       _dirty = false;
       _realtimeConnected = false;
     } else if (active && retrySeconds == 0) {
       realtime.start();
-      unawaited(_read(ReadPolicy.cached));
+      unawaited(refresh());
     }
   }
 
@@ -140,6 +154,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
   int get privateRevision => _privateRevision;
   RequestCancellation _scope = RequestCancellation(),
       _chatScope = RequestCancellation();
+  late RequestCancellation _listScope;
   Future<void>? _sync;
   Timer? _debounce;
   late final _deadlines = MatchDeadlineScheduler(
@@ -160,11 +175,16 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
   final _history = ConversationHistory();
   bool _fullHistory = false;
 
-  List<UserMatch> get items => List.unmodifiable(_items);
+  // Keep the pagination boundary internally, but expose no stale rows while
+  // a gap in the stream is being reconciled.
+  bool _awaitingAccess = false, _foreground = true;
+  bool get awaitingAccess => _awaitingAccess;
+  List<UserMatch> get items =>
+      _awaitingAccess ? const [] : List.unmodifiable(_items);
 
-  List<ChatMessage> get messages => _history.messages;
+  List<ChatMessage> get messages => _verified ? _history.messages : const [];
   String? _listCursor;
-  String? get listCursor => _listCursor;
+  String? get listCursor => _awaitingAccess ? null : _listCursor;
   String? get messageCursor => _history.cursor;
   String? _selectedId;
   @override
@@ -187,8 +207,8 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
   bool _ending = false;
   @override
   bool get ending => _ending;
-  bool _realtimeConnected = false;
-  bool get realtimeConnected => _realtimeConnected;
+  bool _realtimeConnected = false, _streamInterrupted = false;
+  bool get streamInterrupted => _streamInterrupted;
   ApiFailure? _failure;
   ApiFailure? get failure => _failure;
   ApiFailure? _chatFailure;
@@ -217,6 +237,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
 
   @override
   UserMatch? get selected {
+    if (_awaitingAccess) return null;
     for (final item in _items) {
       if (item.id == selectedId) return item;
     }
@@ -308,6 +329,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     if (!accessible || _active) return;
     _active = true;
     _scope = RequestCancellation();
+    _listScope = RequestCancellation.linked(_scope);
     _chatScope = RequestCancellation();
     final epoch = _epoch;
     await drafts.ready;
@@ -318,11 +340,28 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     if (active && _realtimeEnabled && retrySeconds == 0) realtime.start();
   }
 
+  void setForeground(bool foreground) {
+    if (_foreground == foreground) return;
+    _foreground = foreground;
+    if (!active) return;
+    if (foreground) {
+      if (_realtimeEnabled) {
+        _continuation?.invalidateQuota();
+        unawaited(refresh());
+      }
+    } else {
+      _hideUntilRefresh();
+      _notify();
+    }
+  }
+
   void suspend({bool notify = true}) {
+    _foreground = true;
     _active = false;
     _epoch++;
     _chatEpoch++;
     _scope.cancel();
+    _sync = null;
     _chatScope.cancel();
     realtime.stop();
     _deadlines.cancel();
@@ -330,6 +369,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     _verified = false;
     _listVerified = false;
     _realtimeConnected = false;
+    _streamInterrupted = false;
     _listLoading = false;
     _historyLoading = false;
     _reading = false;
@@ -388,6 +428,37 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     onRemoved?.call(id);
   }
 
+  void _hideUntilRefresh({bool invalidateAll = false}) {
+    repository.invalidate();
+    _discardPhotoUrls();
+    _debounce?.cancel();
+    if (invalidateAll) {
+      _epoch++;
+      _scope.cancel();
+      _scope = RequestCancellation();
+      _photos.reset();
+      _privacyEpoch++;
+      _ending = false;
+    } else {
+      _listScope.cancel();
+      _photos.clear();
+    }
+    _listScope = RequestCancellation.linked(_scope);
+    _awaitingAccess = true;
+    _verified = false;
+    _listVerified = false;
+    _fullHistory = true;
+    _listRevision++;
+    _chatEpoch++;
+    _chatScope.cancel();
+    _chatScope = RequestCancellation();
+    _sync = null;
+    _dirty = false;
+    _listLoading = false;
+    _historyLoading = false;
+    _reading = false;
+  }
+
   void _signal(MobileSignal signal) {
     if (!active || !_realtimeEnabled) return;
     if (signal.serverTime case final time?) {
@@ -404,24 +475,23 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
       _fullHistory = true;
     }
     final id = signal.matchId;
-    repository.invalidate(matchId: id);
+    if (signal.type == 'connected') {
+      _hideUntilRefresh();
+      if (_streamInterrupted) _continuation?.invalidateQuota();
+      _streamInterrupted = false;
+      _notify();
+      _schedule();
+      return;
+    }
+    if (signal.type != 'matches.invalidated') {
+      repository.invalidate(matchId: id);
+    }
     if (signal.ended && id != null) {
       _purge(id, remove: true);
       _notice = 'ended';
       _notify();
     } else if (signal.type == 'matches.invalidated') {
-      _photos.reset();
-      _privacyEpoch++;
-      _epoch++;
-      _chatEpoch++;
-      _scope.cancel();
-      _chatScope.cancel();
-      _scope = RequestCancellation();
-      _chatScope = RequestCancellation();
-      _listLoading = false;
-      _historyLoading = false;
-      _reading = false;
-      _ending = false;
+      _hideUntilRefresh(invalidateAll: true);
       delivery.signal(signal);
       for (final id in {
         ..._outbox.matchIds,
@@ -432,12 +502,11 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
       }
       _items.clear();
       _history.clear();
-      _verified = false;
-      _listVerified = false;
       _notify();
     } else if (signal.type == 'match.updated' && id != null) {
       if (signal.matchUpdate != MatchUpdateKind.continuation) {
         _photos.changed(id);
+        _discardPhotoUrls(id);
         if (selectedId == id) _verified = false;
         _notify();
       }
@@ -505,7 +574,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     ReadPolicy? historyPolicy,
   }) {
     if (_sync case final pending?) return pending;
-    if (!active || retrySeconds > 0) return Future.value();
+    if (!active || !_foreground || retrySeconds > 0) return Future.value();
     if (listLoading || historyLoading) {
       _dirty = true;
       return Future.value();
@@ -517,7 +586,8 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     );
     _sync = task;
     return task.whenComplete(() {
-      if (identical(_sync, task)) _sync = null;
+      if (!identical(_sync, task)) return;
+      _sync = null;
       if (_dirty && active) {
         _dirty = false;
         _schedule();
@@ -556,11 +626,11 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     final languageRevision = session.localizationRevision;
     final photoChangeRevision = _photos.revision;
     final deliveryRevision = delivery.revision;
-    final recentOnly = background && !_fullHistory;
+    final recentOnly = background && _verified && !_fullHistory;
     _fullHistory = false;
     final previousBoundary = _items.lastOrNull;
     final target = selectedId;
-    final scope = _scope;
+    final scope = _listScope;
     _listLoading = true;
     _backgroundRead = background;
     _failure = null;
@@ -568,10 +638,12 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
       _verified = false;
       _listVerified = false;
     }
-    _listRevision++;
+    final revision = ++_listRevision;
+    bool current() => _alive(epoch) && revision == _listRevision;
     _notify();
     try {
-      if (_outbox.requiresVerification ||
+      if (_awaitingAccess ||
+          _outbox.requiresVerification ||
           _outbox.matchIds.any((id) => _outbox.pendingFor(id) != null)) {
         policy = ReadPolicy.refresh;
       }
@@ -582,7 +654,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
       String? cursor;
       do {
         final page = await _readPage(scope, cursor: cursor, policy: policy);
-        if (!_alive(epoch)) return;
+        if (!current()) return;
         if (languageRevision != session.localizationRevision) {
           _dirty = true;
           return;
@@ -617,10 +689,11 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
           (pendingIds.isNotEmpty ||
               !coversLoadedMatches ||
               (target != null && !seen.contains(target))));
-      if (!_alive(epoch)) return;
+      if (!current()) return;
       _items
         ..clear()
         ..addAll(items);
+      _awaitingAccess = false;
       _listVerified = true;
       _listCursor = cursor;
       _readRevision++;
@@ -646,7 +719,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
         final match = selected;
         if (match == null || !match.lifecycle.allowsHistoryAt(serverNow)) {
           _purge(target, preserveIntent: policy == ReadPolicy.cached);
-          _notice = 'ended';
+          _notice = match == null ? 'unavailable' : 'ended';
         } else {
           await _refreshHistory(
             match,
@@ -658,9 +731,9 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
         }
       }
     } on ApiFailure catch (e) {
-      if (_alive(epoch)) _error(e);
+      if (current()) _error(e);
     } finally {
-      if (_alive(epoch)) {
+      if (current()) {
         _listLoading = false;
         _backgroundRead = false;
         _notify();
@@ -723,7 +796,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     _failure = null;
     _notify();
     try {
-      final page = await _readPage(_scope, cursor: cursor);
+      final page = await _readPage(_listScope, cursor: cursor);
       if (!_alive(epoch) || revision != _listRevision) return;
       if (page.cursor != null && page.cursor == cursor) {
         throw const ApiFailure(ApiFailureKind.invalidResponse);
@@ -753,12 +826,12 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
       _photos.accept(_items, serverNow);
       _armDeadline();
     } on ApiFailure catch (e) {
-      if (_alive(epoch)) {
+      if (_alive(epoch) && revision == _listRevision) {
         _error(e);
         if (e.code == 'invalid_cursor') _dirty = true;
       }
     } finally {
-      if (_alive(epoch)) {
+      if (_alive(epoch) && revision == _listRevision) {
         _listLoading = false;
         _notify();
         if (_dirty) {
@@ -790,6 +863,14 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     _notify();
     await _sync;
     if (active && selectedId == id) await _read(ReadPolicy.cached);
+    // A connected event may have invalidated the initial navigation read.
+    if (active &&
+        selectedId == id &&
+        _awaitingAccess &&
+        _debounce?.isActive == true) {
+      _debounce?.cancel();
+      await refresh();
+    }
   }
 
   void closeChat(String id, {bool notify = true}) {
@@ -854,6 +935,13 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
   Future<void> send(String raw) async {
     final match = selected;
     if (match == null || !canSend) return;
+    // Both views can still receive a submit callback for the consumed draft.
+    // Typing the same text again creates a distinct, intentional message.
+    if (sending &&
+        draftFor(match.id).isEmpty &&
+        pendingMessages.lastOrNull?.content == trimMessage(raw)) {
+      return;
+    }
     if (!drafts.loaded) {
       _error(const ApiFailure(ApiFailureKind.secureStorage), chat: true);
       _notify();

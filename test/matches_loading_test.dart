@@ -14,6 +14,38 @@ import 'support/matches_fixture.dart';
 
 void main() {
   testWidgets(
+    'a stream interruption marks the balance stale and reconnect reloads it',
+    (tester) async {
+      var quotas = 0;
+      final session = testSession((r) async {
+        if (r.url.path.endsWith('/continuation-quota')) quotas++;
+        return defaultContinuationResponse(r);
+      });
+      addTearDown(session.dispose);
+      await session.establish(testTokens);
+      final realtime = QuietRealtime(session);
+      final c = testMatches(MatchesRepository(session), realtime: realtime);
+      addTearDown(c.dispose);
+      await c.activate();
+      await c.continuation.activate();
+      expect(quotas, 1);
+      realtime.onState!(true, null);
+      realtime.onState!(false, null);
+      expect(c.streamInterrupted, isTrue);
+      realtime.onState!(true, null);
+      realtime.emit(const MobileSignal('connected'));
+      expect(c.continuation.quotaReadAt, isNull);
+      expect(c.streamInterrupted, isFalse);
+      await tester.pump(const Duration(milliseconds: 180));
+      await tester.pump();
+      expect(quotas, 2);
+      expect(c.continuation.quotaReadAt, isNotNull);
+      c.continuation.suspend();
+      c.suspend();
+    },
+  );
+
+  testWidgets(
     'matches and quota share a fixed initial indicator; realtime revalidation stays silent',
     (tester) async {
       final matches = [Completer<http.Response>(), Completer<http.Response>()];

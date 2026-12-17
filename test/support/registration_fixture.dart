@@ -11,6 +11,7 @@ class RegistrationFixture {
   final grants = <ConsentType, bool>{};
   String version = 'v1';
   bool complete = false;
+  bool conflictOnSubmit = false;
   bool losePreferencesResponse = false;
   bool omitSensitiveGrant = false;
   Map<String, dynamic>? profile;
@@ -37,6 +38,11 @@ class RegistrationFixture {
         });
       case '/api/users/me/consents':
         if (request.method == 'PUT') {
+          if (conflictOnSubmit) {
+            conflictOnSubmit = false;
+            version = 'v2';
+            return apiError(409, 'legal_document_version_conflict');
+          }
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           for (final change
               in (body['consents'] as List).cast<Map<String, dynamic>>()) {

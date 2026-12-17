@@ -212,7 +212,10 @@ void main() {
       final repositories = testScope(session);
       final scope = RequestCancellation();
       expect(
-        await repositories.privacy.blocks(scope, policy: ReadPolicy.cached),
+        (await repositories.privacy.blocks(
+          scope,
+          policy: ReadPolicy.cached,
+        )).items,
         isEmpty,
       );
       await repositories.discovery.block(
@@ -226,7 +229,7 @@ void main() {
         scope,
         policy: ReadPolicy.cached,
       );
-      expect(blocks.single.id, candidateOne);
+      expect(blocks.items.single.id, candidateOne);
       expect(reads, 2);
       repositories.dispose();
       session.dispose();

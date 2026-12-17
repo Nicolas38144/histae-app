@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/theme.dart';
 import 'package:histae_app/core/network/api_failure.dart';
+import 'package:histae_app/core/network/json_fields.dart' show isUuidV4;
 import 'package:histae_app/core/realtime/realtime_client.dart';
 import 'package:histae_app/features/matches/data/match_models.dart';
 import 'package:histae_app/features/matches/data/matches_repository.dart';
@@ -17,8 +18,123 @@ import 'support/discovery_fixture.dart';
 import 'support/matches_fixture.dart';
 
 void main() {
+  for (final gap in ['reconnect', 'background', 'matches.invalidated']) {
+    testWidgets(
+      'private rows and messages stay hidden across $gap until the new read completes',
+      (tester) async {
+        final old = Completer<http.Response>(),
+            fresh = Completer<http.Response>();
+        var reads = 0;
+        final session = testSession((r) async {
+          if (r.url.path == '/api/matches/me') {
+            reads++;
+            if (reads == 2) return old.future;
+            if (reads == 3) return fresh.future;
+          }
+          return defaultMatchesResponse(r);
+        });
+        addTearDown(session.dispose);
+        await session.establish(testTokens);
+        final stream = QuietRealtime(session);
+        final c = testMatches(MatchesRepository(session), realtime: stream);
+        addTearDown(c.dispose);
+        await c.activate();
+        await c.openChat(testMatch);
+        expect(c.messages, isNotEmpty);
+        final prior = c.refreshPhotos();
+        await tester.pump();
+        expect(reads, 2);
+        if (gap == 'background') {
+          c.setForeground(false);
+          c.setForeground(true);
+        } else {
+          stream.emit(MobileSignal(gap == 'reconnect' ? 'connected' : gap));
+        }
+        expect(c.selected, isNull);
+        expect(c.messages, isEmpty);
+        expect(c.items, isEmpty);
+        expect(c.photosBlocked(testMatch), isTrue);
+        expect(c.canSend, isFalse);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 180));
+        expect(reads, 3);
+        old.complete(
+          jsonResponse({
+            'matches': [publicMatchJson()],
+            'next_cursor': null,
+          }),
+        );
+        await prior;
+        expect(c.items, isEmpty);
+        expect(c.selected, isNull);
+        final allowed = gap != 'matches.invalidated';
+        fresh.complete(
+          jsonResponse({
+            'matches': [if (allowed) publicMatchJson()],
+            'next_cursor': null,
+          }),
+        );
+        await tester.pump();
+        expect(c.listVerified, isTrue);
+        expect(c.verified, allowed);
+        expect(c.messages.isNotEmpty, allowed);
+        expect(c.selected != null, allowed);
+        c.suspend();
+      },
+    );
+  }
+
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() => initializeDateFormatting('fr'));
+  testWidgets(
+    'a double submit and concurrent SSE receipt keep one UUID and one message',
+    (tester) async {
+      final response = Completer<http.Response>();
+      final keys = <String?>[];
+      final message = messageJson(
+        id: outgoingId,
+        sender: testUser,
+        content: 'Bonjour',
+      );
+      final session = testSession((r) async {
+        if (r.url.path.endsWith('/messages')) {
+          if (r.method == 'POST') {
+            keys.add(r.headers['Idempotency-Key']);
+            return response.future;
+          }
+          return jsonResponse({
+            'messages': [if (keys.isNotEmpty) message],
+          });
+        }
+        return defaultMatchesResponse(r);
+      });
+      addTearDown(session.dispose);
+      await session.establish(testTokens);
+      final stream = QuietRealtime(session);
+      final c = testMatches(MatchesRepository(session), realtime: stream);
+      addTearDown(c.dispose);
+      await c.activate();
+      await c.openChat(testMatch);
+      c.setDraft(testMatch, 'Bonjour');
+      final sending = c.send('Bonjour');
+      await c.send('Bonjour');
+      await tester.pump();
+      expect(c.pendingMessages, hasLength(1));
+      expect(keys.single, c.pendingMessage!.key);
+      expect(isUuidV4(keys.single), isTrue);
+      stream.emit(const MobileSignal('message.created', matchId: testMatch));
+      await tester.pump(const Duration(milliseconds: 180));
+      expect(c.messages.single.id, outgoingId);
+      response.complete(jsonResponse(message, 201));
+      await sending;
+      await tester.pump(const Duration(milliseconds: 180));
+      expect(c.pendingMessages, isEmpty);
+      expect(c.messages.single.id, outgoingId);
+      expect(keys, hasLength(1));
+      c.suspend();
+    },
+  );
+
   test('lost message keeps one immutable intention through navigation and explicit replay, then deduplicates', () async {
     final writes = <(String?, Object?)>[];
     var lost = true;

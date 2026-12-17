@@ -4,7 +4,15 @@ import '../../../core/theme/histae_tokens.dart';
 import '../../../core/widgets/histae_scaffold.dart';
 
 class PrivacyFrame extends StatelessWidget {
-  const PrivacyFrame({super.key, required this.title, required this.children});
+  const PrivacyFrame({
+    super.key,
+    required this.title,
+    required this.children,
+    this.itemCount = 0,
+    this.itemBuilder,
+  }) : assert(itemCount == 0 || itemBuilder != null);
+  final int itemCount;
+  final IndexedWidgetBuilder? itemBuilder;
   final String title;
   final List<Widget> children;
 
@@ -15,9 +23,12 @@ class PrivacyFrame extends StatelessWidget {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),
-          child: ListView(
+          child: ListView.builder(
             padding: HistaeTokens.pagePadding,
-            children: children,
+            itemCount: children.length + itemCount,
+            itemBuilder: (context, index) => index < children.length
+                ? children[index]
+                : itemBuilder!(context, index - children.length),
           ),
         ),
       ),

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/core/config/billing_config.dart';
 import 'package:histae_app/core/network/api_failure.dart';
+import 'package:histae_app/core/realtime/realtime_client.dart';
 import 'package:histae_app/features/billing/application/billing_controller.dart';
 import 'package:histae_app/features/billing/data/billing_gateway.dart';
 import 'package:histae_app/features/billing/data/billing_models.dart';
@@ -24,6 +25,66 @@ Future<void> flush() async {
 void main() {
   setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.android);
   tearDown(() => debugDefaultTargetPlatformOverride = null);
+  test('subscription changes during restore are coalesced and rechecked for the current account', () async {
+    var reads = 0;
+    final lateRights = Completer<http.Response>();
+    final session = testSession((r) async {
+      if (r.url.path.endsWith('/subscription')) {
+        if (++reads == 3) return lateRights.future;
+        return jsonResponse(
+          subscriptionJson(
+            access: reads == 2,
+            status: reads == 2 ? 'active' : null,
+          ),
+        );
+      }
+      if (r.url.path.endsWith('/store-products')) {
+        return jsonResponse(storeProductsJson());
+      }
+      if (r.url.path == '/api/auth/me' &&
+          r.headers['authorization'] == 'Bearer ${rotatedTokens.accessToken}') {
+        return jsonResponse(
+          identityJson(user: testOtpChallenge, complete: true),
+        );
+      }
+      return defaultAuthResponse(r, complete: true);
+    });
+    addTearDown(session.dispose);
+    await session.establish(testTokens);
+    final gateway = FakeBillingGateway();
+    addTearDown(gateway.stream.close);
+    final events = QuietRealtime(session);
+    final billing = BillingController(
+      BillingRepository(session),
+      testBillingConfig,
+      gateway,
+      realtime: events,
+    );
+    addTearDown(billing.dispose);
+    await billing.activate();
+    final restoring = billing.restorePurchases();
+    expect(billing.busy, isTrue);
+    events.emit(const MobileSignal('subscription.updated'));
+    events.emit(const MobileSignal('connected'));
+    await restoring;
+    await pumpEventQueue();
+    expect(reads, 2);
+    expect(billing.subscription!.accessGranted, isTrue);
+    final old = billing.load();
+    await pumpEventQueue();
+    expect(reads, 3);
+    await session.logout();
+    await session.establish(rotatedTokens);
+    await billing.activate();
+    lateRights.complete(
+      jsonResponse(subscriptionJson(access: true, status: 'active')),
+    );
+    await old;
+    expect(session.identity!.userId, testOtpChallenge);
+    expect(billing.subscription!.accessGranted, isFalse);
+    expect(gateway.bought, isEmpty);
+  });
+
   test(
     'cold native redelivery waits for a verified owner without a billing page',
     () async {

@@ -58,10 +58,6 @@ Map<String, dynamic> consentJson({
       ? <Object?>[]
       : [ConsentType.terms.wireName, ConsentType.privacy.wireName],
 };
-Map<ConsentType, String> consentVersions([String version = 'v1']) => {
-  for (final type in ConsentType.values) type: version,
-};
-
 http.Response jsonResponse(
   Object? body, [
   int status = 200,

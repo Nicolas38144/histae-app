@@ -177,7 +177,9 @@ class AppStrings {
     'idempotency_key_conflict' =>
       messages.appStringsThisRequestNoLongerMatchesIts,
     'account_unavailable' => messages.appStringsThisAccountIsUnavailable,
-    'legal_documents_changed' => documentsChanged,
+    'legal_documents_changed' ||
+    'legal_document_version_conflict' => documentsChanged,
+    'consent_result_unknown' => messages.consentResultUnknown,
     _ => failureMessage(error.kind),
   };
 

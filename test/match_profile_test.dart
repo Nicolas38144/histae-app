@@ -177,14 +177,13 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.byKey(const Key('chat-options')));
           await tester.pumpAndSettle();
+          final previousUrl = c.items.first.partner.photo!;
           c.blockPhotos(testMatch);
           await tester.pump();
           expect(find.byKey(const Key('chat-decisions')), findsOneWidget);
           expect(find.byType(Image), findsNothing);
-          expect(
-            c.thumbnails.lookup(testMatch, c.items.first.partner.photo!, 144),
-            isNull,
-          );
+          expect(c.items.first.partner.photo, isNull);
+          expect(c.thumbnails.lookup(testMatch, previousUrl, 144), isNull);
           expect(downloads, 1);
           await tester.pumpWidget(const SizedBox.shrink());
         },
@@ -316,10 +315,18 @@ void main() {
           expect(photo(testMatch), findsNothing);
           expect(image(secondMatch), same(unaffected));
           expect(c.thumbnails.owns(testMatch, replacement), isFalse);
+          expect(
+            c.items.firstWhere((m) => m.id == testMatch).partner.photo,
+            isNull,
+          );
           pendingList!.complete(matchList());
           pendingList = null;
           await staleRead;
           await tester.pump();
+          expect(
+            c.items.firstWhere((m) => m.id == testMatch).partner.photo,
+            isNull,
+          );
           expect(photo(testMatch), findsNothing);
           expect(image(secondMatch), same(unaffected));
 
@@ -401,6 +408,7 @@ void main() {
           expect(downloads, firstDownloads);
           expect(tester.widget<Image>(find.byType(Image)).image, same(image));
           c.blockPhotos(testMatch);
+          expect(c.selected!.partner.photo, isNull);
           await tester.pumpAndSettle();
           expect(find.byType(PartnerPhoto), findsNothing);
           expect(c.profilePhotos.owns(testMatch, image), isFalse);
@@ -413,6 +421,38 @@ void main() {
           return http.Response.bytes(pixels, 200);
         }),
       );
+    },
+  );
+
+  testWidgets(
+    'a terminal event closes the open chat even when an older update follows',
+    (tester) async {
+      final c = await revealedMatch();
+      c.closeChat(testMatch);
+      c.blockPhotos(testMatch);
+      await tester.pumpWidget(localized(MatchesPage(controller: c)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(MatchPreviewCard));
+      await tester.pumpAndSettle();
+      expect(find.byType(ChatPage), findsOneWidget);
+      c.realtime.onSignal!(
+        const MobileSignal('match.updated', matchId: testMatch, ended: true),
+      );
+      c.realtime.onSignal!(
+        const MobileSignal(
+          'match.updated',
+          matchId: testMatch,
+          matchUpdate: MatchUpdateKind.photoSharing,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 180));
+      await tester.pumpAndSettle();
+      expect(c.messages, isEmpty);
+      expect(c.canSend, isFalse);
+      expect(c.items, isEmpty);
+      expect(find.byType(ChatPage), findsNothing);
+      expect(find.byType(Image), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 

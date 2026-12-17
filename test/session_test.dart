@@ -379,7 +379,9 @@ void main() {
       expired = true;
       await Future.wait([
         session.synchronize(),
-        session.saveConsents({ConsentType.location: true}, consentVersions()),
+        session.saveConsents({
+          ConsentType.location: true,
+        }, session.consents!.consents),
       ]);
       expect(refreshes, 1);
       expect(oldReads, 2);
@@ -764,7 +766,9 @@ void main() {
       await session.establish(testTokens);
       version = 'v2';
       await expectLater(
-        session.saveConsents({ConsentType.terms: true}, consentVersions()),
+        session.saveConsents({
+          ConsentType.terms: true,
+        }, session.consents!.consents),
         throwsA(
           isA<ApiFailure>().having(
             (e) => e.code,
@@ -778,41 +782,48 @@ void main() {
     },
   );
 
-  test(
-    'consent PUT sends only chosen types and booleans, without client versions',
-    () async {
-      var complete = false;
-      final bodies = <Object?>[];
-      final session = testSession((request) async {
-        if (request.method == 'PUT') {
-          bodies.add(jsonDecode(request.body));
-          complete = true;
-        }
-        return defaultAuthResponse(request, complete: complete);
-      });
-      addTearDown(session.dispose);
-      await session.establish(testTokens);
-      await session.saveConsents({
-        ConsentType.terms: true,
-        ConsentType.privacy: true,
-      }, consentVersions());
-      expect(bodies, [
-        {
-          'consents': [
-            {'consent_type': 'terms_of_service_acceptance', 'granted': true},
-            {'consent_type': 'privacy_notice_acknowledgement', 'granted': true},
-          ],
-        },
-      ]);
-      expect(session.phase, SessionPhase.ready);
-      expect(
-        session.consents!.consents
-            .where((c) => c.type.withdrawable)
-            .every((c) => !c.granted),
-        isTrue,
-      );
-    },
-  );
+  test('consent PUT binds each selected grant to the displayed edition and language', () async {
+    var complete = false;
+    final bodies = <Object?>[];
+    final session = testSession((request) async {
+      if (request.method == 'PUT') {
+        bodies.add(jsonDecode(request.body));
+        complete = true;
+      }
+      return defaultAuthResponse(request, complete: complete);
+    });
+    addTearDown(session.dispose);
+    await session.establish(testTokens);
+    await session.saveConsents({
+      ConsentType.terms: true,
+      ConsentType.privacy: true,
+    }, session.consents!.consents);
+    expect(bodies, [
+      {
+        'consents': [
+          {
+            'consent_type': 'terms_of_service_acceptance',
+            'granted': true,
+            'document_version': 'v1',
+            'document_language': 'fr',
+          },
+          {
+            'consent_type': 'privacy_notice_acknowledgement',
+            'granted': true,
+            'document_version': 'v1',
+            'document_language': 'fr',
+          },
+        ],
+      },
+    ]);
+    expect(session.phase, SessionPhase.ready);
+    expect(
+      session.consents!.consents
+          .where((c) => c.type.withdrawable)
+          .every((c) => !c.granted),
+      isTrue,
+    );
+  });
 
   test(
     'malformed consent projections fail closed instead of inventing choices',

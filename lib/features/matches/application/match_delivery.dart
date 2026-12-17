@@ -4,13 +4,16 @@ import '../../messaging/application/message_delivery.dart';
 import '../data/match_models.dart';
 import '../data/matches_repository.dart';
 
-DeliveryGrant permissionFor(MatchesRepository repository, UserMatch item) =>
-    DeliveryGrant(
-      item.id,
-      item.lifecycle.allowsHistoryAt,
-      item.lifecycle.allowsSendAt,
-      (intent, scope) => repository.send(item, intent, scope),
-    );
+DeliveryGrant permissionFor(MatchesRepository repository, UserMatch match) {
+  // Pending sends can outlive the displayed photo grant.
+  final item = match.withoutSharedPhoto();
+  return DeliveryGrant(
+    item.id,
+    item.lifecycle.allowsHistoryAt,
+    item.lifecycle.allowsSendAt,
+    (intent, scope) => repository.send(item, intent, scope),
+  );
+}
 
 /// Missing is definitive only after the last page. Never return partial grants.
 Future<List<DeliveryGrant>> lookupPending(

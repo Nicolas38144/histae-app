@@ -32,10 +32,11 @@ and native dialogs follow their platform settings.
 
 ## Legal documents
 
-Consent checks compare the publication version, URL and `document_language`. A difference invalidates
-unsaved selections, even if the version string is unchanged. `accepted_document_language` records the
-language of a historical acceptance. Changing languages alone never changes consent. A failure to load
-documents leaves the session available for recovery.
+Consent checks compare the publication version, URL, actual `document_language` and the date
+when both responses supply it. A change invalidates the affected positive selection. The
+translation can fall back independently for each document. The PUT uses the displayed
+language. `accepted_document_language` records the saved translation. Changing languages
+alone never changes consent. See the [consent contract](../../../docs/api.md#legal-documents-and-consent).
 
 ## Native resources
 

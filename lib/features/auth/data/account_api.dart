@@ -29,22 +29,27 @@ final class AccountApi {
 
   Future<ConsentState> consents(
     ApiLanguage language, {
-    Map<ConsentType, bool>? changes,
+    List<ConsentDecision>? changes,
   }) async => ConsentState.fromJson(
     await _session.request(
       changes == null ? 'GET' : 'PUT',
       '/api/users/me/consents',
       language: language,
       expectedStatus: 200,
-      replay: changes == null
-          ? ReplayPolicy.read
-          : ReplayPolicy.idempotentWrite,
+      replay: changes == null ? ReplayPolicy.read : ReplayPolicy.beforeHandler,
       body: changes == null
           ? null
           : {
               'consents': [
-                for (final e in changes.entries)
-                  {'consent_type': e.key.wireName, 'granted': e.value},
+                for (final decision in changes)
+                  {
+                    'consent_type': decision.type.wireName,
+                    'granted': decision.document != null,
+                    if (decision.document case final shown?) ...{
+                      'document_version': shown.requiredVersion,
+                      'document_language': shown.documentLanguage.code,
+                    },
+                  },
               ],
             },
     ),

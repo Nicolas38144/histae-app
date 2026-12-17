@@ -44,7 +44,9 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
     _localizationRevision++;
     // Separate from privacy/resource revisions: never discard drafts or intents.
     _notify();
-    unawaited(_reloadLanguage());
+    // A localized GET must not replace the grant or cancel the pending PUT.
+    // The writer refreshes the translation after publishing its result.
+    if (_savingGeneration != _generation) unawaited(_reloadLanguage());
   }
 
   Future<void> _reloadLanguage() async {
@@ -56,12 +58,14 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
     }
     final generation = _generation, revision = localizationRevision;
     final requestLanguage = language;
+    final writeRevision = _consentWriteRevision;
     _localizedReads++;
     _notify();
     try {
       final state = await _account.consents(requestLanguage);
       if (_disposed ||
           generation != _generation ||
+          writeRevision != _consentWriteRevision ||
           revision != localizationRevision) {
         return;
       }
@@ -71,6 +75,7 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
       if (!_disposed &&
           hasSession &&
           generation == _generation &&
+          writeRevision == _consentWriteRevision &&
           revision == localizationRevision) {
         // A failed translation read must not replace the session/navigation.
         // Definitive auth rejection is still handled by _authorized.
@@ -132,7 +137,8 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
   bool _disposed = false;
   bool _loggingOut = false;
   bool _establishing = false;
-  bool _saving = false;
+  int? _savingGeneration;
+  int _consentWriteRevision = 0;
 
   bool _synchronizing = false;
   int _localizedReads = 0;
@@ -489,6 +495,7 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
     if (!hasSession || _disposed || retrySeconds > 0) return;
     final generation = _generation;
     final revision = localizationRevision;
+    final writeRevision = _consentWriteRevision;
     final resources = resourceRevision;
     final requestLanguage = language;
     _synchronizing = true;
@@ -508,7 +515,9 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
       }
       final state = await _account.consents(requestLanguage);
       if (generation != _generation || _loggingOut || _disposed) return;
-      if (revision != localizationRevision || resources != resourceRevision) {
+      if (writeRevision != _consentWriteRevision ||
+          revision != localizationRevision ||
+          resources != resourceRevision) {
         return;
       }
       _identity = me;
@@ -516,7 +525,9 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
       _applyConsentPhase(state);
     } on ApiFailure catch (error) {
       if (generation != _generation || _loggingOut || _disposed) return;
-      if (revision != localizationRevision || resources != resourceRevision) {
+      if (writeRevision != _consentWriteRevision ||
+          revision != localizationRevision ||
+          resources != resourceRevision) {
         return;
       }
       if (hasSession) {
@@ -541,69 +552,112 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
   @override
   Future<void> saveConsents(
     Map<ConsentType, bool> changes,
-    Map<ConsentType, String> displayedVersions, {
-    Map<ConsentType, PublicConsent>? displayedDocuments,
-  }) async {
+    Iterable<PublicConsent> displayedDocuments,
+  ) async {
     if (_disposed || !hasSession) {
       throw const ApiFailure(ApiFailureKind.unauthenticated);
     }
-    if (_saving) throw const ApiFailure(ApiFailureKind.conflict);
+    if (_savingGeneration == _generation) {
+      throw const ApiFailure(ApiFailureKind.conflict);
+    }
     if (changes.isEmpty) return;
     if (retrySeconds > 0) throw failure!;
     final requestLanguage = language;
-    final documents =
-        displayedDocuments ??
-        {
-          for (final consent in consents?.consents ?? <PublicConsent>[])
-            consent.type: consent,
-        };
-    _saving = true;
-    _failure = null;
+    final locale = localizationRevision;
+    final decisions = ConsentDecision.fromChoices(changes, displayedDocuments);
+    final positive = decisions
+        .map((d) => d.document)
+        .whereType<PublicConsent>()
+        .toList();
     final generation = _generation;
-    try {
-      final current = await _account.consents(requestLanguage);
-      if (!_canAuthorize(generation)) {
+    _savingGeneration = generation;
+    _failure = null;
+    void checkOwner() {
+      if (!_canAuthorize(generation) || !hasSession) {
         throw const ApiFailure(ApiFailureKind.cancelled);
       }
-      if (requestLanguage != language ||
-          changes.keys.any((type) {
-            final next = current.consents.firstWhere((c) => c.type == type);
-            final shown = documents[type];
-            return next.requiredVersion != displayedVersions[type] ||
-                shown == null ||
-                next.documentUrl != shown.documentUrl ||
-                next.documentLanguage != shown.documentLanguage;
-          })) {
-        if (requestLanguage == language) {
-          _acceptConsents(current);
-          _applyConsentPhase(current);
-          _notify();
-        }
-        throw const ApiFailure(
-          ApiFailureKind.conflict,
-          code: 'legal_documents_changed',
-        );
-      }
-      final state = await _account.consents(requestLanguage, changes: changes);
-      if (generation != _generation || _loggingOut || _disposed) {
-        throw const ApiFailure(ApiFailureKind.cancelled);
-      }
-      if (requestLanguage != language) {
-        await _reloadLanguage();
-        return;
-      }
+    }
+
+    void publish(ConsentState state) {
+      checkOwner();
+      _consentWriteRevision++;
       _acceptConsents(state);
       _identity = MobileIdentity(identity!.userId, state.onboardingComplete);
       _applyConsentPhase(state);
       _notify();
+    }
+
+    ConsentReview review(ConsentState? state, [ApiFailure? cause]) {
+      final changed = positive.where(
+        (d) => state == null || !d.sameDocument(state.forType(d.type)),
+      );
+      return ConsentReview(
+        (changed.isEmpty ? positive : changed).map((d) => d.type),
+        cause: cause,
+      );
+    }
+
+    try {
+      if (positive.isNotEmpty) {
+        final current = await _account.consents(requestLanguage);
+        checkOwner();
+        if (locale != localizationRevision) throw review(null);
+        if (positive.any((d) => !d.sameDocument(current.forType(d.type)))) {
+          publish(current);
+          throw review(current);
+        }
+      }
+      ConsentState result;
+      try {
+        result = await _account.consents(requestLanguage, changes: decisions);
+      } on ApiFailure catch (error) {
+        checkOwner();
+        final conflict =
+            error.statusCode == 409 &&
+            error.code == 'legal_document_version_conflict';
+        final uncertain =
+            error.kind == ApiFailureKind.network ||
+            (error.kind == ApiFailureKind.timeout &&
+                !error.isRequestBodyTimeout) ||
+            error.kind == ApiFailureKind.invalidResponse ||
+            error.kind == ApiFailureKind.server;
+        if (!conflict && !uncertain) rethrow;
+        // A lost response is reconciled with a read, never another PUT.
+        const unknown = ApiFailure(
+          ApiFailureKind.unavailable,
+          code: 'consent_result_unknown',
+        );
+        try {
+          result = await _account.consents(language);
+        } on ApiFailure catch (readError) {
+          checkOwner();
+          diagnose(DiagnosticArea.session, readError.kind);
+          if (conflict) throw review(null, error);
+          throw unknown;
+        }
+        checkOwner();
+        publish(result);
+        if (conflict) throw review(result, error);
+        if (!decisions.every((d) => d.confirmedBy(result.forType(d.type)))) {
+          throw unknown;
+        }
+        return;
+      }
+      publish(result);
     } on ApiFailure catch (error) {
-      if (generation == _generation && hasSession) {
+      if (_canAuthorize(generation) && hasSession) {
         _setFailure(error);
         _notify();
       }
       rethrow;
     } finally {
-      _saving = false;
+      if (_savingGeneration == generation) {
+        _savingGeneration = null;
+        if (_canAuthorize(generation) && locale != localizationRevision) {
+          await _reloadLanguage();
+          checkOwner();
+        }
+      }
     }
   }
 

@@ -38,8 +38,9 @@ class PublicConsent {
     required this.requiredVersion,
     required this.documentUrl,
     required this.updatedAt,
-    this.documentLanguage = ApiLanguage.fr,
+    required this.documentLanguage,
     this.acceptedDocumentLanguage,
+    this.documentConfirmed = false,
     this.documentDate,
   });
 
@@ -55,6 +56,9 @@ class PublicConsent {
     return PublicConsent(
       type: ConsentType.parse(jsonString(json, 'consent_type')),
       granted: jsonField<bool>(json, 'granted'),
+      documentConfirmed:
+          json.containsKey('document_confirmed') &&
+          jsonField<bool>(json, 'document_confirmed'),
       documentVersion: version as String?,
       requiredVersion: jsonString(json, 'required_document_version'),
       documentUrl: jsonString(json, 'document_url'),
@@ -70,7 +74,7 @@ class PublicConsent {
     );
   }
   final ConsentType type;
-  final bool granted;
+  final bool granted, documentConfirmed;
   final String? documentVersion;
   final String requiredVersion;
   final String documentUrl;
@@ -78,6 +82,15 @@ class PublicConsent {
   final DateTime? documentDate;
   final ApiLanguage documentLanguage;
   final ApiLanguage? acceptedDocumentLanguage;
+
+  bool sameDocument(PublicConsent other) =>
+      type == other.type &&
+      requiredVersion == other.requiredVersion &&
+      documentLanguage == other.documentLanguage &&
+      documentUrl == other.documentUrl &&
+      (documentDate == null ||
+          other.documentDate == null ||
+          documentDate == other.documentDate);
 
   bool get current => granted && documentVersion == requiredVersion;
 }
@@ -96,8 +109,8 @@ class ConsentState {
       json,
       'consents',
     ).map(PublicConsent.fromJson).toList(growable: false);
-    if (consents.length != 4 ||
-        consents.map((c) => c.type).toSet().length != 4) {
+    if (consents.length != ConsentType.values.length ||
+        consents.map((c) => c.type).toSet().length != consents.length) {
       throw const ApiFailure(ApiFailureKind.invalidResponse);
     }
     final actions = jsonField<List<dynamic>>(json, 'required_actions')
@@ -109,12 +122,74 @@ class ConsentState {
         })
         .toList(growable: false);
     return ConsentState(
-      List.unmodifiable(consents),
+      consents,
       jsonField<bool>(json, 'onboarding_complete'),
-      List.unmodifiable(actions),
+      actions,
     );
   }
+  PublicConsent forType(ConsentType type) =>
+      consents.firstWhere((c) => c.type == type);
+
   final List<PublicConsent> consents;
   final bool onboardingComplete;
   final List<ConsentType> requiredActions;
+}
+
+/// A missing document denotes an explicit withdrawal of an optional grant.
+final class ConsentDecision {
+  const ConsentDecision._(this.type, this.document);
+
+  // Freeze the selections before preflight. A subsequent read can invalidate
+  // a decision but must never supply a replacement edition or translation.
+  static List<ConsentDecision> fromChoices(
+    Map<ConsentType, bool> changes,
+    Iterable<PublicConsent> displayed,
+  ) {
+    final documents = <ConsentType, PublicConsent>{};
+    for (final item in displayed) {
+      if (changes[item.type] != true) continue;
+      if (documents.containsKey(item.type)) throw ConsentReview([item.type]);
+      documents[item.type] = item;
+    }
+    return List.unmodifiable(
+      changes.entries.map((entry) {
+        final type = entry.key;
+        if (!entry.value) {
+          if (!type.withdrawable) {
+            throw const ApiFailure(ApiFailureKind.validation);
+          }
+          return ConsentDecision._(type, null);
+        }
+        final shown = documents[type];
+        if (shown == null) throw ConsentReview([type]);
+        return ConsentDecision._(type, shown);
+      }),
+    );
+  }
+
+  final ConsentType type;
+  final PublicConsent? document;
+
+  bool confirmedBy(PublicConsent saved) {
+    if (saved.type != type) return false;
+    final shown = document;
+    if (shown == null) return !saved.granted;
+    return saved.granted &&
+        saved.documentConfirmed &&
+        saved.documentVersion == shown.requiredVersion &&
+        saved.acceptedDocumentLanguage == shown.documentLanguage;
+  }
+}
+
+/// Preserve the server code for diagnostics and only reset affected choices.
+final class ConsentReview extends ApiFailure {
+  ConsentReview(Iterable<ConsentType> types, {ApiFailure? cause})
+    : affected = Set.unmodifiable(types),
+      super(
+        ApiFailureKind.conflict,
+        code: cause?.code ?? 'legal_documents_changed',
+        statusCode: cause?.statusCode,
+        requestId: cause?.requestId,
+      );
+  final Set<ConsentType> affected;
 }

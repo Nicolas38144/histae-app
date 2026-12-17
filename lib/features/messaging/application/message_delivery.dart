@@ -445,6 +445,27 @@ final class MessageDelivery {
     )).schedule();
   }
 
+  Future<bool> _retire(
+    MessageIntent intent,
+    DeliveryUpdate result,
+    RequestCancellation scope,
+  ) async {
+    _outbox.acknowledge(intent.matchId, intent);
+    _retries[intent.matchId]?.reset();
+    _updates.add(result);
+    final persisted = await drafts.flush();
+    if (scope.isCancelled) return false;
+    if (!persisted) {
+      _updates.add(
+        DeliveryUpdate(
+          intent.matchId,
+          error: const ApiFailure(ApiFailureKind.secureStorage),
+        ),
+      );
+    }
+    return persisted;
+  }
+
   Future<void> _deliver(String id) async {
     if (!_allowed(id) || _outbox.pendingFor(id) == null) return;
     final scope = _outbox.claim(id, _scope);
@@ -468,16 +489,11 @@ final class MessageDelivery {
           if (grant == null) return;
           final message = await grant.transmit(next, scope);
           if (scope.isCancelled) return;
-          _outbox.acknowledge(id, next);
-          _retries[id]?.reset();
-          _updates.add(DeliveryUpdate(id, confirmed: message));
-          if (!await drafts.flush() && !scope.isCancelled) {
-            _updates.add(
-              DeliveryUpdate(
-                id,
-                error: const ApiFailure(ApiFailureKind.secureStorage),
-              ),
-            );
+          if (!await _retire(
+            next,
+            DeliveryUpdate(id, confirmed: message),
+            scope,
+          )) {
             return;
           }
         } on ApiFailure catch (error) {
@@ -488,6 +504,15 @@ final class MessageDelivery {
             _revision++;
             _recovering?.ids.remove(id);
             _grants.remove(id);
+          }
+          if (error.statusCode == 409 &&
+              error.code == 'idempotency_key_conflict') {
+            // This key cannot represent this payload. Retire only that intent
+            // from the durable queue, never turn it into a new submission.
+            if (!await _retire(next, DeliveryUpdate(id, error: error), scope)) {
+              return;
+            }
+            continue;
           }
           _outbox.fail(id, next, error);
           final denied = messagingDenied(error);

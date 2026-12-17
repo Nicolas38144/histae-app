@@ -30,9 +30,24 @@ environment, device, OS version and result so another developer can repeat the c
 
 ## Privacy and API compatibility
 
-Sign in and check recovery after losing the response to a refresh. Switch languages and check that
-consent screens display the expected legal documents. The app rereads legal metadata before saving
-choices, so include a change of document version while the consent screen is open.
+Run on Android and iOS with isolated accounts, synthetic media, simulated OTP and the
+store test environment. Use a staging relay or test transport for dropped responses.
+
+1. Change one legal edition between preflight and PUT after OTP. Check that the affected
+   choice resets, the draft survives and no second SMS or automatic PUT occurs. Switch
+   language during a save, check fallback per document and withdraw an outdated grant.
+2. Load 101 blocks in groups of 50, 50 and 1. Fail page two, retry, then unblock or refresh
+   while a page is delayed. Switch accounts before releasing an old response.
+3. Open a shared photo, disconnect, revoke on the second device, then resume and reconnect.
+   Delay an earlier download and verify that no image returns in the list, chat or profile.
+   End a conversation during reconnect and check that pending sends stop.
+4. Simulate 429 and 503 with Retry-After, background the app and restore the network.
+   Check for one stream, a fresh history and updated credits. Sign out during backoff.
+5. Drop a refresh response and a successful message response. Restart and confirm a single
+   message with the same key. Return a key conflict and verify that retries stop.
+6. In Play test mode and the App Store sandbox, double-tap checkout, interrupt before
+   verification, restore and switch accounts during a delayed response. Check that only
+   verified rights appear and native completion follows server confirmation.
 
 With test accounts, withdraw sensitive-data and location consent, revoke a session, remove a push device
 and withdraw photo sharing. Check both participants' cached views and app restart. Verify a correction

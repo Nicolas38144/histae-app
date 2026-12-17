@@ -1153,5 +1153,11 @@
   "devicesPageReceiveAlerts": "Receive notifications",
   "discoveryIdentityCorrectionNeeded": "An administrator must add or correct sex on an existing profile. Send a request from your privacy settings.",
   "discoveryRequestIdentityCorrection": "Request a correction",
-  "biographyLimitReached": "Introduction limit reached."
+  "biographyLimitReached": "Introduction limit reached.",
+  "matchesSyncUnavailable": "Sync is temporarily unavailable. Reconnecting…",
+  "conversationAccessLost": "You no longer have access to this conversation.",
+  "consentConfirmTranslation": "Confirm this translation",
+  "consentResultUnknown": "We couldn’t confirm that your choices were saved. Review them before trying again.",
+  "blocksPageInvalid": "The list of blocked profiles has changed. Refresh it to continue.",
+  "blocksPageFailed": "Couldn’t load more blocked profiles."
 }

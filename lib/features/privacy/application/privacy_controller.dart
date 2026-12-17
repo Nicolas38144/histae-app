@@ -45,6 +45,29 @@ class PrivacyController extends ChangeNotifier {
   final _sessions = <MobileSession>[],
       _blocks = <BlockedPerson>[],
       _rights = <RightsRequest>[];
+  final _blockCursors = <String>{};
+  String? _blocksCursor;
+  bool _pageFailed = false;
+  bool get blockPageFailed => _pageFailed && hasMoreBlocks && failure != null;
+  bool get hasMoreBlocks => _blocksCursor != null;
+  bool get loadingMoreBlocks =>
+      section == PrivacySection.blocks && loading && hasMoreBlocks;
+
+  void _resetBlocks() {
+    _pageFailed = false;
+    _blocks.clear();
+    _blocksCursor = null;
+    _blockCursors.clear();
+  }
+
+  void _cancelBlockPage() {
+    if (!loadingMoreBlocks) return;
+    _epoch++;
+    _scope.cancel();
+    _scope = RequestCancellation();
+    loading = false;
+  }
+
   String? cursor, pendingRevoke, pendingUnblock, exportPath;
   RightsRequestIntent? _pendingRequest;
   RightsRequestIntent? get pendingRequest => _pendingRequest;
@@ -104,7 +127,7 @@ class PrivacyController extends ChangeNotifier {
     _key = session.resourceKey;
     suspend(notify: false, forceClean: true);
     _sessions.clear();
-    _blocks.clear();
+    _resetBlocks();
     _rights.clear();
     cursor = null;
     pendingRevoke = null;
@@ -223,10 +246,15 @@ class PrivacyController extends ChangeNotifier {
     bool more = false,
     ReadPolicy policy = ReadPolicy.refresh,
   }) async {
+    if (section == PrivacySection.blocks) {
+      if (!onboarded || (more && !hasMoreBlocks)) return;
+      if (!more) _cancelBlockPage();
+    }
     if (!active || loading || busy || retrySeconds > 0 || section == null) {
       return;
     }
-    if (section == PrivacySection.blocks && !onboarded) return;
+    _pageFailed = false;
+    if (section == PrivacySection.blocks && !more) _resetBlocks();
     if (![
       PrivacySection.sessions,
       PrivacySection.blocks,
@@ -272,12 +300,24 @@ class PrivacyController extends ChangeNotifier {
           pendingRevoke = null;
         }
       } else if (current == PrivacySection.blocks) {
-        final list = await repository.blocks(_scope, policy: policy);
+        final page = await repository.blocks(
+          _scope,
+          cursor: _blocksCursor,
+          policy: policy,
+        );
         if (!_alive(epoch) || section != current) return;
-        _blocks
-          ..clear()
-          ..addAll(list);
+        final next = page.cursor;
+        if (next != null && !_blockCursors.add(next)) {
+          throw const ApiFailure(
+            ApiFailureKind.invalidResponse,
+            code: 'invalid_pagination',
+          );
+        }
+        final ids = _blocks.map((b) => b.id.toLowerCase()).toSet();
+        _blocks.addAll(page.items.where((b) => ids.add(b.id.toLowerCase())));
+        _blocksCursor = next;
         if (pendingUnblock != null &&
+            next == null &&
             !_blocks.any((b) => b.id == pendingUnblock)) {
           pendingUnblock = null;
         }
@@ -296,6 +336,12 @@ class PrivacyController extends ChangeNotifier {
     } on ApiFailure catch (e) {
       if (_alive(epoch)) {
         _error(e);
+        _pageFailed = current == PrivacySection.blocks && more;
+        if (current == PrivacySection.blocks &&
+            (e.code == 'invalid_pagination' ||
+                e.code == 'block_pagination_required')) {
+          _blocksCursor = null;
+        }
         if (e.code == 'invalid_cursor') {
           cursor = null;
           _sessions.clear();
@@ -331,14 +377,17 @@ class PrivacyController extends ChangeNotifier {
     if (!onboarded ||
         !active ||
         busy ||
-        loading ||
+        (loading && !loadingMoreBlocks) ||
         retrySeconds > 0 ||
         (pendingUnblock != null && pendingUnblock != id)) {
       return;
     }
+    _cancelBlockPage();
+    _pageFailed = false;
     pendingUnblock = id;
     await _change(() => repository.block(id, false, _scope), () {
       pendingUnblock = null;
+      _blocks.removeWhere((person) => person.id == id);
       notice = 'unblocked';
     });
   }
@@ -537,7 +586,7 @@ class PrivacyController extends ChangeNotifier {
     _cooldown.cancel();
     session.removeListener(_sessionChanged);
     _sessions.clear();
-    _blocks.clear();
+    _resetBlocks();
     _rights.clear();
     super.dispose();
   }

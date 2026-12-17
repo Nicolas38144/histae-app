@@ -122,6 +122,41 @@ class _Scenario {
 }
 
 void main() {
+  testWidgets('409 retires only the conflicting key even after restart', (
+    tester,
+  ) async {
+    final f = _Scenario(tester);
+    await f.start();
+    await f.queue();
+    await f.queue();
+    final keys = f.keys;
+    final failures = <String?>[];
+    final sub = f.delivery.updates.listen((update) {
+      if (update.error != null) failures.add(update.error!.code);
+    });
+    f.transmit = (intent) async {
+      if (intent.key == keys.first) {
+        throw const ApiFailure(
+          ApiFailureKind.conflict,
+          statusCode: 409,
+          code: 'idempotency_key_conflict',
+        );
+      }
+      return f.confirmed(intent);
+    };
+    f.reconnect();
+    await tester.pump();
+    expect(failures, ['idempotency_key_conflict']);
+    expect(f.sends.map((intent) => intent.key), [keys.first, ...keys]);
+    expect(f.keys, isEmpty);
+    unawaited(sub.cancel());
+    f.close();
+    await f.mount();
+    f.reconnect();
+    await f.advance(30000);
+    expect(f.sends, hasLength(3));
+  });
+
   testWidgets(
     'SSE reconnect supersedes a permission lookup started during the outage',
     (tester) async {

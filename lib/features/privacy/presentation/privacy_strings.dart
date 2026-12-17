@@ -57,6 +57,8 @@ String privacyNotice(AppStrings strings, String? code) => switch (code) {
 
 String privacyFailure(AppStrings strings, ApiFailure failure) =>
     switch (failure.code) {
+      'invalid_pagination' ||
+      'block_pagination_required' => strings.messages.blocksPageInvalid,
       'invalid_data_request' => strings.messages.privacyRequestDetailsInvalid,
       'export_cleanup' =>
         strings.messages.privacyStringsTemporaryFileCleanupFailedTryErasing,

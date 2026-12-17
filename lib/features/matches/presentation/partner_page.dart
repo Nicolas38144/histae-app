@@ -39,7 +39,9 @@ class PartnerPage extends StatelessWidget {
           child: ListView(
             padding: HistaeTokens.pagePadding,
             children: [
-              if (match == null)
+              if (controller.awaitingAccess)
+                Text(text.chatPageRefreshTheMatchToOpenThe)
+              else if (match == null)
                 Text(text.discoveryStringsThisProfileIsNoLongerAvailable)
               else ...[
                 if (match.photosRevealed && !controller.photosBlocked(id)) ...[

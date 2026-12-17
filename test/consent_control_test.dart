@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:histae_app/core/l10n/api_language.dart';
 import 'package:histae_app/core/l10n/app_strings.dart';
 import 'package:histae_app/core/l10n/generated/app_messages.dart';
 import 'package:histae_app/core/network/api_failure.dart';
@@ -95,6 +96,7 @@ void main() {
                                 granted: false,
                                 documentVersion: null,
                                 requiredVersion: 'v1',
+                                documentLanguage: ApiLanguage.fr,
                                 documentUrl: 'https://histae.com/',
                                 updatedAt: '2026-10-01T12:00:00Z',
                                 documentDate: DateTime(2026, 10, 26),

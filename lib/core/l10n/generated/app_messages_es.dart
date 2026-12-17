@@ -3746,4 +3746,27 @@ class AppMessagesEs extends AppMessages {
   @override
   String get biographyLimitReached =>
       'Has alcanzado el límite de la presentación.';
+
+  @override
+  String get matchesSyncUnavailable =>
+      'La sincronización no está disponible temporalmente. Reconectando…';
+
+  @override
+  String get conversationAccessLost =>
+      'Ya no tienes acceso a esta conversación.';
+
+  @override
+  String get consentConfirmTranslation => 'Confirmar esta traducción';
+
+  @override
+  String get consentResultUnknown =>
+      'No hemos podido confirmar que se hayan guardado tus decisiones. Revísalas antes de volver a intentarlo.';
+
+  @override
+  String get blocksPageInvalid =>
+      'La lista de perfiles bloqueados ha cambiado. Actualízala para continuar.';
+
+  @override
+  String get blocksPageFailed =>
+      'No se han podido cargar más perfiles bloqueados.';
 }

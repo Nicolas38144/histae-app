@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../core/diagnostics.dart';
 import '../../../core/l10n/api_language.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_failure.dart';
@@ -138,19 +139,13 @@ class RegistrationController extends ChangeNotifier {
     try {
       final next = await _legal.load(scope);
       if (_disposed || scope.isCancelled) return;
-      final same =
-          documents.length == next.length &&
-          next.every(
-            (document) => documents.any(
-              (old) =>
-                  old.type == document.type &&
-                  old.requiredVersion == document.requiredVersion &&
-                  old.documentUrl == document.documentUrl &&
-                  old.documentDate == document.documentDate &&
-                  old.documentLanguage == document.documentLanguage,
-            ),
-          );
-      if (!same) _choices.clear();
+      _choices.removeWhere(
+        (type, _) => !documents.any(
+          (old) =>
+              old.type == type &&
+              old.sameDocument(next.firstWhere((d) => d.type == type)),
+        ),
+      );
       documents = next;
       _documentsAvailable = true;
     } on ApiFailure catch (error) {
@@ -164,11 +159,12 @@ class RegistrationController extends ChangeNotifier {
   }
 
   Future<void> authenticate(TokenPair tokens) async {
+    if (session.hasSession) return;
     if (_disposed || saving || !canVerify) {
       try {
         await session.repository.logout(tokens);
-      } on ApiFailure {
-        /* Best effort for a verification completed after leaving its step. */
+      } on ApiFailure catch (error) {
+        diagnose(DiagnosticArea.session, error.kind);
       }
       return;
     }
@@ -183,6 +179,15 @@ class RegistrationController extends ChangeNotifier {
       if (_owner != null && owner != null && _owner != owner) {
         _consentsSaved = _profileStarted = _profileSaved = _preferencesSaved =
             false;
+        _choices.clear();
+        _owner = owner;
+        if (session.identity!.onboardingComplete) {
+          existingAccount = true;
+          return;
+        }
+        step = RegistrationStep.consents;
+        await loadDocuments();
+        throw ConsentReview(ConsentType.values);
       }
       if (owner != null) _owner = owner;
       if (!verified || owner == null) {
@@ -250,19 +255,17 @@ class RegistrationController extends ChangeNotifier {
     }
     if (!_consentsSaved) {
       try {
-        await session.saveConsents(
-          {for (final document in documents) document.type: true},
-          {
-            for (final document in documents)
-              document.type: document.requiredVersion,
-          },
-          displayedDocuments: {
-            for (final document in documents) document.type: document,
-          },
-        );
+        await session.saveConsents({
+          for (final document in documents) document.type: true,
+        }, documents);
       } on ApiFailure catch (error) {
-        if (error.code == 'legal_documents_changed') {
-          _choices.clear();
+        _checkOwner();
+        if (error is ConsentReview || error.code == 'consent_result_unknown') {
+          if (error is ConsentReview) {
+            _choices.removeWhere((type, _) => error.affected.contains(type));
+          } else {
+            _choices.clear();
+          }
           step = RegistrationStep.consents;
           await loadDocuments();
         }

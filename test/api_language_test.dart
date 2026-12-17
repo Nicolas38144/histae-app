@@ -195,6 +195,96 @@ void main() {
     },
   );
 
+  test(
+    'withdrawal survives a language switch and failed translation read',
+    () async {
+      final language = ValueNotifier(ApiLanguage.fr);
+      addTearDown(language.dispose);
+      final sent = Completer<void>(), response = Completer<http.Response>();
+      var puts = 0;
+      final session = testSession(
+        (r) async {
+          if (r.url.path.endsWith('/consents')) {
+            if (r.method == 'PUT') {
+              puts++;
+              sent.complete();
+              return response.future;
+            }
+            if (language.value == ApiLanguage.it) {
+              return apiError(503, 'unavailable');
+            }
+            return jsonResponse(
+              consentJson(complete: true, grants: {ConsentType.location: true}),
+            );
+          }
+          return defaultAuthResponse(r, complete: true);
+        },
+        language: () => language.value,
+        languageChanges: language,
+      );
+      addTearDown(session.dispose);
+      await session.establish(testTokens);
+      final before = session.resourceKey;
+      final save = session.saveConsents({
+        ConsentType.location: false,
+      }, const []);
+      await sent.future;
+      language.value = ApiLanguage.it;
+      response.complete(jsonResponse(consentJson(complete: true)));
+      await save;
+      expect(puts, 1);
+      expect(session.resourceKey, isNot(before));
+      expect(session.consents!.forType(ConsentType.location).granted, isFalse);
+      expect(session.hasSession, isTrue);
+      expect(session.failure?.statusCode, 503);
+    },
+  );
+
+  test('a language switch during preflight cannot approve a replacement translation', () async {
+    final language = ValueNotifier(ApiLanguage.fr);
+    addTearDown(language.dispose);
+    final preflight = Completer<http.Response>(), started = Completer<void>();
+    var reads = 0, puts = 0;
+    final session = testSession(
+      (r) async {
+        if (r.url.path.endsWith('/consents')) {
+          if (r.method == 'PUT') puts++;
+          if (++reads == 2) {
+            started.complete();
+            return preflight.future;
+          }
+          final state = consentJson();
+          for (final doc
+              in (state['consents'] as List).cast<Map<String, dynamic>>()) {
+            doc['document_language'] = language.value.code;
+          }
+          return jsonResponse(state);
+        }
+        return defaultAuthResponse(r);
+      },
+      language: () => language.value,
+      languageChanges: language,
+    );
+    addTearDown(session.dispose);
+    await session.establish(testTokens);
+    final save = expectLater(
+      session.saveConsents({
+        ConsentType.terms: true,
+      }, session.consents!.consents),
+      throwsA(isA<ConsentReview>()),
+    );
+    await started.future;
+    language.value = ApiLanguage.it;
+    preflight.complete(jsonResponse(consentJson()));
+    await save;
+    await pumpEventQueue();
+    expect(puts, 0);
+    expect(
+      session.consents!.forType(ConsentType.terms).documentLanguage,
+      ApiLanguage.it,
+    );
+  });
+
   test('refuses consent to a different URL/language even with the same legal version', () async {
     var changed = false;
     var puts = 0;
@@ -215,14 +305,10 @@ void main() {
     });
     addTearDown(session.dispose);
     await session.establish(testTokens);
-    final shown = {for (final c in session.consents!.consents) c.type: c};
+    final shown = session.consents!.consents;
     changed = true;
     await expectLater(
-      session.saveConsents(
-        {ConsentType.terms: true},
-        consentVersions(),
-        displayedDocuments: shown,
-      ),
+      session.saveConsents({ConsentType.terms: true}, shown),
       throwsA(
         isA<ApiFailure>().having(
           (e) => e.code,

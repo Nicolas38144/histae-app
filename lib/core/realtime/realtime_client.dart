@@ -132,6 +132,7 @@ class MobileEventDecoder {
 }
 
 abstract interface class EventSource {
+  String get resourceKey;
   bool get eventsEnabled;
   Future<ApiEventStream> openEvents(RequestCancellation cancellation);
   Future<void> synchronize();
@@ -149,7 +150,12 @@ class RealtimeClient implements RealtimeSubscription {
   RealtimeClient(
     this.session, {
     Future<ApiEventStream> Function(RequestCancellation)? open,
-  }) : _open = open ?? session.openEvents;
+    DateTime Function()? now,
+  }) : _open = open ?? session.openEvents,
+       _now = now ?? DateTime.now;
+  final DateTime Function() _now;
+  DateTime? _retryAt;
+  String? _owner;
   final EventSource session;
   final Future<ApiEventStream> Function(RequestCancellation) _open;
   final _recent = <String>{};
@@ -170,6 +176,11 @@ class RealtimeClient implements RealtimeSubscription {
     }
     _wanted = true;
     if (_running != null) return;
+    if (_owner != session.resourceKey) {
+      _owner = session.resourceKey;
+      _retryAt = null;
+      _recent.clear();
+    }
     _life = RequestCancellation();
     final task = _run(_life);
     _running = task;
@@ -183,33 +194,45 @@ class RealtimeClient implements RealtimeSubscription {
 
   Future<void> _run(RequestCancellation life) async {
     var failures = 0;
-    while (_wanted &&
+    final owner = session.resourceKey;
+    bool current() =>
+        _wanted &&
         !life.isCancelled &&
         !_disposed &&
-        session.eventsEnabled) {
+        session.eventsEnabled &&
+        owner == session.resourceKey;
+    // A view can unsubscribe and return during a server-imposed cooldown.
+    final remaining = _retryAt?.difference(_now());
+    if (remaining != null && remaining > Duration.zero) {
+      await _wait(life, remaining);
+    }
+    while (current()) {
       ApiFailure? failure;
       final elapsed = Stopwatch()..start();
       try {
         final stream = await _open(life);
         _connection = stream;
-        if (life.isCancelled || !_wanted) {
-          stream.close();
-          break;
-        }
+        if (!current()) break;
         final decoder = MobileEventDecoder();
         final chunks = StreamIterator(stream.bytes.transform(utf8.decoder));
         _chunks = chunks;
         while (await chunks.moveNext()) {
           final chunk = chunks.current;
-          if (life.isCancelled || !_wanted || _disposed) break;
+          if (!current()) break;
           for (final signal in decoder.add(chunk)) {
-            if (life.isCancelled) break;
-            if (signal.id case final id?) {
+            if (!current()) break;
+            // Revocations must still invalidate a read started after a duplicate.
+            if (signal.id case final id?
+                when const {
+                  'match.created',
+                  'message.created',
+                  'message.read',
+                }.contains(signal.type)) {
               if (!_recent.add(id)) continue;
               if (_recent.length > 128) _recent.remove(_recent.first);
             }
             if (signal.type == 'connected') onState?.call(true, null);
-            if (life.isCancelled) break;
+            if (!current()) break;
             onSignal?.call(signal);
           }
         }
@@ -226,30 +249,35 @@ class RealtimeClient implements RealtimeSubscription {
         _connection?.close();
         _connection = null;
       }
-      if (life.isCancelled || !_wanted || _disposed) break;
+      if (!current()) break;
       diagnose(DiagnosticArea.stream, failure?.kind);
+      _retryAt = failure?.retryAt;
       onState?.call(false, failure);
+      if (!current()) break;
       if (failure?.kind == ApiFailureKind.consentRequired) {
         _wanted = false;
         unawaited(session.synchronize());
         break;
       }
-      if (!session.eventsEnabled) break;
       failures = elapsed.elapsed.inSeconds >= 25
           ? 0
           : (failures + 1).clamp(0, 5);
       final backoff = Duration(
         milliseconds: 1000 * (1 << failures) + Random().nextInt(500),
       );
-      final retry =
-          failure?.retryAt?.difference(DateTime.now()) ?? Duration.zero;
-      final delay = RequestCancellation.linked(life);
-      final timer = Timer(retry > backoff ? retry : backoff, delay.cancel);
-      try {
-        await delay.whenCancelled;
-      } finally {
-        timer.cancel();
-      }
+      final retry = _retryAt?.difference(_now()) ?? Duration.zero;
+      await _wait(life, retry > backoff ? retry : backoff);
+    }
+    if (!life.isCancelled && owner != session.resourceKey) _wanted = false;
+  }
+
+  Future<void> _wait(RequestCancellation life, Duration duration) async {
+    final delay = RequestCancellation.linked(life);
+    final timer = Timer(duration, delay.cancel);
+    try {
+      await delay.whenCancelled;
+    } finally {
+      timer.cancel();
     }
   }
 

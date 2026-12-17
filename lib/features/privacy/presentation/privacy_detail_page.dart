@@ -122,6 +122,9 @@ class _PrivacyDetailPageState extends State<PrivacyDetailPage> {
     listenable: c,
     builder: (context, _) {
       if (!c.accessible) return const HistaeScaffold(body: SizedBox.shrink());
+      final blocks = widget.section == PrivacySection.blocks
+          ? c.blocks
+          : const <BlockedPerson>[];
       final title = switch (widget.section) {
         PrivacySection.sessions => AppStrings.of(
           context,
@@ -143,6 +146,14 @@ class _PrivacyDetailPageState extends State<PrivacyDetailPage> {
         canPop: !c.deleting && !c.sharing,
         child: PrivacyFrame(
           title: title,
+          itemCount:
+              blocks.length +
+              (widget.section == PrivacySection.blocks && c.hasMoreBlocks
+                  ? 1
+                  : 0),
+          itemBuilder: (context, index) => index < blocks.length
+              ? _blockedPerson(blocks[index])
+              : _moreBlocks(),
           children: [
             if (c.loading || c.busy)
               Padding(
@@ -161,7 +172,7 @@ class _PrivacyDetailPageState extends State<PrivacyDetailPage> {
                   child: Text(privacyNotice(AppStrings.of(context), c.notice)),
                 ),
               ),
-            if (c.failure != null)
+            if (c.failure != null && !c.blockPageFailed)
               Padding(
                 padding: const EdgeInsets.only(bottom: 16),
                 child: Semantics(
@@ -326,77 +337,97 @@ class _PrivacyDetailPageState extends State<PrivacyDetailPage> {
             .privacyDetailPageUnblockingStillNeedsConfirmationRefreshBefore,
       ),
     const SizedBox(height: 16),
-    for (final person in c.blocks)
-      Card(
-        child: Padding(
-          padding: HistaeTokens.panelPadding,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                person.firstname ??
-                    AppStrings.of(context)
-                        .messages
-                        .privacyDetailPageBlockedProfile,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: HistaeTokens.labelSpacing),
-              Text(
-                AppStrings.of(context).messages.privacyDetailPageBlockedOn(
-                  privacyDate(AppStrings.of(context), person.blockedAt),
-                ),
-              ),
-              const SizedBox(height: HistaeTokens.labelSpacing),
-              HistaeButton.outlined(
-                onPressed:
-                    enabled &&
-                        (c.pendingUnblock == null ||
-                            c.pendingUnblock == person.id)
-                    ? () async {
-                        if (await _confirm(
-                              AppStrings.of(context)
-                                  .messages
-                                  .privacyDetailPageUnblockThisPerson,
-                              AppStrings.of(context)
-                                  .messages
-                                  .privacyDetailPageYouMayDiscoverEachOtherAgain,
-                              action: AppStrings.of(context)
-                                  .messages
-                                  .privacyDetailPageUnblock,
-                            ) &&
-                            mounted) {
-                          await c.unblock(person.id);
-                        }
-                      }
-                    : null,
-                child: Text(
-                  c.pendingUnblock == person.id
-                      ? AppStrings.of(context)
-                            .messages
-                            .privacyDetailPageResumeUnblocking
-                      : AppStrings.of(context)
-                            .messages
-                            .privacyDetailPageUnblock,
-                ),
-              ),
-            ],
-          ),
-        ),
+    HistaeButton.outlined(
+      onPressed: enabled || c.loadingMoreBlocks ? c.load : null,
+      child: Text(
+        AppStrings.of(context).messages.privacyDetailPageRefreshBlocks,
       ),
-    if (!c.loading && c.blocks.isEmpty)
+    ),
+    if (!c.loading && c.failure == null && !c.hasMoreBlocks && c.blocks.isEmpty)
       Text(
         AppStrings.of(context)
             .messages
             .privacyDetailPageNoBlockedPeopleInThisList,
       ),
-    if (c.failure != null || c.pendingUnblock != null)
-      HistaeButton.outlined(
-        onPressed: enabled ? c.load : null,
-        child: Text(
-          AppStrings.of(context).messages.privacyDetailPageRefreshBlocks,
-        ),
-      ),
   ];
+
+  Widget _moreBlocks() {
+    final strings = AppStrings.of(context);
+    if (c.loadingMoreBlocks) {
+      return LinearProgressIndicator(semanticsLabel: strings.actionInProgress);
+    }
+    return Column(
+      children: [
+        if (c.blockPageFailed)
+          Semantics(
+            liveRegion: true,
+            child: Text(strings.messages.blocksPageFailed),
+          ),
+        HistaeButton.outlined(
+          onPressed: enabled ? () => c.load(more: true) : null,
+          child: Text(
+            !c.blockPageFailed
+                ? strings.messages.privacyDetailPageLoadMore
+                : strings.retry,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _blockedPerson(BlockedPerson person) => Card(
+    child: Padding(
+      padding: HistaeTokens.panelPadding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            person.firstname ??
+                AppStrings.of(context).messages.privacyDetailPageBlockedProfile,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: HistaeTokens.labelSpacing),
+          Text(
+            AppStrings.of(context).messages.privacyDetailPageBlockedOn(
+              privacyDate(AppStrings.of(context), person.blockedAt),
+            ),
+          ),
+          const SizedBox(height: HistaeTokens.labelSpacing),
+          HistaeButton.outlined(
+            onPressed:
+                (enabled || c.loadingMoreBlocks) &&
+                    (c.pendingUnblock == null || c.pendingUnblock == person.id)
+                ? () async {
+                    final owner = c.session.resourceKey;
+                    if (await _confirm(
+                          AppStrings.of(context)
+                              .messages
+                              .privacyDetailPageUnblockThisPerson,
+                          AppStrings.of(context)
+                              .messages
+                              .privacyDetailPageYouMayDiscoverEachOtherAgain,
+                          action: AppStrings.of(context)
+                              .messages
+                              .privacyDetailPageUnblock,
+                        ) &&
+                        mounted &&
+                        owner == c.session.resourceKey) {
+                      await c.unblock(person.id);
+                    }
+                  }
+                : null,
+            child: Text(
+              c.pendingUnblock == person.id
+                  ? AppStrings.of(context)
+                        .messages
+                        .privacyDetailPageResumeUnblocking
+                  : AppStrings.of(context).messages.privacyDetailPageUnblock,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 
   List<Widget> _rights() {
     final requestId = widget.notificationFlow ? widget.initialRequestId : null;
