@@ -479,7 +479,7 @@ void main() {
     sensitive = false;
     await session.saveConsents({
       ConsentType.sensitive: false,
-    }, consentVersions());
+    }, session.consents!.consents);
     expect(c.photoIntent, isNull);
     expect(c.preferences, isNull);
     expect(c.profile, isNull);

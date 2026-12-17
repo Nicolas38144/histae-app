@@ -20,8 +20,9 @@ abstract interface class PrivacyRepository {
 
   Future<void> revoke(String id, RequestCancellation scope);
 
-  Future<List<BlockedPerson>> blocks(
+  Future<BlockPage> blocks(
     RequestCancellation scope, {
+    String? cursor,
     ReadPolicy policy = ReadPolicy.refresh,
   });
 
@@ -120,25 +121,27 @@ final class ApiPrivacyRepository implements PrivacyRepository {
   }
 
   @override
-  Future<List<BlockedPerson>> blocks(
+  Future<BlockPage> blocks(
     RequestCancellation scope, {
+    String? cursor,
     ReadPolicy policy = ReadPolicy.refresh,
   }) => _reads.read(
     scope: _scopeKey,
-    key: DataResource.blocks,
+    key: (DataResource.blocks, cursor),
     policy: policy,
     tags: {DataResource.blocks},
     cancellation: scope,
-    fetch: () => _fetchBlocks(scope),
+    fetch: () async => BlockPage(
+      jsonObject(
+        await _request(
+          'GET',
+          '/api/users/me/blocks',
+          scope,
+          query: {'limit': '50', 'cursor': ?cursor},
+        ),
+      ),
+    ),
   );
-
-  Future<List<BlockedPerson>> _fetchBlocks(RequestCancellation scope) async =>
-      List.unmodifiable(
-        jsonField<List<dynamic>>(
-          jsonObject(await _request('GET', '/api/users/me/blocks', scope)),
-          'blocks',
-        ).map(BlockedPerson.fromJson),
-      );
 
   @override
   Future<void> block(String id, bool blocked, RequestCancellation scope) async {

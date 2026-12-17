@@ -42,6 +42,122 @@ class _Source extends QuietRealtime {
 }
 
 void main() {
+  for (final failure in {
+    429: 'event_stream_limit_reached',
+    503: 'event_relay_unavailable',
+  }.entries) {
+    test(
+      'stream returns HTTP ${failure.key} with a deadline without expiring the session',
+      () async {
+        final time = DateTime.utc(2030);
+        final session = testSession((r) async {
+          if (r.url.path.endsWith('/events')) {
+            return apiError(failure.key, failure.value, retryAfter: '10');
+          }
+          return defaultAuthResponse(r, complete: true);
+        }, now: () => time);
+        addTearDown(session.dispose);
+        await session.establish(testTokens);
+        await expectLater(
+          session.openEvents(RequestCancellation()),
+          throwsA(
+            isA<ApiFailure>()
+                .having((e) => e.code, 'code', failure.value)
+                .having(
+                  (e) => e.retryAt,
+                  'retry',
+                  time.add(const Duration(seconds: 10)),
+                ),
+          ),
+        );
+        expect(session.hasSession, isTrue);
+      },
+    );
+    testWidgets('SSE ${failure.key} keeps Retry-After across stop/start', (
+      tester,
+    ) async {
+      var attempts = 0;
+      DateTime now() => tester.binding.clock.now();
+      final session = testSession(
+        (r) async => defaultAuthResponse(r, complete: true),
+        now: now,
+      );
+      await session.establish(testTokens);
+      final client = RealtimeClient(
+        session,
+        now: now,
+        open: (_) async {
+          attempts++;
+          throw ApiFailure(
+            ApiFailure.classify(failure.key, failure.value),
+            statusCode: failure.key,
+            code: failure.value,
+            retryAt: now().add(const Duration(seconds: 10)),
+          );
+        },
+      );
+      try {
+        client.start();
+        await tester.pump();
+        expect(attempts, 1);
+        expect(session.hasSession, isTrue);
+        await tester.pump(const Duration(seconds: 3));
+        client.stop();
+        client.start();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 6));
+        expect(attempts, 1);
+        await tester.pump(const Duration(seconds: 1));
+        expect(attempts, 2);
+        await session.logout();
+        await session.establish(rotatedTokens);
+        await tester.pump(const Duration(seconds: 12));
+        expect(attempts, 2);
+      } finally {
+        client.dispose();
+        session.dispose();
+      }
+    });
+  }
+  test('a repeated event ID cannot suppress a revocation or a global invalidation', () async {
+    final session = testSession(
+      (r) async => defaultAuthResponse(r, complete: true),
+    );
+    addTearDown(session.dispose);
+    await session.establish(testTokens);
+    final bytes = StreamController<List<int>>();
+    final client = RealtimeClient(
+      session,
+      open: (_) async => ApiEventStream(bytes.stream, () {}),
+    );
+    addTearDown(client.dispose);
+    final signals = <MobileSignal>[];
+    client.onSignal = signals.add;
+    client.start();
+    for (final data in [
+      '"photos_revealed":true',
+      '"photos_revealed":false',
+      '"status":"ended"',
+    ]) {
+      bytes.add(
+        utf8.encode(
+          'id: $outgoingId\nevent: match.updated\ndata: {"match_id":"$testMatch",$data}\n\n',
+        ),
+      );
+    }
+    for (var i = 0; i < 2; i++) {
+      bytes.add(
+        utf8.encode(
+          'id: $outgoingId\nevent: matches.invalidated\ndata: {}\n\n',
+        ),
+      );
+    }
+    await bytes.close();
+    expect(signals, hasLength(5));
+    expect(signals[2].ended, isTrue);
+    expect(signals.last.type, 'matches.invalidated');
+  });
+
   test(
     'subscriber exceptions are isolated and only the last departure stops SSE',
     () async {

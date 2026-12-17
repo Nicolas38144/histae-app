@@ -96,6 +96,21 @@ class BillingController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  void _finishOperation(int epoch, {bool read = false}) {
+    if (!_alive(epoch)) return;
+    if (read) {
+      _loading = false;
+    } else {
+      _busy = false;
+    }
+    if (_invalidated && !loading && !busy) {
+      _invalidated = false;
+      _fresh = false;
+      unawaited(load());
+    }
+    _notify();
+  }
+
   void _fail(ApiFailure value) {
     if (_disposed) return;
     diagnose(DiagnosticArea.billing, value.kind);
@@ -180,7 +195,7 @@ class BillingController extends ChangeNotifier {
     _notify();
     try {
       final result = await repository.load(_scope);
-      if (!_alive(epoch)) return;
+      if (!_alive(epoch) || _invalidated) return;
       _subscription = result;
       _fresh = true;
       _expiry?.cancel();
@@ -211,14 +226,7 @@ class BillingController extends ChangeNotifier {
     } catch (_) {
       if (_alive(epoch)) _fail(const ApiFailure(ApiFailureKind.unavailable));
     } finally {
-      if (_alive(epoch)) {
-        _loading = false;
-        _notify();
-        if (_invalidated) {
-          _invalidated = false;
-          unawaited(load());
-        }
-      }
+      _finishOperation(epoch, read: true);
     }
   }
 
@@ -244,7 +252,7 @@ class BillingController extends ChangeNotifier {
     _notify();
     try {
       final intent = await repository.intent(gateway.provider, _scope);
-      if (!_alive(epoch)) return;
+      if (!_alive(epoch) || _invalidated || purchasePending) return;
       final offer = offers
           .where((offer) => offer.product.period == period)
           .firstOrNull;
@@ -282,14 +290,7 @@ class BillingController extends ChangeNotifier {
         _fail(const ApiFailure(ApiFailureKind.unavailable));
       }
     } finally {
-      if (_alive(epoch)) {
-        _busy = false;
-        _notify();
-        if (_invalidated) {
-          _invalidated = false;
-          unawaited(load());
-        }
-      }
+      _finishOperation(epoch);
     }
   }
 
@@ -362,12 +363,9 @@ class BillingController extends ChangeNotifier {
     } catch (_) {
       if (_alive(epoch)) _fail(const ApiFailure(ApiFailureKind.unavailable));
     } finally {
-      if (_alive(epoch)) {
-        _busy = false;
-        _notify();
-      }
+      _finishOperation(epoch);
     }
-    await _drain();
+    if (_alive(epoch)) await _drain();
   }
 
   Future<void> portal() async {
@@ -386,10 +384,7 @@ class BillingController extends ChangeNotifier {
     } catch (_) {
       if (_alive(epoch)) _fail(const ApiFailure(ApiFailureKind.unavailable));
     } finally {
-      if (_alive(epoch)) {
-        _busy = false;
-        _notify();
-      }
+      _finishOperation(epoch);
     }
   }
 

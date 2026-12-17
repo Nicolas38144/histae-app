@@ -97,9 +97,13 @@ class _ArchivedMatchesPageState extends State<ArchivedMatchesPage> {
                           ),
                         ),
                       ),
-                    if (!list.hasMatches && !c.listLoading && c.failure == null)
+                    if (!c.awaitingAccess &&
+                        !list.hasMatches &&
+                        !c.listLoading &&
+                        c.failure == null)
                       HistaeEmptyState(title: text.matchesArchivesEmpty),
-                    if (list.query.isNotEmpty &&
+                    if (!c.awaitingAccess &&
+                        list.query.isNotEmpty &&
                         !list.hasResults &&
                         !c.listLoading)
                       Text(text.matchesSearchEmpty),

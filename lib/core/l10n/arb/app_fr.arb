@@ -4059,5 +4059,29 @@
   "biographyLimitReached": "Limite de la présentation atteinte.",
   "@biographyLimitReached": {
     "description": "Accessibility hint for the visual biography limit indicator; never a permanent helper or counter."
+  },
+  "matchesSyncUnavailable": "Synchronisation momentanément indisponible. Reconnexion en cours…",
+  "@matchesSyncUnavailable": {
+    "description": "Automatic reconnect after an interruption of the conversation event stream."
+  },
+  "conversationAccessLost": "Vous n’avez plus accès à cette conversation.",
+  "@conversationAccessLost": {
+    "description": "Access is no longer available, without attributing a reason."
+  },
+  "consentConfirmTranslation": "Confirmer cette traduction",
+  "@consentConfirmTranslation": {
+    "description": "Explicitly accept another translation of the same legal edition."
+  },
+  "consentResultUnknown": "Impossible de confirmer l’enregistrement de vos choix. Vérifiez-les avant de réessayer.",
+  "@consentResultUnknown": {
+    "description": "Consent write could not be verified after a lost response."
+  },
+  "blocksPageInvalid": "La liste des profils bloqués a changé. Actualisez-la pour continuer.",
+  "@blocksPageInvalid": {
+    "description": "A rejected or repeated cursor requires a fresh list."
+  },
+  "blocksPageFailed": "Impossible de charger la suite des profils bloqués.",
+  "@blocksPageFailed": {
+    "description": "Another page could not be loaded. Earlier pages remain visible."
   }
 }

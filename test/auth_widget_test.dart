@@ -312,8 +312,18 @@ void main() {
       expect(puts, [
         {
           'consents': [
-            {'consent_type': 'terms_of_service_acceptance', 'granted': true},
-            {'consent_type': 'privacy_notice_acknowledgement', 'granted': true},
+            {
+              'consent_type': 'terms_of_service_acceptance',
+              'granted': true,
+              'document_version': 'v1',
+              'document_language': 'fr',
+            },
+            {
+              'consent_type': 'privacy_notice_acknowledgement',
+              'granted': true,
+              'document_version': 'v1',
+              'document_language': 'fr',
+            },
           ],
         },
       ]);
@@ -505,7 +515,12 @@ void main() {
           },
           {
             'consents': [
-              {'consent_type': type.wireName, 'granted': true},
+              {
+                'consent_type': type.wireName,
+                'granted': true,
+                'document_version': 'v1',
+                'document_language': 'fr',
+              },
             ],
           },
         ]);

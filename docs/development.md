@@ -52,6 +52,9 @@ For a quick check while editing, pass file paths to `flutter test`.
 | If you changed… | Start with… |
 | --- | --- |
 | Sign-in, session refresh or sign-out | [OTP](../test/otp_test.dart), [sessions](../test/session_test.dart), [privacy](../test/privacy_test.dart) |
+| Consent evidence, conflicts or translation fallback | [Consent contracts](../test/consent_contract_test.dart), [registration](../test/registration_test.dart), [API language](../test/api_language_test.dart) |
+| Blocked accounts and cursors | [Block pagination](../test/block_pagination_test.dart), [shared cache](../test/cache_lifecycle_regressions_test.dart) |
+| Stream interruption or lost access | [Realtime](../test/realtime_test.dart), [matches](../test/matches_test.dart), [private profile](../test/match_profile_test.dart), [delivery recovery](../test/delivery_recovery_test.dart) |
 | Support or privacy replies | [Casework recovery](../test/casework_recovery_test.dart) |
 | Location or Feed eligibility | [Discovery location](../test/discovery_location_test.dart), [discovery](../test/discovery_test.dart) |
 | Interrupted message sends | [Message recovery](../test/message_recovery_test.dart) |

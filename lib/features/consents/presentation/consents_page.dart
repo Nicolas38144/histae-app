@@ -32,37 +32,34 @@ class ConsentsPage extends StatefulWidget {
 
 class _ConsentsPageState extends State<ConsentsPage> {
   final _choices = <ConsentType, bool>{};
-  String? _versionSignature;
+  ConsentState? _previous;
+  String? _owner;
   String? _message;
   bool _busy = false;
 
   Future<void> _save(Map<ConsentType, bool> changes, ConsentState state) async {
+    final owner = widget.session.identity?.userId;
     setState(() {
       _busy = true;
       _message = null;
     });
     try {
-      await widget.session.saveConsents(
-        changes,
-        {
-          for (final consent in state.consents)
-            consent.type: consent.requiredVersion,
-        },
-        displayedDocuments: {
-          for (final consent in state.consents) consent.type: consent,
-        },
-      );
-      if (mounted) {
+      await widget.session.saveConsents(changes, state.consents);
+      if (mounted && owner == widget.session.identity?.userId) {
         setState(() {
           _choices.clear();
           _message = AppStrings.of(context).choicesSaved;
         });
       }
     } on ApiFailure catch (error) {
-      if (mounted) {
+      if (mounted && owner == widget.session.identity?.userId) {
         setState(() {
           _message = AppStrings.of(context).authFailure(error);
-          if (error.code == 'legal_documents_changed') _choices.clear();
+          if (error is ConsentReview) {
+            _choices.removeWhere((type, _) => error.affected.contains(type));
+          } else if (error.code == 'consent_result_unknown') {
+            _choices.clear();
+          }
         });
       }
     } finally {
@@ -76,6 +73,7 @@ class _ConsentsPageState extends State<ConsentsPage> {
 
   Future<void> _withdraw(PublicConsent consent, ConsentState state) async {
     final strings = AppStrings.of(context);
+    final owner = widget.session.resourceKey;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -93,7 +91,9 @@ class _ConsentsPageState extends State<ConsentsPage> {
         ],
       ),
     );
-    if (confirm == true && mounted) await _save({consent.type: false}, state);
+    if (confirm == true && mounted && owner == widget.session.resourceKey) {
+      await _save({consent.type: false}, state);
+    }
   }
 
   Future<void> _open(PublicConsent consent) async {
@@ -124,16 +124,17 @@ class _ConsentsPageState extends State<ConsentsPage> {
               builder: (context, _) {
                 final state = widget.session.consents;
                 if (state == null) return const SizedBox.shrink();
-                final signature = state.consents
-                    .map(
-                      (c) =>
-                          '${c.type.name}:${c.requiredVersion}:${c.documentLanguage.code}:${c.documentUrl}:${c.documentDate?.toIso8601String()}',
-                    )
-                    .join('|');
-                if (_versionSignature != signature) {
-                  _versionSignature = signature;
-                  _choices.clear();
+                final owner = widget.session.identity?.userId;
+                if (_owner != owner) _choices.clear();
+                _owner = owner;
+                if (_previous case final previous?) {
+                  _choices.removeWhere(
+                    (type, _) => !previous
+                        .forType(type)
+                        .sameDocument(state.forType(type)),
+                  );
                 }
+                _previous = state;
                 final changes = Map<ConsentType, bool>.fromEntries(
                   _choices.entries.where((e) => e.value || e.key.withdrawable),
                 );
@@ -215,6 +216,20 @@ class _ConsentsPageState extends State<ConsentsPage> {
                                         }
                                       },
                               ),
+                              if (managing &&
+                                  consent.current &&
+                                  consent.acceptedDocumentLanguage != null &&
+                                  consent.acceptedDocumentLanguage !=
+                                      consent.documentLanguage)
+                                HistaeButton.text(
+                                  onPressed: blocked
+                                      ? null
+                                      : () =>
+                                            _save({consent.type: true}, state),
+                                  child: Text(
+                                    strings.messages.consentConfirmTranslation,
+                                  ),
+                                ),
                               // An old grant is still withdrawable, but must never
                               // preselect acceptance of the replacement document.
                               if (consent.granted &&

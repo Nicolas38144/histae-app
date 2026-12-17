@@ -116,7 +116,7 @@ void main() {
   });
 
   testWidgets(
-    'private tabs retain data and only recheck discovery status on foreground return at 200 percent text',
+    'private tabs recheck discovery, match access and quota on foreground return at 200 percent text',
     (tester) async {
       tester.view.physicalSize = const Size(320, 568);
       tester.view.devicePixelRatio = 1;
@@ -212,6 +212,9 @@ void main() {
       }
       expect(reads, {
         ...initialReads,
+        '/api/matches/me': initialReads['/api/matches/me']! + 1,
+        '/api/users/me/continuation-quota':
+            initialReads['/api/users/me/continuation-quota']! + 1,
         '/api/users/me/discovery-status':
             initialReads['/api/users/me/discovery-status']! + 1,
       });
@@ -479,6 +482,8 @@ void main() {
     }
     await tester.pump();
     expect(chat.active, isTrue);
+    expect(chat.selected, isNull);
+    expect(chat.messages, isEmpty);
     for (final state in [
       AppLifecycleState.hidden,
       AppLifecycleState.inactive,
@@ -488,6 +493,7 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(chat.active, isTrue);
+    expect(chat.verified, isTrue);
     expect(find.byType(ChatPage), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();

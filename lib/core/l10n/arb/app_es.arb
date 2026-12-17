@@ -1153,5 +1153,11 @@
   "devicesPageReceiveAlerts": "Recibir notificaciones",
   "discoveryIdentityCorrectionNeeded": "Un administrador debe añadir o corregir el sexo en un perfil ya creado. Envía una solicitud desde tus ajustes de privacidad.",
   "discoveryRequestIdentityCorrection": "Solicitar una corrección",
-  "biographyLimitReached": "Has alcanzado el límite de la presentación."
+  "biographyLimitReached": "Has alcanzado el límite de la presentación.",
+  "matchesSyncUnavailable": "La sincronización no está disponible temporalmente. Reconectando…",
+  "conversationAccessLost": "Ya no tienes acceso a esta conversación.",
+  "consentConfirmTranslation": "Confirmar esta traducción",
+  "consentResultUnknown": "No hemos podido confirmar que se hayan guardado tus decisiones. Revísalas antes de volver a intentarlo.",
+  "blocksPageInvalid": "La lista de perfiles bloqueados ha cambiado. Actualízala para continuar.",
+  "blocksPageFailed": "No se han podido cargar más perfiles bloqueados."
 }

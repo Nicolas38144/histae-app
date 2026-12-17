@@ -93,6 +93,16 @@ class SessionPage {
   final String? cursor;
 }
 
+class BlockPage {
+  BlockPage(Map<String, dynamic> json)
+    : items = List.unmodifiable(
+        jsonField<List<dynamic>>(json, 'blocks').map(BlockedPerson.fromJson),
+      ),
+      cursor = pageCursor(json);
+  final List<BlockedPerson> items;
+  final String? cursor;
+}
+
 class BlockedPerson {
   BlockedPerson.fromJson(Object? value) : this._(jsonObject(value));
 

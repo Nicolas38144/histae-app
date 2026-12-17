@@ -6217,6 +6217,42 @@ abstract class AppMessages {
   /// In fr, this message translates to:
   /// **'Limite de la présentation atteinte.'**
   String get biographyLimitReached;
+
+  /// Automatic reconnect after an interruption of the conversation event stream.
+  ///
+  /// In fr, this message translates to:
+  /// **'Synchronisation momentanément indisponible. Reconnexion en cours…'**
+  String get matchesSyncUnavailable;
+
+  /// Access is no longer available, without attributing a reason.
+  ///
+  /// In fr, this message translates to:
+  /// **'Vous n’avez plus accès à cette conversation.'**
+  String get conversationAccessLost;
+
+  /// Explicitly accept another translation of the same legal edition.
+  ///
+  /// In fr, this message translates to:
+  /// **'Confirmer cette traduction'**
+  String get consentConfirmTranslation;
+
+  /// Consent write could not be verified after a lost response.
+  ///
+  /// In fr, this message translates to:
+  /// **'Impossible de confirmer l’enregistrement de vos choix. Vérifiez-les avant de réessayer.'**
+  String get consentResultUnknown;
+
+  /// A rejected or repeated cursor requires a fresh list.
+  ///
+  /// In fr, this message translates to:
+  /// **'La liste des profils bloqués a changé. Actualisez-la pour continuer.'**
+  String get blocksPageInvalid;
+
+  /// Another page could not be loaded. Earlier pages remain visible.
+  ///
+  /// In fr, this message translates to:
+  /// **'Impossible de charger la suite des profils bloqués.'**
+  String get blocksPageFailed;
 }
 
 class _AppMessagesDelegate extends LocalizationsDelegate<AppMessages> {

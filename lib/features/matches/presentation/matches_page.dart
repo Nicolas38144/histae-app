@@ -40,7 +40,7 @@ class MatchesPage extends StatefulWidget {
   State<MatchesPage> createState() => _MatchesPageState();
 }
 
-class _MatchesPageState extends State<MatchesPage> {
+class _MatchesPageState extends State<MatchesPage> with WidgetsBindingObserver {
   MatchesController get c => widget.controller;
   late final _key = c.session.resourceKey;
   bool _opening = false;
@@ -54,6 +54,7 @@ class _MatchesPageState extends State<MatchesPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_start().whenComplete(_endOverview));
     });
@@ -193,7 +194,18 @@ class _MatchesPageState extends State<MatchesPage> {
   );
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      c.setForeground(true);
+    } else if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      c.setForeground(false);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _search.dispose();
     c.suspend(notify: false);
     c.continuation.suspend(notify: false);
@@ -282,8 +294,18 @@ class _MatchesPageState extends State<MatchesPage> {
                         )
                       : HistaeTokens.pagePadding,
                   children: [
+                    if (c.streamInterrupted)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          AppStrings.of(context)
+                              .messages
+                              .matchesSyncUnavailable,
+                        ),
+                      ),
                     if (query.isEmpty &&
                         !_loading &&
+                        !c.awaitingAccess &&
                         !list.hasMatches &&
                         c.failure == null)
                       HistaeEmptyState(
@@ -301,12 +323,19 @@ class _MatchesPageState extends State<MatchesPage> {
                               .matchesSearchLoadedOnly,
                         ),
                       ),
-                    if (query.isNotEmpty && !list.hasResults && !_loading)
+                    if (!c.awaitingAccess &&
+                        query.isNotEmpty &&
+                        !list.hasResults &&
+                        !_loading)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 24),
                         child: Text(
                           AppStrings.of(context).messages.matchesSearchEmpty,
                         ),
+                      ),
+                    if (c.notice == 'unavailable')
+                      Text(
+                        AppStrings.of(context).messages.conversationAccessLost,
                       ),
                     if (c.notice == 'ended')
                       Padding(

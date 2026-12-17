@@ -71,35 +71,81 @@ A staging integration run is still needed to establish the server guarantees.
 | Read | Uses `read` for GET. A failed read can be requested again. | Reads have no business side effects. |
 | Message or owner photo upload | Uses `keyedWrite` and freezes the key with the text or bytes. The message worker can retry a lost response. Upload retry is explicit. | Bind each key to account, operation and payload, return the original result on repeats and reject conflicting payloads. Retention must cover offline recovery. |
 | Other profile edits, match actions, support and purchase intents | Uses `beforeHandler` where an expired token is rejected before mutation. Reconcile ambiguous outcomes against the resource. | Authentication must precede all writes. Never infer success or safe duplication from a transport timeout. |
-| Consent choices, device removal and notification preferences | Uses `idempotentWrite` for replacement or removal. | Applying the same target state twice must have the same business effect. That does not protect against a new document revision. |
+| Consent choices | Uses `beforeHandler` with immutable evidence. Reconcile a lost response by reading the account. | Check every positive decision against the published edition in the same transaction. Reject the entire batch on conflict. |
+| Device removal and notification preferences | Uses `idempotentWrite` for replacement or removal. | Applying the same target state twice must have the same business effect. |
 | Receipt verification | Sends a store reference to the provider-specific verification endpoint. Only a 204 allows native completion. | Check the store purchase and account binding atomically. Duplicate verification after a lost response must not grant a second entitlement or transfer ownership. |
 | Terminal account actions | The captured credential bypasses renewable replay after local closure. `never` disables the regular session retry for other non-replayable requests. | Provide a safe status lookup if the outcome must be recovered without resubmitting. |
 
-## Other client contracts
+## Legal documents and consent
 
-For existing accounts, the client re-reads consent versions and document metadata before
-`PUT /api/users/me/consents`. It sends consent types and boolean choices. A document can change
-between that read and the write. The mobile contract has no atomic precondition. The API would
-need to issue a revision for the displayed documents, require that revision on save, compare it
-inside the write transaction and reject stale choices without applying any of them. A conflict
-should return enough information to reload and ask for fresh consent. No speculative field is sent.
-See [outstanding contracts](architecture-audit.md#external-guarantees).
+Registration reads public `GET /api/legal/documents` before OTP. Signed-in screens use
+`GET /api/users/me/consents`. Each positive choice freezes the displayed type, edition,
+actual translation (including per-document fallback), URL and optional publication date.
+The authenticated preflight can invalidate a choice but cannot replace its evidence.
+`PUT /api/users/me/consents` sends one entry per type in `consents`.
 
-Public `GET /api/legal/documents` provides localized legal metadata. The app checks it again before
-saving onboarding choices. The [localization guide](../lib/core/l10n/README.md#legal-documents)
-describes what changes invalidate those choices.
+| Decision | Fields sent |
+| --- | --- |
+| Accept | `consent_type`, `granted: true`, `document_version` from the displayed `required_document_version`, and the displayed `document_language` |
+| Withdraw sensitive-data or location consent | `consent_type` and `granted: false` only. No edition check is needed for a withdrawal. |
 
-The authenticated `GET /api/users/me/events` stream is shared across matches, notifications and
-subscription state. Event handlers refresh the affected resource. After reconnect, consumers
-resynchronize their state. Private photos use a separate transport with signed URLs and no API
-Bearer token. HTTPS is required outside the [debug storage exception](configuration.md#signed-photo-urls-in-development).
-See [private data](../ARCHITECTURE.md#private-data).
+`document_version` and `accepted_document_language` describe the saved choice. Only
+`document_confirmed: true` identifies explicit evidence. Historical grants remain usable.
+`onboarding_complete` and `required_actions` determine navigation. A language change alone
+never records consent. The user can explicitly confirm another translation of the same edition.
+
+A local `legal_documents_changed` stops the PUT. HTTP 409 `legal_document_version_conflict`
+rejects the whole batch and triggers a fresh GET. Both paths reset affected positive choices,
+or all positives if the changed edition cannot be identified. The registration draft and
+valid OTP session survive. Submission requires an explicit user action.
+
+After an ambiguous write, the app checks each grant, explicit proof, edition and accepted
+language against the original decision, and checks withdrawals for a false grant. Missing
+proof or a failed read leaves the result uncertain. The app never rebuilds the mutation.
+Session generations reject previous accounts' responses. A successful write supersedes
+older reads even if a subsequent translation refresh fails.
+
+## Blocked accounts
+
+`GET /api/users/me/blocks?limit=50` returns `blocks` and an optional `next_cursor`.
+The next request passes the opaque value as a Dart URI query parameter named `cursor`.
+The UI requests one page at a time, preserves server order and deduplicates UUIDs.
+An absent cursor ends the list. Repeated cursors, 400 `invalid_pagination` and
+409 `block_pagination_required` require a refresh. A transient page error keeps earlier
+rows and allows retry. Read snapshots include the session, language and page cursor.
+`POST` and `DELETE /api/users/me/blocks/{userId}` return 204 and invalidate block, match
+and message reads. Refresh and unblocking cancel older page requests.
+
+## Event stream and private photos
+
+A shared Bearer-authenticated `GET /api/users/me/events` uses `Accept: text/event-stream`.
+The last subscriber stops the stream. EOF, network loss, 429 and 503 use capped exponential
+backoff with jitter and respect a longer `Retry-After` even across a brief unsubscribe.
+An expired access token follows the single renewal rule above. A revoked family
+(`401 authentication_required`) ends the session. A relay outage leaves it intact.
+
+Each `connected` hides private match rows and history until fresh reads verify them.
+Foreground return also rechecks access. `matches.invalidated` clears the private view
+without assigning a cause. An ended match cancels its conversation and queued sends.
+Sharing changes discard that match's signed URL, thumbnails, decoded images and pending
+downloads. A stale list or download cannot restore the photo. The 60-second signature
+lifetime grants no permission to display it. Photos stay in memory and use a separate
+transport without a Bearer token. See [private data](../ARCHITECTURE.md#private-data).
+
+Only creation and message hints use a bounded history of 128 event IDs. Revocations,
+global invalidations and reconnects always run. No recovery depends on `Last-Event-ID`.
+
+## Native subscriptions
 
 `GET /api/plans` provides the public catalogue. When billing is enabled, the app reads provider product
 IDs from `GET /api/billing/store-products` and verifies purchases through the account subscription
 routes. The API remains authoritative for eligibility and balances. Use the
 [catalogue smoke check](development.md#checks-against-an-api) and
 [provider configuration](configuration.md) when diagnosing missing data in an environment.
+
+`connected` and `subscription.updated` invalidate entitlements. Changes during checkout,
+restoration or store management are coalesced into a fresh read. Pending purchases confer
+no rights. Unfinished receipts can be redelivered and verified after restart.
 
 ## Discovery area
 
@@ -156,6 +202,9 @@ or a malformed page does not start a retry loop.
 
 Access can still change between the read and the POST. The server must check permission on
 each send and deduplicate a repeated key after a lost response. See the [replay rules](#replay-boundaries).
+Each intent retains one UUID v4 `Idempotency-Key` for its owner, match and immutable content.
+HTTP 409 `idempotency_key_conflict` retires only that intent from the durable queue.
+It is never rekeyed automatically. HTTP and SSE reconciliation merges messages by server ID.
 
 ## Synchronization limits
 

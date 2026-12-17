@@ -36,7 +36,7 @@ File and test names are stems under `lib/`, `test/` and `tool/`. For a test stem
 | MSG-23 | Sources of truth | Duplicate busy state | View flag and queue claim could disagree | Derive busy state from claim | message_outbox | message_recovery | Corrigé et vérifié |
 | MSG-24 | Durable writes | Crash between submission and receipt | Network can succeed before checkpoint update | Flush before sending and after acknowledgement | message_delivery, draft_controller | message_recovery | Corrigé et vérifié |
 | SEC-25 | Immediate revocation | Late private response | Partner may withdraw before a read completes | Cancel work and keep revision barriers | match_photos | photo_sharing | Corrigé et vérifié |
-| SEC-26 | Consent atomicity | Document can change after read | Consent PUT carries choices only | Require server-side comparison and conflict response | account_api, docs/api.md | consent_control | Bloqué par une dépendance externe |
+| SEC-26 | Consent atomicity | Document can change after preflight | Earlier PUT sent choices only | Send evidence and handle an atomic 409, verify the transaction on staging | account_api, docs/api.md | consent_contract | Bloqué par une dépendance externe |
 | SEC-27 | Session scope | Scope could be rebuilt by routes | Two repository graphs were representable | Inject one set for shell and notification routes | session_repositories | notification_navigation | Corrigé et vérifié |
 | SEC-28 | Photo memory | Per-cache memory accounting | Independent owners had independent ceilings | Share LRU and slots | private_photo_cache | private_photo_cache | Corrigé et vérifié |
 | SEC-29 | Clocks | Partial wall rollback | Wall age can remain positive | Use elapsed and wall age, invalidate on suspension | private_photo_cache | private_photo_cache | Corrigé et vérifié |
@@ -79,7 +79,7 @@ File and test names are stems under `lib/`, `test/` and `tool/`. For a test stem
 | MSG-05 | Queue projection | Multiple views display one queue | Transient state was copied | Observe typed updates, read one outbox | message_delivery, matches_controller | message_recovery | Corrigé et vérifié |
 | MEM-01 | Session budget | Concurrent caches | Session can own several views | Use shared accounting and local grant checks | private_photo_cache | private_photo_cache | Corrigé et vérifié |
 | MEM-02 | Clock source | Rollback and suspension | Local wall age alone insufficient | Stamp reads using monotonic elapsed time | read_snapshots, private_photo_cache | private_photo_cache | Corrigé et vérifié |
-| API-01 | Consent revision | Missing consent revision precondition | Only type and boolean are serialized | Define stale rejection contract, retain client reread | account_api, docs/api.md | consent_control | Bloqué par une dépendance externe |
+| API-01 | Consent revision | Missing consent revision precondition | Earlier clients omitted edition and language | Pin the displayed version and translation, verify rejection on staging | account_api, docs/api.md | consent_contract, registration | Bloqué par une dépendance externe |
 | API-02 | Idempotency | Server deduplication not observable | Fakes can assert key reuse only | List required bindings and retention per operation | docs/api.md | session, message_recovery | Bloqué par une dépendance externe |
 | API-03 | Differential sync | No delta or tombstone contract | Cursor continues pages only | Specify snapshot fallback and deletion markers | docs/api.md | message_recovery | Bloqué par une dépendance externe |
 | BILL-01 | Transaction recovery | Store recovery after process death | Unit tests cannot prove native delivery | Verify account-bound receipt before completion, require sandbox run | purchase_queue | billing | Bloqué par une dépendance externe |
@@ -203,10 +203,12 @@ admission choices. Measure real secure-storage costs before increasing them.
 
 ## External guarantees
 
-The seven blocked rows overlap across reviews. They describe the following integration work.
+The seven blocked rows reflect the original review. SEC-26 and API-01 now have a
+[versioned mobile contract](api.md#legal-documents-and-consent) and client regression
+tests in `consent_contract_test.dart`. The remaining integration checks follow.
 
-- **Consent.** A staging API must atomically compare the presented legal revision. Demonstrate
-  rejection after a document changes between display and save. Client rereads alone cannot prove this.
+- **Consent.** Exercise the atomic 409 response on staging by changing an edition between
+  preflight and PUT. Confirm that no entry in the batch was written.
 - **Messages and other writes.** Confirm key scope, payload conflict behavior and retention across
   restarts. Exercise a committed write with a dropped response. Confirm the pre-handler 401 rule
   for support, data requests, purchase verification and unkeyed mutations.

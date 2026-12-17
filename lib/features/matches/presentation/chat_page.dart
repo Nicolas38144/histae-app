@@ -77,6 +77,16 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   void _changed() {
     if (!mounted) return;
+    if (c.selected == null && c.isRemoved(widget.matchId)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            c.isRemoved(widget.matchId) &&
+            ModalRoute.of(context)?.isCurrent == true &&
+            Navigator.canPop(context)) {
+          Navigator.pop(context);
+        }
+      });
+    }
     final draft = c.draftFor(widget.matchId);
     if (_text.text != draft) {
       _text.value = TextEditingValue(
@@ -391,20 +401,28 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                 padding: const EdgeInsets.all(24),
                 children: [
                   EditorialCard(
-                    title: c.failure != null || c.listLoading
+                    title:
+                        c.awaitingAccess ||
+                            c.failure != null ||
+                            c.listLoading ||
+                            c.notice != 'ended'
                         ? AppStrings.of(context)
                               .messages
                               .continuationPageYourMatch
                         : AppStrings.of(context)
                               .messages
                               .chatPageThisMatchHasEnded,
-                    body: c.failure != null || c.listLoading
+                    body: c.awaitingAccess || c.failure != null || c.listLoading
                         ? AppStrings.of(context)
                               .messages
                               .chatPageRefreshTheMatchToOpenThe
+                        : c.notice == 'ended'
+                        ? AppStrings.of(context)
+                              .messages
+                              .chatPageTheConversationIsNoLongerAvailable
                         : AppStrings.of(context)
                               .messages
-                              .chatPageTheConversationIsNoLongerAvailable,
+                              .conversationAccessLost,
                   ),
                   if (c.failure case final error?)
                     Text(MatchesStrings(AppStrings.of(context)).failure(error)),
@@ -422,6 +440,15 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
             : LayoutBuilder(
                 builder: (context, layout) => Column(
                   children: [
+                    if (c.streamInterrupted)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          AppStrings.of(context)
+                              .messages
+                              .matchesSyncUnavailable,
+                        ),
+                      ),
                     ListenableBuilder(
                       listenable: c.continuation,
                       builder: (context, _) => ConversationHeader(

@@ -74,9 +74,8 @@ abstract interface class SessionApi implements SessionReader {
 abstract interface class ConsentSession implements SessionReader {
   Future<void> saveConsents(
     Map<ConsentType, bool> changes,
-    Map<ConsentType, String> displayedVersions, {
-    Map<ConsentType, PublicConsent>? displayedDocuments,
-  });
+    Iterable<PublicConsent> displayedDocuments,
+  );
 }
 
 abstract interface class AuthenticatedSession
