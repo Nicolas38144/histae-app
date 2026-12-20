@@ -10,6 +10,12 @@ enum ConsentType {
 
   const ConsentType(this.wireName);
   final String wireName;
+  String get slug => switch (this) {
+    ConsentType.terms => 'terms-of-use',
+    ConsentType.privacy => 'privacy-policy',
+    ConsentType.sensitive => 'sensitive-data-consent',
+    ConsentType.location => 'location-consent',
+  };
   bool get withdrawable => this == sensitive || this == location;
   static ConsentType parse(String value) => values.firstWhere(
     (type) => type.wireName == value,
@@ -99,12 +105,7 @@ class PublicConsent {
         uri.userInfo.isNotEmpty) {
       invalidResponse();
     }
-    final slug = switch (ConsentType.parse(jsonString(json, 'consent_type'))) {
-      ConsentType.terms => 'terms-of-use',
-      ConsentType.privacy => 'privacy-policy',
-      ConsentType.sensitive => 'sensitive-data-consent',
-      ConsentType.location => 'location-consent',
-    };
+    final slug = ConsentType.parse(jsonString(json, 'consent_type')).slug;
     if (uri.path != '/${json["document_language"]}/legal/$slug/$version/') {
       invalidResponse();
     }

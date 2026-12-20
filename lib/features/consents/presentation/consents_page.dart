@@ -11,6 +11,7 @@ import '../data/legal_document_opener.dart';
 import '../domain/consent_state.dart';
 import 'consent_control.dart';
 import 'consent_strings.dart';
+import 'legal_reader.dart';
 
 export '../data/legal_document_opener.dart'
     show DocumentOpener, openLegalDocument;
@@ -97,12 +98,12 @@ class _ConsentsPageState extends State<ConsentsPage> {
   }
 
   Future<void> _open(PublicConsent consent) async {
-    final url = Uri.tryParse(consent.documentUrl);
-    final opened =
-        url != null &&
-        url.scheme == 'https' &&
-        url.userInfo.isEmpty &&
-        await widget.openDocument(url);
+    final opened = await readLegalDocument(
+      context,
+      widget.session,
+      consent,
+      opener: widget.openDocument,
+    );
     if (!opened && mounted) {
       setState(() {
         _message = AppStrings.of(context).openDocumentError;

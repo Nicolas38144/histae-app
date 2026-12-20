@@ -54,7 +54,11 @@ enum ReplayPolicy {
 
 abstract interface class SessionApi implements SessionReader {
   Future<void> synchronize();
-  Future<Object?> publicJson(String path, {RequestCancellation? cancellation});
+  Future<Object?> publicJson(
+    String path, {
+    Map<String, String>? query,
+    RequestCancellation? cancellation,
+  });
 
   Future<Object?> request(
     String method,

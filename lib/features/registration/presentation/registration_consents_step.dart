@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/histae_tokens.dart';
 import '../../../core/widgets/histae_button.dart';
-import '../../consents/data/legal_document_opener.dart';
 import '../../consents/domain/consent_state.dart';
 import '../../consents/presentation/consent_strings.dart';
+import '../../consents/presentation/legal_reader.dart';
 import '../application/registration_controller.dart';
 
 class RegistrationConsentsStep extends StatefulWidget {
@@ -26,7 +26,11 @@ class _RegistrationConsentsStepState extends State<RegistrationConsentsStep> {
   bool _openFailed = false;
 
   Future<void> _open(PublicConsent consent) async {
-    final opened = await openLegalDocument(Uri.parse(consent.documentUrl));
+    final opened = await readLegalDocument(
+      context,
+      widget.controller.session,
+      consent,
+    );
     if (mounted) setState(() => _openFailed = !opened);
   }
 

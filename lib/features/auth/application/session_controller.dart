@@ -172,8 +172,14 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
   @override
   Future<Object?> publicJson(
     String path, {
+    Map<String, String>? query,
     RequestCancellation? cancellation,
-  }) => repository.api.getJson(path, cancellation: cancellation);
+  }) => repository.api.requestJson(
+    'GET',
+    path,
+    query: query,
+    cancellation: cancellation,
+  );
 
   @override
   bool get hasSession =>

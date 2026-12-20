@@ -240,7 +240,11 @@ sensitive-data consent. The client reloads the owner resource after mutation.
 
 New archived legal documents include `document_sha256` and a version-specific URL.
 The client checks the metadata shape and compares it before positive decisions, including
-the digest when present. The browser renders the archived page.
+the digest when present. Registration and account settings fetch the exact translation
+from public `GET /api/public/legal?slug=…&language=…&version=…`. The built-in Markdown reader
+verifies the slug, language, edition and SHA-256 of the UTF-8 bytes against the displayed
+consent. A mismatch or a network failure offers a retry without substituting a later version.
+Legacy metadata without a digest still opens the configured HTTPS link.
 
 A pure withdrawal may return HTTP 204 after the server committed it. This immediately
 invalidates local authorizations and cancels dependent requests. One GET attempts to recover
