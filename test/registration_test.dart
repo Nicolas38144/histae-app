@@ -26,6 +26,16 @@ Future<RegistrationController> prepared(RegistrationFixture fixture) async {
     controller.dispose();
     session.dispose();
   });
+  await controller.loadDocuments();
+  for (final type in ConsentType.values) {
+    controller.setChoice(type, true);
+  }
+  enterProfile(controller);
+  return controller;
+}
+
+void enterProfile(RegistrationController controller) {
+  controller.next();
   controller.draft.profile = const ProfileDraft(
     'Camille',
     '1995-06-12',
@@ -33,14 +43,8 @@ Future<RegistrationController> prepared(RegistrationFixture fixture) async {
     'Un long dimanche à raconter.',
   );
   controller.draft.preferences = const Preferences(25, 38, 40, 'both');
-  await controller.loadDocuments();
   controller.next();
   controller.next();
-  for (final type in ConsentType.values) {
-    controller.setChoice(type, true);
-  }
-  controller.next();
-  return controller;
 }
 
 void main() {
@@ -70,12 +74,12 @@ void main() {
       for (final type in ConsentType.values) {
         c.setChoice(type, true);
       }
-      c.next();
+      enterProfile(c);
       await c.retrySave();
       expect(c.completed, isTrue);
       expect(
         fixture.requests.where((r) => r.url.path == '/api/auth/me'),
-        hasLength(1),
+        hasLength(2),
       );
     },
   );
@@ -123,25 +127,35 @@ void main() {
     expect(fixture.preferences!['looking_for'], 'both');
   });
 
-  test(
-    'each unchecked consent prevents phone verification and saving',
-    () async {
-      final fixture = RegistrationFixture();
-      final controller = await prepared(fixture);
-      controller.back();
-      for (final type in ConsentType.values) {
-        controller.setChoice(type, false);
-        expect(controller.canVerify, isFalse);
-        controller.next();
-        expect(controller.step, RegistrationStep.consents);
-        controller.setChoice(type, true);
-      }
-      controller.setChoice(ConsentType.sensitive, false);
-      await controller.authenticate(testTokens);
-      expect(controller.completed, isFalse);
-      expect(fixture.writes, isEmpty);
-    },
-  );
+  for (final sensitive in [false, true]) {
+    for (final location in [false, true]) {
+      test(
+        'optional decisions sensitive=$sensitive location=$location',
+        () async {
+          final fixture = RegistrationFixture();
+          final c = await prepared(fixture);
+          c.setChoice(ConsentType.sensitive, sensitive);
+          c.setChoice(ConsentType.location, location);
+          expect(c.canVerify, isTrue);
+          await c.authenticate(testTokens);
+          expect(c.completed, isTrue);
+          expect(fixture.profile!['sex'], sensitive ? 'female' : null);
+          expect(fixture.preferences != null, sensitive);
+          expect(fixture.grants[ConsentType.location] == true, location);
+          expect(fixture.grants[ConsentType.sensitive] == true, sensitive);
+        },
+      );
+    }
+  }
+
+  test('mandatory choices block registration independently', () async {
+    final c = await prepared(RegistrationFixture());
+    for (final type in [ConsentType.terms, ConsentType.privacy]) {
+      c.setChoice(type, false);
+      expect(c.canVerify, isFalse);
+      c.setChoice(type, true);
+    }
+  });
 
   test('changed documents return to explicit choices without losing the verified session or draft', () async {
     final fixture = RegistrationFixture();
@@ -158,12 +172,12 @@ void main() {
     for (final type in ConsentType.values) {
       controller.setChoice(type, true);
     }
-    controller.next();
+    enterProfile(controller);
     await controller.retrySave();
     expect(controller.completed, isTrue);
     expect(
       fixture.requests.where((request) => request.url.path == '/api/auth/me'),
-      hasLength(1),
+      hasLength(2),
     );
   });
 
@@ -192,35 +206,42 @@ void main() {
     expect(fixture.profile!['bio'], ownerJson()['bio']);
   });
 
-  test('changing language while editing preferences clears consent choices without skipping the current step', () async {
-    final fixture = RegistrationFixture();
-    final language = ValueNotifier(ApiLanguage.fr);
-    final session = testSession(
-      fixture.handle,
-      language: () => language.value,
-      languageChanges: language,
-    );
-    final controller = RegistrationController(session);
-    addTearDown(() {
-      controller.dispose();
-      session.dispose();
-      language.dispose();
-    });
-    await controller.loadDocuments();
-    controller.setChoice(ConsentType.terms, true);
-    controller.draft.profile = const ProfileDraft(
-      'Camille',
-      '1995-06-12',
-      'female',
-      'Une promenade en forêt.',
-    );
-    controller.next();
-    language.value = ApiLanguage.en;
-    await Future<void>.delayed(Duration.zero);
-    expect(controller.step, RegistrationStep.preferences);
-    expect(controller.choice(ConsentType.terms), isFalse);
-    expect(fixture.writes, isEmpty);
-  });
+  test(
+    'changing language invalidates sensitive drafts and requires review',
+    () async {
+      final fixture = RegistrationFixture();
+      final language = ValueNotifier(ApiLanguage.fr);
+      final session = testSession(
+        fixture.handle,
+        language: () => language.value,
+        languageChanges: language,
+      );
+      final controller = RegistrationController(session);
+      addTearDown(() {
+        controller.dispose();
+        session.dispose();
+        language.dispose();
+      });
+      await controller.loadDocuments();
+      for (final type in ConsentType.values) {
+        controller.setChoice(type, true);
+      }
+      controller.next();
+      controller.draft.profile = const ProfileDraft(
+        'Camille',
+        '1995-06-12',
+        'female',
+        'Une promenade en forêt.',
+      );
+      controller.next();
+      language.value = ApiLanguage.en;
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.step, RegistrationStep.consents);
+      expect(controller.draft.profile.sex, isNull);
+      expect(controller.choice(ConsentType.terms), isFalse);
+      expect(fixture.writes, isEmpty);
+    },
+  );
 
   test('an unconfirmed sensitive consent requires new choices before saving the profile', () async {
     final fixture = RegistrationFixture()..omitSensitiveGrant = true;
@@ -239,7 +260,7 @@ void main() {
     for (final type in ConsentType.values) {
       controller.setChoice(type, true);
     }
-    controller.next();
+    enterProfile(controller);
     await controller.retrySave();
     expect(controller.completed, isTrue);
     expect(fixture.profile!['sex'], 'female');
@@ -284,7 +305,7 @@ void main() {
       );
       await tester.pumpAndSettle();
     }
-    await tester.ensureVisible(target);
+    await Scrollable.ensureVisible(tester.element(target), alignment: 0.5);
     await tester.pumpAndSettle();
   }
 
@@ -320,7 +341,7 @@ void main() {
   }
 
   testWidgets(
-    'sign-up opens the profile first and retains drafts when going back before the phone step',
+    'sign-up opens choices first and retains drafts when going back before the phone step',
     (tester) async {
       final fixture = RegistrationFixture();
       final session = testSession(fixture.handle);
@@ -330,7 +351,14 @@ void main() {
       await tester.pumpAndSettle();
       await tapVisible(tester, find.text('Créer mon compte'));
       expect(find.byKey(const Key('phone')), findsNothing);
-      expect(fixture.requests, isEmpty);
+      expect(fixture.writes, isEmpty);
+      for (final type in ConsentType.values) {
+        final checkbox = find.byKey(Key(type.wireName));
+        await reveal(tester, checkbox);
+        expect(tester.widget<CheckboxListTile>(checkbox).value, isFalse);
+        await tapVisible(tester, checkbox);
+      }
+      await tapVisible(tester, find.byKey(const Key('registration-next')));
       await enter(tester, 'registration-firstname', 'Camille');
       await chooseDate(tester);
       await enter(
@@ -380,7 +408,7 @@ void main() {
       );
       await reveal(tester, next);
       expect(tester.widget<HistaeButton>(next).onPressed, isNull);
-      expect(fixture.requests, isEmpty);
+      expect(fixture.writes, isEmpty);
       final lookingFor = find.byKey(const Key('registration-looking-for'));
       await reveal(tester, lookingFor);
       expect(find.text('Je souhaite rencontrer'), findsOneWidget);
@@ -393,21 +421,7 @@ void main() {
       expect(fixture.requests.map((request) => request.url.path), [
         '/api/legal/documents',
       ]);
-      expect(find.byKey(const Key('phone')), findsNothing);
       expect(fixture.writes, isEmpty);
-      for (final type in ConsentType.values) {
-        final checkbox = find.byKey(Key(type.wireName));
-        await reveal(tester, next);
-        expect(tester.widget<HistaeButton>(next).onPressed, isNull);
-        await reveal(tester, checkbox);
-        final tile = tester.widget<CheckboxListTile>(checkbox);
-        expect(tile.value, isFalse);
-        expect(tile.subtitle, isNull);
-        await tapVisible(tester, checkbox);
-      }
-      await reveal(tester, next);
-      expect(tester.widget<HistaeButton>(next).onPressed, isNotNull);
-      await tapVisible(tester, next);
       expect(find.text('France (+33)'), findsOneWidget);
       await enter(tester, 'phone', '06 12 34 56 78');
       await tapVisible(tester, find.text('Demander un code'));
@@ -501,6 +515,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      for (final type in ConsentType.values) {
+        final checkbox = find.byKey(Key(type.wireName));
+        await reveal(tester, checkbox);
+        expect(tester.widget<CheckboxListTile>(checkbox).value, isFalse);
+        await tapVisible(tester, checkbox);
+      }
+      await tapVisible(tester, find.byKey(const Key('registration-next')));
       await enter(tester, 'registration-firstname', 'Camille');
       await chooseDate(tester);
       final next = find.byKey(const Key('registration-next'));
@@ -513,7 +534,7 @@ void main() {
       await tapVisible(tester, next);
       expect(controller.step, RegistrationStep.preferences);
       expect(tester.takeException(), isNull);
-      expect(fixture.requests, isEmpty);
+      expect(fixture.writes, isEmpty);
     },
   );
 

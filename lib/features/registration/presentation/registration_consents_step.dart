@@ -68,7 +68,7 @@ class _RegistrationConsentsStepState extends State<RegistrationConsentsStep> {
           onPressed:
               !controller.loadingDocuments &&
                   !controller.saving &&
-                  controller.canVerify
+                  controller.canContinueChoices
               ? widget.onContinue
               : null,
           child: Text(strings.messages.registrationContinue),

@@ -40,6 +40,7 @@ class PublicConsent {
     required this.updatedAt,
     required this.documentLanguage,
     this.acceptedDocumentLanguage,
+    this.documentSha256,
     this.documentConfirmed = false,
     this.documentDate,
   });
@@ -62,6 +63,7 @@ class PublicConsent {
       documentVersion: version as String?,
       requiredVersion: jsonString(json, 'required_document_version'),
       documentUrl: jsonString(json, 'document_url'),
+      documentSha256: editionDigest(json),
       updatedAt: updated as String?,
       documentDate: parseDocumentDate(json['document_date']),
       documentLanguage:
@@ -78,6 +80,37 @@ class PublicConsent {
   final String? documentVersion;
   final String requiredVersion;
   final String documentUrl;
+  final String? documentSha256;
+
+  static String? editionDigest(Map<String, dynamic> json) {
+    final digest = json['document_sha256'];
+    final version = jsonString(json, 'required_document_version');
+    if (digest == null && !version.startsWith('ed-')) return null;
+    final uri = Uri.tryParse(jsonString(json, 'document_url'));
+    if (digest is! String ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(digest) ||
+        !RegExp(r'^ed-[a-f0-9]{40}$').hasMatch(version) ||
+        uri == null ||
+        uri.scheme != 'https' ||
+        uri.host != 'www.histae.com' ||
+        uri.hasPort ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        uri.userInfo.isNotEmpty) {
+      invalidResponse();
+    }
+    final slug = switch (ConsentType.parse(jsonString(json, 'consent_type'))) {
+      ConsentType.terms => 'terms-of-use',
+      ConsentType.privacy => 'privacy-policy',
+      ConsentType.sensitive => 'sensitive-data-consent',
+      ConsentType.location => 'location-consent',
+    };
+    if (uri.path != '/${json["document_language"]}/legal/$slug/$version/') {
+      invalidResponse();
+    }
+    return digest;
+  }
+
   final String? updatedAt;
   final DateTime? documentDate;
   final ApiLanguage documentLanguage;
@@ -88,6 +121,7 @@ class PublicConsent {
       requiredVersion == other.requiredVersion &&
       documentLanguage == other.documentLanguage &&
       documentUrl == other.documentUrl &&
+      documentSha256 == other.documentSha256 &&
       (documentDate == null ||
           other.documentDate == null ||
           documentDate == other.documentDate);
@@ -174,10 +208,20 @@ final class ConsentDecision {
     if (saved.type != type) return false;
     final shown = document;
     if (shown == null) return !saved.granted;
-    return saved.granted &&
-        saved.documentConfirmed &&
-        saved.documentVersion == shown.requiredVersion &&
-        saved.acceptedDocumentLanguage == shown.documentLanguage;
+    if (!saved.granted ||
+        !saved.documentConfirmed ||
+        saved.documentVersion != shown.requiredVersion ||
+        saved.acceptedDocumentLanguage != shown.documentLanguage) {
+      return false;
+    }
+    // When the readback describes the same current archived translation,
+    // its immutable metadata must also match the submitted evidence.
+    if (shown.documentSha256 != null &&
+        saved.requiredVersion == shown.requiredVersion &&
+        saved.documentLanguage == shown.documentLanguage) {
+      return saved.sameDocument(shown);
+    }
+    return true;
   }
 }
 

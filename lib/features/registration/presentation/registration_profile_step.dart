@@ -14,9 +14,11 @@ class RegistrationProfileStep extends StatefulWidget {
   const RegistrationProfileStep({
     super.key,
     required this.draft,
+    required this.sensitive,
     required this.onContinue,
   });
   final RegistrationDraft draft;
+  final bool sensitive;
   final VoidCallback onContinue;
 
   @override
@@ -81,25 +83,26 @@ class _RegistrationProfileStepState extends State<RegistrationProfileStep> {
           }),
         ),
         const SizedBox(height: HistaeTokens.contentSpacing),
-        DropdownButtonFormField<String>(
-          key: const Key('registration-sex'),
-          initialValue: _sex,
-          isExpanded: true,
-          decoration: InputDecoration(labelText: copy.identityEditorSex),
-          items: ProfileStrings(strings).sexes.entries
-              .where((entry) => entry.key.isNotEmpty)
-              .map(
-                (entry) => DropdownMenuItem(
-                  value: entry.key,
-                  child: Text(entry.value),
-                ),
-              )
-              .toList(),
-          onChanged: (value) => setState(() {
-            _sex = value;
-            _changed();
-          }),
-        ),
+        if (widget.sensitive)
+          DropdownButtonFormField<String>(
+            key: const Key('registration-sex'),
+            initialValue: _sex,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: copy.identityEditorSex),
+            items: ProfileStrings(strings).sexes.entries
+                .where((entry) => entry.key.isNotEmpty)
+                .map(
+                  (entry) => DropdownMenuItem(
+                    value: entry.key,
+                    child: Text(entry.value),
+                  ),
+                )
+                .toList(),
+            onChanged: (value) => setState(() {
+              _sex = value;
+              _changed();
+            }),
+          ),
         const SizedBox(height: HistaeTokens.contentSpacing),
         BiographyField(
           key: const Key('registration-bio'),
@@ -122,7 +125,9 @@ class _RegistrationProfileStepState extends State<RegistrationProfileStep> {
           valueListenable: _bio,
           builder: (context, value, _) => HistaeButton(
             key: const Key('registration-next'),
-            onPressed: _sex != null && validateBiography(value.text) == null
+            onPressed:
+                (!widget.sensitive || _sex != null) &&
+                    validateBiography(value.text) == null
                 ? _continue
                 : null,
             child: Text(copy.registrationContinue),

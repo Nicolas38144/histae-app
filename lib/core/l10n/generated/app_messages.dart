@@ -4733,8 +4733,32 @@ abstract class AppMessages {
   /// Registration flow before phone verification
   ///
   /// In fr, this message translates to:
-  /// **'Donnez votre consentement pour continuer. Vous pourrez retirer votre accord pour l\'utilisation de vos données sensibles et de votre position à tout moment dans les paramètres.'**
+  /// **'Conditions et avis de confidentialité sont nécessaires pour créer un compte. Données sensibles et localisation sont deux choix facultatifs et révocables. Sans les deux, la découverte reste désactivée.'**
   String get registrationConsentIntro;
+
+  /// No description provided for @identityReactivation.
+  ///
+  /// In fr, this message translates to:
+  /// **'Pour renseigner à nouveau ce champ après sa suppression, contactez l’assistance depuis les paramètres.'**
+  String get identityReactivation;
+
+  /// No description provided for @initialSexWarning.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ce choix sera définitif. Seule l’assistance pourra le corriger.'**
+  String get initialSexWarning;
+
+  /// No description provided for @initialSexSave.
+  ///
+  /// In fr, this message translates to:
+  /// **'Confirmer mon choix définitif'**
+  String get initialSexSave;
+
+  /// No description provided for @withdrawalSaved.
+  ///
+  /// In fr, this message translates to:
+  /// **'Retrait enregistré. Actualisez vos choix pour vérifier les autres autorisations.'**
+  String get withdrawalSaved;
 
   /// Checkbox label for sensitive-data use during registration
   ///

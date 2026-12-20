@@ -55,6 +55,24 @@ class _IdentityEditorState extends ProfileEditorState<IdentityEditor> {
           ..._creationFields(strings)
         else
           ProfileIdentitySummary(profile: current),
+        if (current != null &&
+            current.sex == null &&
+            controller.sensitiveAllowed)
+          if (current.sexLocked)
+            Text(text.identityReactivation)
+          else ...[
+            Text(text.initialSexWarning),
+            _sexField(
+              strings,
+              !busy && !controller.saving && bio.text == (current.bio ?? ''),
+            ),
+            OutlinedButton(
+              onPressed: busy || sex.isEmpty || bio.text != (current.bio ?? '')
+                  ? null
+                  : () => submit(() => controller.setInitialSex(sex)),
+              child: Text(text.initialSexSave),
+            ),
+          ],
         const SizedBox(height: HistaeTokens.sectionSpacing),
         Padding(
           padding: const EdgeInsets.only(bottom: HistaeTokens.panelInset),
@@ -89,40 +107,44 @@ class _IdentityEditorState extends ProfileEditorState<IdentityEditor> {
         ),
       ),
       if (controller.sensitiveAllowed)
-        DropdownButtonFormField<String>(
-          initialValue: sex,
-          isExpanded: true,
-          decoration: InputDecoration(labelText: text.identityEditorSex),
-          items: ProfileStrings(strings).sexes.entries
-              .map(
-                (entry) => DropdownMenuItem(
-                  value: entry.key,
-                  child: Text(entry.value),
-                ),
-              )
-              .toList(),
-          onChanged: editable
-              ? (value) => setState(() {
-                  sex = value!;
-                  changed();
-                })
-              : null,
-        )
+        _sexField(strings, editable)
       else
         Text(text.identityEditorSexIsOptionalWhenSavingThis),
     ];
   }
 
-  Future<void> _save() async {
-    final current = controller.profile;
-    final draft = current == null
-        ? ProfileDraft(
-            firstname.text,
-            birthdate?.toIso8601String().substring(0, 10) ?? '',
-            sex.isEmpty ? null : sex,
-            bio.text,
+  Widget _sexField(AppStrings strings, bool editable) {
+    final text = strings.messages;
+    return DropdownButtonFormField<String>(
+      initialValue: sex,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: text.identityEditorSex),
+      items: ProfileStrings(strings).sexes.entries
+          .map(
+            (entry) =>
+                DropdownMenuItem(value: entry.key, child: Text(entry.value)),
           )
-        : ProfileDraft.forBiography(current, bio.text);
+          .toList(),
+      onChanged: editable
+          ? (value) => setState(() {
+              sex = value!;
+              changed();
+            })
+          : null,
+    );
+  }
+
+  Future<void> _save() async {
+    if (controller.profile != null) {
+      await submit(() => controller.saveBiography(bio.text));
+      return;
+    }
+    final draft = ProfileDraft(
+      firstname.text,
+      birthdate?.toIso8601String().substring(0, 10) ?? '',
+      !controller.sensitiveAllowed || sex.isEmpty ? null : sex,
+      bio.text,
+    );
     final error = draft.validate(DateTime.now());
     if (error != null) {
       setState(() => message = error);

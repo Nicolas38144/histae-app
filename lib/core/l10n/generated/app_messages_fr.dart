@@ -2881,7 +2881,22 @@ class AppMessagesFr extends AppMessages {
 
   @override
   String get registrationConsentIntro =>
-      'Donnez votre consentement pour continuer. Vous pourrez retirer votre accord pour l\'utilisation de vos données sensibles et de votre position à tout moment dans les paramètres.';
+      'Conditions et avis de confidentialité sont nécessaires pour créer un compte. Données sensibles et localisation sont deux choix facultatifs et révocables. Sans les deux, la découverte reste désactivée.';
+
+  @override
+  String get identityReactivation =>
+      'Pour renseigner à nouveau ce champ après sa suppression, contactez l’assistance depuis les paramètres.';
+
+  @override
+  String get initialSexWarning =>
+      'Ce choix sera définitif. Seule l’assistance pourra le corriger.';
+
+  @override
+  String get initialSexSave => 'Confirmer mon choix définitif';
+
+  @override
+  String get withdrawalSaved =>
+      'Retrait enregistré. Actualisez vos choix pour vérifier les autres autorisations.';
 
   @override
   String get registrationSensitiveConsent =>

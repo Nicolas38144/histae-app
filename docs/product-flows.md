@@ -5,8 +5,10 @@ where those flows live in the code.
 
 ## Registration and consent
 
-New users enter their profile, discovery preferences and four consent choices before verifying their
-phone. They select a sex explicitly. The app keeps this draft in memory. Returning users go straight
+New users first read the four legal documents and decide each choice. Terms and the privacy
+notice are required. Sensitive data and location are independent optional choices. The profile
+and discovery preferences are collected afterwards. The app only asks for sex and preferences
+when the sensitive-data choice is positive, and keeps this draft in memory. Returning users go straight
 to phone verification. Both flows show the same code-send response to protect account membership.
 
 After verification, the app rereads the legal documents before submitting choices and creating the
@@ -76,3 +78,11 @@ discovery while leaving these controls available. Exports create a temporary fil
 share. Once the server accepts deletion, it closes account access and continues erasure in the
 background. If the response is lost, the app signs out locally and says that acceptance still needs
 confirmation.
+
+
+A refused optional choice does not prevent account creation. The account, settings, privacy
+rights and support stay available. Discovery still follows server eligibility checks. A user
+whose sex has never been provided may enter it once after accepting sensitive-data consent
+and receiving an unlocked profile. When the server indicates that identity is locked, contact
+support after withdrawal and reacceptance to request a verified administrative correction.
+Changing a biography is independent of every identity field and uses a separate editor action.

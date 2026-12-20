@@ -49,6 +49,8 @@ http.Response defaultProfileResponse(http.Request request) =>
     switch (request.url.path) {
       '/api/users/me/discovery-settings' => jsonResponse({'paused': false}),
       '/api/users/me' => jsonResponse(ownerJson()),
+      '/api/users/me/profile/bio' ||
+      '/api/users/me/profile/sex' ||
       '/api/users/me/profile' => jsonResponse({'message': 'profile updated'}),
       '/api/users/me/preferences' =>
         request.method == 'GET'

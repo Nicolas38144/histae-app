@@ -36,6 +36,7 @@ class RegistrationLegalRepository {
             documentVersion: null,
             requiredVersion: jsonString(document, 'required_document_version'),
             documentUrl: uri.toString(),
+            documentSha256: PublicConsent.editionDigest(document),
             updatedAt: null,
             documentDate: parseDocumentDate(document['document_date']),
             documentLanguage: language,

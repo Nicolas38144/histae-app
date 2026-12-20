@@ -6,7 +6,15 @@ class RegistrationDraft {
   ProfileDraft profile = const ProfileDraft('', '', null, null);
   Preferences preferences = const Preferences(18, 50, 50, '');
 
-  ClientMessage? profileError(DateTime now) =>
-      profile.validate(now) ??
-      (profile.sex == null ? ClientMessage.sexInvalid : null);
+  ClientMessage? profileError(DateTime now) => profile.validate(now);
+
+  void clearSensitive() {
+    profile = ProfileDraft(
+      profile.firstname,
+      profile.birthdate,
+      null,
+      profile.bio,
+    );
+    preferences = const Preferences(18, 50, 50, '');
+  }
 }

@@ -227,3 +227,24 @@ Return a replacement snapshot when the cursor is too old or invalid. Until that 
 full reconciliation on uncertainty. For a live check, interrupt the stream, remove an older
 message or revoke the conversation, reconnect and compare all loaded IDs with the API. Also
 verify that paginating across concurrent inserts never skips a grant change.
+
+
+## Profile and immutable legal editions
+
+`PATCH /api/users/me/profile/bio` sends exactly `{"bio": string-or-null}`. The API applies
+the existing text validation and moderation policy and leaves identity untouched.
+`PATCH /api/users/me/profile/sex` sends only `{"sex": value}` for a first entry.
+The owner profile exposes `sex_locked`. Missing lock information from an older server is
+treated as locked. HTTP 409 prevents a second entry even after withdrawing and granting
+sensitive-data consent. The client reloads the owner resource after mutation.
+
+New archived legal documents include `document_sha256` and a version-specific URL.
+The client checks the metadata shape and compares it before positive decisions, including
+the digest when present. The browser renders the archived page.
+
+A pure withdrawal may return HTTP 204 after the server committed it. This immediately
+invalidates local authorizations and cancels dependent requests. One GET attempts to recover
+the authority snapshot. If it is unavailable or inconsistent, the user sees the recorded
+withdrawal and the application stays restricted until a fresh read. HTTP 204 for a grant
+or mixed batch is unexpected. Every HTTP 200 decision is still verified against the
+original submitted evidence.

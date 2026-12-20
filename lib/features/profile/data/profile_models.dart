@@ -36,8 +36,9 @@ class OwnerProfile {
     this.sex,
     this.bio,
     this.photo,
-    this.bioModeration,
-  );
+    this.bioModeration, {
+    this.sexLocked = true,
+  });
 
   factory OwnerProfile.fromJson(
     Object? value, {
@@ -61,11 +62,13 @@ class OwnerProfile {
       optionalText(j, 'bio'),
       photo,
       m['bio'] == null ? null : Moderation.fromJson(m['bio']),
+      sexLocked: sex != null || j['sex_locked'] != false,
     );
   }
   final String userId, firstname, birthdate;
   final String? sex, bio, photo;
   final Moderation? bioModeration;
+  final bool sexLocked;
 }
 
 DateTime? parseBirthdate(String value) {

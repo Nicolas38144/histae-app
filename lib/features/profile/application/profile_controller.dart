@@ -305,6 +305,35 @@ class ProfileController extends ChangeNotifier {
     return fallback;
   }
 
+  Future<void> saveBiography(String? bio) => mutate(
+    () => repository.saveBiography(bio),
+    confirmsDiscoveryDetails: () =>
+        !_errors.containsKey('profile') && profile?.bio == bio?.trim(),
+  );
+
+  Future<void> setInitialSex(String sex) async {
+    if (!sensitiveAllowed ||
+        profile?.sexLocked != false ||
+        profile?.sex != null) {
+      throw const ApiFailure(
+        ApiFailureKind.conflict,
+        code: 'profile_identity_locked',
+      );
+    }
+    try {
+      await mutate(
+        () => repository.setInitialSex(sex),
+        confirmsDiscoveryDetails: () =>
+            !_errors.containsKey('profile') &&
+            profile?.sex == sex &&
+            profile?.sexLocked == true,
+      );
+    } on ApiFailure catch (error) {
+      if (error.code == 'profile_identity_locked') await load();
+      rethrow;
+    }
+  }
+
   Future<void> saveIdentity(ProfileDraft draft) async {
     final current = profile;
     if (current != null && !draft.preservesIdentityOf(current)) {
@@ -314,7 +343,9 @@ class ProfileController extends ChangeNotifier {
       );
     }
     await mutate(
-      () => repository.saveProfile(draft),
+      () => current == null
+          ? repository.saveProfile(draft)
+          : repository.saveBiography(draft.bio),
       confirmsDiscoveryDetails: () =>
           !_errors.containsKey('profile') && profile?.bio == draft.bio?.trim(),
     );

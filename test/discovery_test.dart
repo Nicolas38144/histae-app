@@ -352,8 +352,9 @@ void main() {
         switch (r.url.path) {
           case '/api/users/me':
             return jsonResponse(ownerJson(bio: bio));
-          case '/api/users/me/profile':
+          case '/api/users/me/profile/bio':
             saves++;
+            expect((jsonDecode(r.body) as Map).keys, ['bio']);
             bio = (jsonDecode(r.body) as Map<String, dynamic>)['bio'] as String;
           case '/api/feed':
             feedReads++;

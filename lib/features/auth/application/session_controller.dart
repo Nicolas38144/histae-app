@@ -477,6 +477,7 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
       _resourceRevision++;
       _credentials.resetRequests();
     }
+    if (_notice == 'withdrawal_saved') _notice = null;
     _consentFingerprint = fingerprint;
     _consents = state;
   }
@@ -616,6 +617,34 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
         result = await _account.consents(requestLanguage, changes: decisions);
       } on ApiFailure catch (error) {
         checkOwner();
+        if (error.statusCode == 204) {
+          // The transport skipped JSON decoding. Only a pure withdrawal can commit without a snapshot.
+          if (positive.isNotEmpty || decisions.isEmpty) rethrow;
+          _consentWriteRevision++;
+          _resourceRevision++;
+          _credentials.resetRequests();
+          _consents = null;
+          _consentFingerprint = null;
+          _phase = SessionPhase.synchronizing;
+          _notice = 'withdrawal_saved';
+          _notify();
+          try {
+            final refreshed = await _account.consents(language);
+            checkOwner();
+            if (!decisions.every(
+              (d) => d.confirmedBy(refreshed.forType(d.type)),
+            )) {
+              throw const ApiFailure(ApiFailureKind.invalidResponse);
+            }
+            publish(refreshed);
+          } on ApiFailure catch (readError) {
+            checkOwner();
+            _phase = SessionPhase.unavailable;
+            _setFailure(readError);
+            _notify();
+          }
+          return;
+        }
         final conflict =
             error.statusCode == 409 &&
             error.code == 'legal_document_version_conflict';

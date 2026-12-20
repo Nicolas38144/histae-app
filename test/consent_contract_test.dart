@@ -17,6 +17,7 @@ void main() {
   late Future<http.Response> Function() submit;
   final bodies = <Object?>[];
   int reads = 0;
+  bool failRead = false;
   Map<String, dynamic> item(ConsentType type) => (state['consents'] as List)
       .cast<Map<String, dynamic>>()
       .firstWhere((e) => e['consent_type'] == type.wireName);
@@ -27,6 +28,7 @@ void main() {
 
   setUp(() {
     reads = 0;
+    failRead = false;
     bodies.clear();
     state = consentJson(complete: true);
     submit = () async => jsonResponse(state);
@@ -37,6 +39,7 @@ void main() {
           return submit();
         }
         reads++;
+        if (failRead) return apiError(503, "legal_documents_unavailable");
         return jsonResponse(state);
       }
       if (r.url.path == '/api/auth/me' &&
@@ -48,6 +51,64 @@ void main() {
       return defaultAuthResponse(r, complete: true);
     }, language: () => ApiLanguage.it);
     addTearDown(session.dispose);
+  });
+
+  test('204 commits withdrawal and reads once without a second PUT', () async {
+    await start();
+    submit = () async {
+      item(location)['granted'] = false;
+      return http.Response('', 204);
+    };
+    await session.saveConsents({location: false}, session.consents!.consents);
+    expect(session.consents!.forType(location).current, isFalse);
+    expect(reads, 1);
+    expect(bodies, hasLength(1));
+  });
+
+  test(
+    '204 with inconsistent refresh leaves permissions unavailable',
+    () async {
+      await start();
+      submit = () async {
+        item(location)['granted'] = true;
+        return http.Response('', 204);
+      };
+      await session.saveConsents({location: false}, session.consents!.consents);
+      expect(session.consents, isNull);
+      expect(session.notice, 'withdrawal_saved');
+      expect(bodies, hasLength(1));
+    },
+  );
+
+  test(
+    '204 followed by unavailable read invalidates all local grants',
+    () async {
+      await start();
+      submit = () async {
+        item(location)['granted'] = false;
+        failRead = true;
+        return http.Response('', 204);
+      };
+      await session.saveConsents({location: false}, session.consents!.consents);
+      expect(session.consents, isNull);
+      expect(session.phase, SessionPhase.unavailable);
+      expect(session.notice, 'withdrawal_saved');
+      expect(bodies, hasLength(1));
+    },
+  );
+
+  test('204 cannot confirm a positive or mixed operation', () async {
+    await start();
+    submit = () async => http.Response('', 204);
+    for (final changes in [
+      {terms: true},
+      {terms: true, location: false},
+    ]) {
+      await expectLater(
+        session.saveConsents(changes, session.consents!.consents),
+        throwsA(isA<ApiFailure>()),
+      );
+    }
   });
 
   test('legacy grant stays current; explicit reacceptance uses the shown fallback translation', () async {

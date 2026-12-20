@@ -2880,7 +2880,22 @@ class AppMessagesIt extends AppMessages {
 
   @override
   String get registrationConsentIntro =>
-      'Esprimi il tuo consenso per continuare. Puoi revocare in qualsiasi momento il consenso all\'uso dei dati sensibili e della posizione nelle impostazioni.';
+      'Per registrarti devi accettare le condizioni e leggere l’informativa sulla privacy. Dati sensibili e posizione sono facoltativi e revocabili separatamente. Per scoprire profili servono entrambi.';
+
+  @override
+  String get identityReactivation =>
+      'Per reinserire il dato eliminato, contatta l’assistenza nelle impostazioni.';
+
+  @override
+  String get initialSexWarning =>
+      'Scelta definitiva. Solo l’assistenza potrà correggerla.';
+
+  @override
+  String get initialSexSave => 'Conferma la scelta definitiva';
+
+  @override
+  String get withdrawalSaved =>
+      'Revoca registrata. Aggiorna le tue scelte per verificare le altre autorizzazioni.';
 
   @override
   String get registrationSensitiveConsent =>

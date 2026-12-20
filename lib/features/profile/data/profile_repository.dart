@@ -45,6 +45,8 @@ abstract interface class ProfileRepository {
   });
 
   Future<void> saveProfile(ProfileDraft draft);
+  Future<void> saveBiography(String? bio);
+  Future<void> setInitialSex(String sex);
 
   Future<void> savePreferences(Preferences preferences);
 
@@ -240,6 +242,26 @@ final class ApiProfileRepository implements ProfileRepository {
     ProfileAnswer.fromJson,
     s,
   );
+
+  @override
+  Future<void> saveBiography(String? bio) async {
+    if (validateBiography(bio) != null) {
+      throw const ApiFailure(ApiFailureKind.validation);
+    }
+    await _request(
+      'PATCH',
+      '/api/users/me/profile/bio',
+      body: {'bio': bio?.trim()},
+    );
+  }
+
+  @override
+  Future<void> setInitialSex(String sex) async {
+    if (!const ['male', 'female', 'other'].contains(sex)) {
+      throw const ApiFailure(ApiFailureKind.validation);
+    }
+    await _request('PATCH', '/api/users/me/profile/sex', body: {'sex': sex});
+  }
 
   @override
   Future<void> saveProfile(ProfileDraft draft) async {

@@ -84,6 +84,7 @@ String privacyFailure(AppStrings strings, ApiFailure failure) =>
     };
 
 String sessionNotice(AppStrings strings, String? notice) => switch (notice) {
+  'withdrawal_saved' => strings.messages.withdrawalSaved,
   'erasure_accepted' =>
     strings.messages.privacyStringsYourDeletionRequestWasAcceptedYour,
   'erasure_unconfirmed' =>

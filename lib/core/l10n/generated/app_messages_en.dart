@@ -2846,7 +2846,22 @@ class AppMessagesEn extends AppMessages {
 
   @override
   String get registrationConsentIntro =>
-      'Give your consent to continue. You can withdraw your consent to the use of sensitive data and location at any time in Settings.';
+      'Account creation requires the terms and privacy notice. Sensitive data and location are separate optional choices. You can withdraw either at any time. Discovery needs both.';
+
+  @override
+  String get identityReactivation =>
+      'Contact support in Settings to enter this field again after deletion.';
+
+  @override
+  String get initialSexWarning =>
+      'This choice is permanent. Only support can correct it.';
+
+  @override
+  String get initialSexSave => 'Confirm permanent choice';
+
+  @override
+  String get withdrawalSaved =>
+      'Withdrawal saved. Refresh your choices to check other permissions.';
 
   @override
   String get registrationSensitiveConsent =>

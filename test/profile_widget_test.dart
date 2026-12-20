@@ -426,7 +426,9 @@ void main() {
           );
         }
         if (r.method == 'PATCH') {
+          expect(r.url.path, '/api/users/me/profile/bio');
           patch = jsonDecode(r.body) as Map<String, dynamic>;
+          owner = {...owner, ...patch!};
         }
         return defaultProfileResponse(r);
       });
@@ -485,13 +487,73 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Une nouvelle bio.'), findsOneWidget);
       await tapVisible(tester, find.text('Enregistrer'));
-      expect(patch?['firstname'], 'Alex');
-      expect(patch?['birthdate'], '1992-07-09');
-      expect(patch?['sex'], 'male');
-      expect(patch?['bio'], 'Une nouvelle bio.');
+      expect(patch, {'bio': 'Une nouvelle bio.'});
+      expect(controller.profile?.firstname, 'Alex');
+      expect(controller.profile?.birthdate, '1992-07-09');
+      expect(controller.profile?.sex, 'male');
       expect(find.byType(IdentityEditor), findsNothing);
     },
   );
+  testWidgets(
+    'a first sex entry sends only sex and locks the editor after reload',
+    (tester) async {
+      var profile = {...ownerJson(sex: null), 'sex_locked': false};
+      final writes = <Map<String, dynamic>>[];
+      final session = testSession((r) async {
+        if (r.url.path == '/api/users/me/consents') {
+          return jsonResponse(
+            consentJson(complete: true, grants: {ConsentType.sensitive: true}),
+          );
+        }
+        if (r.url.path == '/api/users/me') return jsonResponse(profile);
+        if (r.url.path == '/api/users/me/profile/sex') {
+          final body = jsonDecode(r.body) as Map<String, dynamic>;
+          writes.add(body);
+          profile = {...profile, 'sex': body['sex'], 'sex_locked': true};
+          return jsonResponse({'message': 'profile updated'});
+        }
+        return defaultProfileResponse(r);
+      });
+      addTearDown(session.dispose);
+      await session.establish(testTokens);
+      final controller = ProfileController(ProfileRepository(session));
+      addTearDown(controller.dispose);
+      await controller.load();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: histaeTheme(Brightness.light),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => IdentityEditor(controller: controller),
+                  ),
+                ),
+                child: const Text('Ouvrir'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Ouvrir'));
+      await tester.pumpAndSettle();
+      final dropdown = find.byType(DropdownButtonFormField<String>);
+      await tapVisible(tester, dropdown);
+      await tester.tap(find.text('Femme').last);
+      await tester.pumpAndSettle();
+      await tapVisible(tester, find.text('Confirmer mon choix définitif'));
+      expect(writes, [
+        {'sex': 'female'},
+      ]);
+      expect(controller.profile?.sexLocked, isTrue);
+      await tester.tap(find.text('Ouvrir'));
+      await tester.pumpAndSettle();
+      expect(dropdown, findsNothing);
+    },
+  );
+
   testWidgets(
     'existing identity is read-only while biography edits remain protected',
     (tester) async {

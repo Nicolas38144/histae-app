@@ -14,7 +14,7 @@ import '../../profile/data/profile_repository.dart';
 import '../data/registration_legal_repository.dart';
 import 'registration_draft.dart';
 
-enum RegistrationStep { profile, preferences, consents, phone }
+enum RegistrationStep { consents, profile, preferences, phone }
 
 /// Coordinates the draft and authenticated writes; widgets never call the API.
 class RegistrationController extends ChangeNotifier {
@@ -28,7 +28,7 @@ class RegistrationController extends ChangeNotifier {
   final ProfileRepository _profiles;
   final RegistrationLegalRepository _legal;
   final draft = RegistrationDraft();
-  RegistrationStep step = RegistrationStep.profile;
+  RegistrationStep step = RegistrationStep.consents;
   List<PublicConsent> documents = const [];
   final _choices = <ConsentType, bool>{};
   ApiFailure? failure;
@@ -69,13 +69,18 @@ class RegistrationController extends ChangeNotifier {
   bool choice(ConsentType type) => _choices[type] ?? false;
   bool get _validDraft =>
       draft.profileError(DateTime.now()) == null &&
-      draft.preferences.validate() == null;
-  bool get canVerify =>
-      _validDraft &&
+      (!sensitive ||
+          ((_profileSaved || draft.profile.sex != null) &&
+              draft.preferences.validate() == null));
+  bool get sensitive => choice(ConsentType.sensitive);
+  bool get canVerify => _validDraft && canContinueChoices;
+  bool get canContinueChoices =>
+      retrySeconds == 0 &&
       documents.length == ConsentType.values.length &&
       _documentsAvailable &&
       !loadingDocuments &&
-      ConsentType.values.every(choice);
+      choice(ConsentType.terms) &&
+      choice(ConsentType.privacy);
 
   void _notify() {
     if (!_disposed) notifyListeners();
@@ -89,8 +94,9 @@ class RegistrationController extends ChangeNotifier {
     if (saving || _consentsSaved) return;
     if (documents.isNotEmpty || loadingDocuments) {
       _choices.clear();
+      draft.clearSensitive();
       _consentsSaved = false;
-      if (step == RegistrationStep.phone) step = RegistrationStep.consents;
+      step = RegistrationStep.consents;
       unawaited(loadDocuments());
     }
   }
@@ -99,15 +105,24 @@ class RegistrationController extends ChangeNotifier {
     if (saving) return;
     failure = null;
     switch (step) {
+      case RegistrationStep.consents:
+        if (!canContinueChoices) return;
+        step = _profileSaved
+            ? (sensitive && !_preferencesSaved
+                  ? RegistrationStep.preferences
+                  : RegistrationStep.phone)
+            : RegistrationStep.profile;
       case RegistrationStep.profile:
-        if (draft.profileError(DateTime.now()) != null) return;
-        step = RegistrationStep.preferences;
+        if (draft.profileError(DateTime.now()) != null ||
+            (sensitive && draft.profile.sex == null)) {
+          return;
+        }
+        step = sensitive
+            ? RegistrationStep.preferences
+            : RegistrationStep.phone;
       case RegistrationStep.preferences:
         if (!_validDraft) return;
-        step = RegistrationStep.consents;
-        if (documents.isEmpty && !loadingDocuments) unawaited(loadDocuments());
-      case RegistrationStep.consents:
-        if (canVerify) step = RegistrationStep.phone;
+        step = RegistrationStep.phone;
       case RegistrationStep.phone:
         return;
     }
@@ -115,8 +130,10 @@ class RegistrationController extends ChangeNotifier {
   }
 
   void back() {
-    if (saving || verified || step == RegistrationStep.profile) return;
-    step = RegistrationStep.values[step.index - 1];
+    if (saving || verified || step == RegistrationStep.consents) return;
+    step = step == RegistrationStep.phone && !sensitive
+        ? RegistrationStep.profile
+        : RegistrationStep.values[step.index - 1];
     failure = null;
     _notify();
   }
@@ -124,6 +141,8 @@ class RegistrationController extends ChangeNotifier {
   void setChoice(ConsentType type, bool value) {
     if (saving || loadingDocuments) return;
     _choices[type] = value;
+    if (!sensitive) draft.clearSensitive();
+    _consentsSaved = false;
     failure = null;
     _notify();
   }
@@ -146,6 +165,7 @@ class RegistrationController extends ChangeNotifier {
               old.sameDocument(next.firstWhere((d) => d.type == type)),
         ),
       );
+      if (!sensitive) draft.clearSensitive();
       documents = next;
       _documentsAvailable = true;
     } on ApiFailure catch (error) {
@@ -180,6 +200,7 @@ class RegistrationController extends ChangeNotifier {
         _consentsSaved = _profileStarted = _profileSaved = _preferencesSaved =
             false;
         _choices.clear();
+        draft.clearSensitive();
         _owner = owner;
         if (session.identity!.onboardingComplete) {
           existingAccount = true;
@@ -250,35 +271,74 @@ class RegistrationController extends ChangeNotifier {
 
   Future<void> _saveDraft() async {
     _checkOwner();
-    if (!canVerify) {
-      throw const ApiFailure(ApiFailureKind.validation);
-    }
-    if (!_consentsSaved) {
-      try {
-        await session.saveConsents({
-          for (final document in documents) document.type: true,
-        }, documents);
-      } on ApiFailure catch (error) {
-        _checkOwner();
-        if (error is ConsentReview || error.code == 'consent_result_unknown') {
-          if (error is ConsentReview) {
-            _choices.removeWhere((type, _) => error.affected.contains(type));
-          } else {
-            _choices.clear();
-          }
-          step = RegistrationStep.consents;
-          await loadDocuments();
-        }
+    try {
+      await _writeSteps();
+    } on ApiFailure catch (error) {
+      _checkOwner();
+      if (error is! ConsentReview &&
+          error.kind != ApiFailureKind.consentRequired &&
+          !const {
+            'legal_document_version_conflict',
+            'required_consent_missing',
+            'onboarding_incomplete',
+            'consent_result_unknown',
+          }.contains(error.code)) {
         rethrow;
       }
+      final choicesWereSaved = _consentsSaved;
+      step = RegistrationStep.consents;
+      _consentsSaved = false;
+      _documentsAvailable = false;
+      if (error is ConsentReview) {
+        _choices.removeWhere((type, _) => error.affected.contains(type));
+      }
+      if (error.code == 'consent_result_unknown') _choices.clear();
+      await session.synchronize();
+      _checkOwner();
+      final state = session.consents;
+      final unavailable =
+          session.phase == SessionPhase.unavailable || state == null;
+      if (unavailable) {
+        _choices.clear();
+        draft.clearSensitive();
+        _preferencesSaved = false;
+        throw session.failure ?? error;
+      }
+      if (choicesWereSaved) {
+        // A previously committed authorization can have been withdrawn.
+        _choices.removeWhere(
+          (type, value) => value && !state.forType(type).current,
+        );
+      }
+      await loadDocuments();
+      _checkOwner();
+      if (!_documentsAvailable || !sensitive) {
+        draft.clearSensitive();
+        _preferencesSaved = false;
+      }
+      throw failure ?? error;
+    }
+  }
+
+  Future<void> _writeSteps() async {
+    if (!canVerify) throw const ApiFailure(ApiFailureKind.validation);
+    if (!_consentsSaved) {
+      await session.saveConsents({
+        for (final document in documents)
+          if (choice(document.type))
+            document.type: true
+          else if (document.type.withdrawable &&
+              session.consents?.forType(document.type).granted == true)
+            document.type: false,
+      }, documents);
       _checkOwner();
       _consentsSaved = true;
     }
-    if (session.consents?.consents.every((consent) => consent.current) !=
+    if (session.consents?.consents.every((c) => !choice(c.type) || c.current) !=
         true) {
-      _consentsSaved = false;
       throw const ApiFailure(ApiFailureKind.consentRequired);
     }
+    if (!sensitive) draft.clearSensitive();
     final intended = draft.profile;
     if (!_profileSaved) {
       final current = await _profiles.profile(_scope);
@@ -294,13 +354,33 @@ class RegistrationController extends ChangeNotifier {
           current.sex == intended.sex &&
           current.bio == intended.bio?.trim();
       if (!matches) {
-        _profileStarted = true;
-        await _profiles.saveProfile(intended);
+        if (current != null) {
+          // A previous write may have succeeded before consent changed.
+          // Preserve the server-owned identity, including an erased sex.
+          if (current.firstname != intended.firstname.trim() ||
+              current.birthdate != intended.birthdate) {
+            existingAccount = true;
+            return;
+          }
+          if (sensitive &&
+              current.sexLocked == false &&
+              current.sex == null &&
+              intended.sex != null) {
+            await _profiles.setInitialSex(intended.sex!);
+            _checkOwner();
+          }
+          if (current.bio != intended.bio?.trim()) {
+            await _profiles.saveBiography(intended.bio);
+          }
+        } else {
+          _profileStarted = true;
+          await _profiles.saveProfile(intended);
+        }
       }
       _checkOwner();
       _profileSaved = true;
     }
-    if (!_preferencesSaved) {
+    if (sensitive && !_preferencesSaved) {
       final current = await _profiles.preferences(_scope);
       _checkOwner();
       final intended = draft.preferences;

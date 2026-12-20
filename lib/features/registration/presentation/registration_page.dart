@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/l10n/app_strings.dart';
@@ -31,10 +33,19 @@ class RegistrationPage extends StatefulWidget {
 }
 
 class _RegistrationPageState extends State<RegistrationPage> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.controller.documents.isEmpty &&
+        !widget.controller.loadingDocuments) {
+      unawaited(widget.controller.loadDocuments());
+    }
+  }
+
   Future<void> _back() async {
     final controller = widget.controller;
     if (controller.saving) return;
-    if (!controller.verified && controller.step != RegistrationStep.profile) {
+    if (!controller.verified && controller.step != RegistrationStep.consents) {
       controller.back();
       return;
     }
@@ -145,11 +156,14 @@ class _RegistrationPageState extends State<RegistrationPage> {
       final strings = AppStrings.of(context);
       final copy = strings.messages;
       final labels = [
-        copy.registrationProfileStep,
-        copy.registrationPreferencesStep,
         copy.registrationConsentsStep,
+        copy.registrationProfileStep,
+        if (controller.sensitive) copy.registrationPreferencesStep,
         copy.registrationPhoneStep,
       ];
+      final index = controller.step == RegistrationStep.phone
+          ? labels.length - 1
+          : controller.step.index;
       return PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) async {
@@ -182,39 +196,35 @@ class _RegistrationPageState extends State<RegistrationPage> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            copy.registrationStep(
-                              controller.step.index + 1,
-                              labels[controller.step.index],
-                            ),
+                            copy.registrationStep(index + 1, labels[index]),
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                           const SizedBox(height: HistaeTokens.textSpacing),
                           LinearProgressIndicator(
-                            value: (controller.step.index + 1) / labels.length,
-                            semanticsLabel: labels[controller.step.index],
+                            value: (index + 1) / labels.length,
+                            semanticsLabel: labels[index],
                           ),
                         ],
                       ),
                     ),
                     Expanded(
-                      child: IndexedStack(
-                        index: controller.step.index,
-                        children: [
-                          RegistrationProfileStep(
-                            draft: controller.draft,
-                            onContinue: _continue,
-                          ),
+                      child: switch (controller.step) {
+                        RegistrationStep.consents => RegistrationConsentsStep(
+                          controller: controller,
+                          onContinue: _continue,
+                        ),
+                        RegistrationStep.profile => RegistrationProfileStep(
+                          draft: controller.draft,
+                          sensitive: controller.sensitive,
+                          onContinue: _continue,
+                        ),
+                        RegistrationStep.preferences =>
                           RegistrationPreferencesStep(
                             draft: controller.draft,
                             onContinue: _continue,
                           ),
-                          RegistrationConsentsStep(
-                            controller: controller,
-                            onContinue: _continue,
-                          ),
-                          _phone(),
-                        ],
-                      ),
+                        RegistrationStep.phone => _phone(),
+                      },
                     ),
                   ],
                 ),
