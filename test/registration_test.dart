@@ -19,7 +19,10 @@ import 'support/profile_fixture.dart';
 import 'support/registration_fixture.dart';
 import 'support/session_scope_fixture.dart';
 
-Future<RegistrationController> prepared(RegistrationFixture fixture) async {
+Future<RegistrationController> prepared(
+  RegistrationFixture fixture, {
+  bool selectOptional = true,
+}) async {
   final session = testSession(fixture.handle);
   final controller = RegistrationController(session);
   addTearDown(() {
@@ -28,7 +31,7 @@ Future<RegistrationController> prepared(RegistrationFixture fixture) async {
   });
   await controller.loadDocuments();
   for (final type in ConsentType.values) {
-    controller.setChoice(type, true);
+    if (selectOptional || !type.withdrawable) controller.setChoice(type, true);
   }
   enterProfile(controller);
   return controller;
@@ -194,6 +197,35 @@ void main() {
       expect(fixture.writes, isEmpty);
     },
   );
+
+  test('failed identity reads cannot turn a retry into a sign-up', () async {
+    final fixture = RegistrationFixture()
+      ..complete = true
+      ..identityUnavailable = true
+      ..profile = ownerJson();
+    final controller = await prepared(fixture);
+    await controller.authenticate(testTokens);
+    expect(controller.verified, isTrue);
+    await controller.retrySave();
+    expect(controller.failure, isNotNull);
+    expect(fixture.writes, isEmpty);
+    fixture.identityUnavailable = false;
+    await controller.retrySave();
+    expect(controller.existingAccount, isTrue);
+    expect(fixture.writes, isEmpty);
+  });
+
+  test('renewal does not revoke untouched optional consents', () async {
+    final fixture = RegistrationFixture()..profile = ownerJson();
+    fixture.grants[ConsentType.sensitive] = true;
+    fixture.grants[ConsentType.location] = true;
+    final controller = await prepared(fixture, selectOptional: false);
+    await controller.authenticate(testTokens);
+    expect(controller.existingAccount, isTrue);
+    expect(fixture.grants[ConsentType.sensitive], isTrue);
+    expect(fixture.grants[ConsentType.location], isTrue);
+    expect(fixture.writes.single.url.path, '/api/users/me/consents');
+  });
 
   test('a profile from an older onboarding is preserved after required documents are renewed', () async {
     final fixture = RegistrationFixture()..profile = ownerJson();

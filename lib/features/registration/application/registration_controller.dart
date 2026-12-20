@@ -195,38 +195,39 @@ class RegistrationController extends ChangeNotifier {
       await session.establish(tokens);
       if (_disposed) return;
       verified = session.hasSession;
-      final owner = session.identity?.userId;
-      if (_owner != null && owner != null && _owner != owner) {
-        _consentsSaved = _profileStarted = _profileSaved = _preferencesSaved =
-            false;
-        _choices.clear();
-        draft.clearSensitive();
-        _owner = owner;
-        if (session.identity!.onboardingComplete) {
-          existingAccount = true;
-          return;
-        }
-        step = RegistrationStep.consents;
-        await loadDocuments();
-        throw ConsentReview(ConsentType.values);
-      }
-      if (owner != null) _owner = owner;
-      if (!verified || owner == null) {
-        throw session.failure ??
-            const ApiFailure(ApiFailureKind.unauthenticated);
-      }
-      // Registering with an existing number must never replace its profile.
-      if (session.identity!.onboardingComplete) {
-        existingAccount = true;
-      } else {
-        await _saveDraft();
-      }
+      await _startVerifiedRegistration();
     } on ApiFailure catch (error) {
       if (!_disposed) _fail(error);
     } finally {
       saving = false;
       _notify();
     }
+  }
+
+  Future<void> _startVerifiedRegistration() async {
+    if (_disposed) return;
+    final identity = session.identity;
+    if (!session.hasSession || identity == null) {
+      throw session.failure ?? const ApiFailure(ApiFailureKind.unauthenticated);
+    }
+    final changedOwner = _owner != null && _owner != identity.userId;
+    _owner = identity.userId;
+    if (changedOwner) {
+      _consentsSaved = _profileStarted = _profileSaved = _preferencesSaved =
+          false;
+      _choices.clear();
+      draft.clearSensitive();
+    }
+    if (identity.onboardingComplete) {
+      existingAccount = true;
+      return;
+    }
+    if (changedOwner) {
+      step = RegistrationStep.consents;
+      await loadDocuments();
+      throw ConsentReview(ConsentType.values);
+    }
+    await _saveDraft();
   }
 
   Future<void> retrySave() async {
@@ -251,8 +252,12 @@ class RegistrationController extends ChangeNotifier {
       if (session.phase == SessionPhase.unavailable) {
         await session.synchronize();
       }
-      _owner ??= session.identity?.userId;
-      await _saveDraft();
+      // A failed first sync can leave a session without an identified owner.
+      if (_owner == null) {
+        await _startVerifiedRegistration();
+      } else {
+        await _saveDraft();
+      }
     } on ApiFailure catch (error) {
       if (!_disposed) _fail(error);
     } finally {
@@ -263,6 +268,7 @@ class RegistrationController extends ChangeNotifier {
 
   void _checkOwner() {
     if (_disposed ||
+        _owner == null ||
         !session.hasSession ||
         session.identity?.userId != _owner) {
       throw const ApiFailure(ApiFailureKind.cancelled);
@@ -327,7 +333,10 @@ class RegistrationController extends ChangeNotifier {
         for (final document in documents)
           if (choice(document.type))
             document.type: true
-          else if (document.type.withdrawable &&
+          // Never turn an untouched registration checkbox into a withdrawal
+          // when an existing account needs to renew its mandatory documents.
+          else if (_choices[document.type] == false &&
+              document.type.withdrawable &&
               session.consents?.forType(document.type).granted == true)
             document.type: false,
       }, documents);

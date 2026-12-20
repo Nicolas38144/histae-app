@@ -11,6 +11,7 @@ class RegistrationFixture {
   final grants = <ConsentType, bool>{};
   String version = 'v1';
   bool complete = false;
+  bool identityUnavailable = false;
   bool conflictOnSubmit = false;
   bool losePreferencesResponse = false;
   bool omitSensitiveGrant = false;
@@ -22,6 +23,9 @@ class RegistrationFixture {
 
   Future<http.Response> handle(http.Request request) async {
     requests.add(request);
+    if (request.url.path == '/api/auth/me' && identityUnavailable) {
+      return apiError(503, 'temporarily_unavailable');
+    }
     switch (request.url.path) {
       case '/api/legal/documents':
         return jsonResponse({
