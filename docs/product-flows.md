@@ -5,11 +5,12 @@ where those flows live in the code.
 
 ## Registration and consent
 
-New users first read the four legal documents and decide each choice. Terms and the privacy
-notice are required. Sensitive data and location are independent optional choices. The profile
-and discovery preferences are collected afterwards. The app only asks for sex and preferences
-when the sensitive-data choice is positive, and keeps this draft in memory. Returning users go straight
-to phone verification. Both flows show the same code-send response to protect account membership.
+New users prepare their profile and discovery preferences in memory, review the four legal
+documents, then enter their phone number and SMS code. Terms and the privacy notice are
+required. Sensitive data and location are independent optional choices. Users can leave sex
+and partner preferences unspecified. Without sensitive-data consent, the app discards those
+draft fields before requesting a code. Returning users go straight to phone verification.
+Both flows show the same code-send response to protect account membership.
 
 After verification, the app rereads the legal documents before submitting choices and creating the
 profile and preferences. It preserves an existing account. An interrupted save can resume after checking

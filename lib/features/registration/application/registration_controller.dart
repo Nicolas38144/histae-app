@@ -14,7 +14,7 @@ import '../../consents/domain/consent_state.dart';
 import '../../profile/data/profile_repository.dart';
 import 'registration_draft.dart';
 
-enum RegistrationStep { consents, profile, preferences, phone }
+enum RegistrationStep { profile, preferences, consents, phone }
 
 /// Coordinates the draft and authenticated writes; widgets never call the API.
 class RegistrationController extends ChangeNotifier {
@@ -28,7 +28,7 @@ class RegistrationController extends ChangeNotifier {
   final ProfileRepository _profiles;
   final LegalRepository _legal;
   final draft = RegistrationDraft();
-  RegistrationStep step = RegistrationStep.consents;
+  RegistrationStep step = RegistrationStep.profile;
   List<PublicConsent> documents = const [];
   final _choices = <ConsentType, bool>{};
   ApiFailure? failure;
@@ -69,12 +69,10 @@ class RegistrationController extends ChangeNotifier {
   bool choice(ConsentType type) => _choices[type] ?? false;
   bool get _validDraft =>
       draft.profileError(DateTime.now()) == null &&
-      (!sensitive ||
-          ((_profileSaved || draft.profile.sex != null) &&
-              draft.preferences.validate() == null));
-  bool get sensitive => choice(ConsentType.sensitive);
-  bool get canVerify => _validDraft && canContinueChoices;
-  bool get canContinueChoices =>
+      (!draft.hasPreferences || draft.preferences.validate() == null);
+  bool get _sensitive => choice(ConsentType.sensitive);
+  bool get canVerify =>
+      _validDraft &&
       retrySeconds == 0 &&
       documents.length == ConsentType.values.length &&
       _documentsAvailable &&
@@ -92,56 +90,64 @@ class RegistrationController extends ChangeNotifier {
     // A submitted intent keeps its displayed documents. saveConsents performs
     // the authoritative comparison before writing, including language changes.
     if (saving || _consentsSaved) return;
-    if (documents.isNotEmpty || loadingDocuments) {
-      _choices.clear();
+    _choices.clear();
+    _documentsAvailable = false;
+    documents = const [];
+    if (step == RegistrationStep.phone || step == RegistrationStep.consents) {
       draft.clearSensitive();
-      _consentsSaved = false;
       step = RegistrationStep.consents;
       unawaited(loadDocuments());
+    } else if (loadingDocuments) {
+      _scope.cancel();
+      loadingDocuments = false;
     }
   }
 
-  void next() {
+  Future<void> next() async {
     if (saving) return;
-    failure = null;
     switch (step) {
-      case RegistrationStep.consents:
-        if (!canContinueChoices) return;
-        step = _profileSaved
-            ? (sensitive && !_preferencesSaved
-                  ? RegistrationStep.preferences
-                  : RegistrationStep.phone)
-            : RegistrationStep.profile;
       case RegistrationStep.profile:
-        if (draft.profileError(DateTime.now()) != null ||
-            (sensitive && draft.profile.sex == null)) {
-          return;
-        }
-        step = sensitive
-            ? RegistrationStep.preferences
-            : RegistrationStep.phone;
+        if (draft.profileError(DateTime.now()) != null) return;
+        step = RegistrationStep.preferences;
       case RegistrationStep.preferences:
         if (!_validDraft) return;
+        step = RegistrationStep.consents;
+        if (!_documentsAvailable && !loadingDocuments && retrySeconds == 0) {
+          await loadDocuments();
+          return;
+        }
+      case RegistrationStep.consents:
+        if (!canVerify) return;
+        if (!_sensitive) draft.clearSensitive();
         step = RegistrationStep.phone;
+        failure = null;
       case RegistrationStep.phone:
         return;
     }
     _notify();
   }
 
+  // A renewed consent review may require re-entering discarded draft fields.
+  // Never edit identity once a profile write may have reached the server.
+  bool get canGoBack =>
+      !saving &&
+      step != RegistrationStep.profile &&
+      (!verified ||
+          (step != RegistrationStep.phone &&
+              !_profileStarted &&
+              !_profileSaved));
+
   void back() {
-    if (saving || verified || step == RegistrationStep.consents) return;
-    step = step == RegistrationStep.phone && !sensitive
-        ? RegistrationStep.profile
-        : RegistrationStep.values[step.index - 1];
-    failure = null;
+    if (!canGoBack) return;
+    step = RegistrationStep.values[step.index - 1];
+    if (step == RegistrationStep.consents) failure = null;
     _notify();
   }
 
   void setChoice(ConsentType type, bool value) {
-    if (saving || loadingDocuments) return;
+    if (saving || loadingDocuments || !_documentsAvailable) return;
     _choices[type] = value;
-    if (!sensitive) draft.clearSensitive();
+    if (type == ConsentType.sensitive && !value) draft.clearSensitive();
     _consentsSaved = false;
     failure = null;
     _notify();
@@ -158,6 +164,7 @@ class RegistrationController extends ChangeNotifier {
     try {
       final next = await _legal.loadCatalog(scope);
       if (_disposed || scope.isCancelled) return;
+      final hadSensitiveConsent = _sensitive;
       _choices.removeWhere(
         (type, _) => !documents.any(
           (old) =>
@@ -165,7 +172,7 @@ class RegistrationController extends ChangeNotifier {
               old.sameDocument(next.firstWhere((d) => d.type == type)),
         ),
       );
-      if (!sensitive) draft.clearSensitive();
+      if (hadSensitiveConsent && !_sensitive) draft.clearSensitive();
       documents = next;
       _documentsAvailable = true;
     } on ApiFailure catch (error) {
@@ -180,7 +187,7 @@ class RegistrationController extends ChangeNotifier {
 
   Future<void> authenticate(TokenPair tokens) async {
     if (session.hasSession) return;
-    if (_disposed || saving || !canVerify) {
+    if (_disposed || saving || step != RegistrationStep.phone || !canVerify) {
       try {
         await session.repository.logout(tokens);
       } on ApiFailure catch (error) {
@@ -234,6 +241,7 @@ class RegistrationController extends ChangeNotifier {
     if (_disposed ||
         saving ||
         !verified ||
+        step != RegistrationStep.phone ||
         existingAccount ||
         !canVerify ||
         retrySeconds > 0) {
@@ -318,7 +326,7 @@ class RegistrationController extends ChangeNotifier {
       }
       await loadDocuments();
       _checkOwner();
-      if (!_documentsAvailable || !sensitive) {
+      if (!_documentsAvailable || !_sensitive) {
         draft.clearSensitive();
         _preferencesSaved = false;
       }
@@ -347,7 +355,7 @@ class RegistrationController extends ChangeNotifier {
         true) {
       throw const ApiFailure(ApiFailureKind.consentRequired);
     }
-    if (!sensitive) draft.clearSensitive();
+    if (!_sensitive) draft.clearSensitive();
     final intended = draft.profile;
     if (!_profileSaved) {
       final current = await _profiles.profile(_scope);
@@ -371,7 +379,7 @@ class RegistrationController extends ChangeNotifier {
             existingAccount = true;
             return;
           }
-          if (sensitive &&
+          if (_sensitive &&
               current.sexLocked == false &&
               current.sex == null &&
               intended.sex != null) {
@@ -389,7 +397,7 @@ class RegistrationController extends ChangeNotifier {
       _checkOwner();
       _profileSaved = true;
     }
-    if (sensitive && !_preferencesSaved) {
+    if (_sensitive && draft.hasPreferences && !_preferencesSaved) {
       final current = await _profiles.preferences(_scope);
       _checkOwner();
       final intended = draft.preferences;

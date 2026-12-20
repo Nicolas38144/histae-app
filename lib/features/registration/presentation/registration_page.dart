@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../../core/l10n/app_strings.dart';
@@ -33,19 +31,10 @@ class RegistrationPage extends StatefulWidget {
 }
 
 class _RegistrationPageState extends State<RegistrationPage> {
-  @override
-  void initState() {
-    super.initState();
-    if (widget.controller.documents.isEmpty &&
-        !widget.controller.loadingDocuments) {
-      unawaited(widget.controller.loadDocuments());
-    }
-  }
-
   Future<void> _back() async {
     final controller = widget.controller;
     if (controller.saving) return;
-    if (!controller.verified && controller.step != RegistrationStep.consents) {
+    if (controller.canGoBack) {
       controller.back();
       return;
     }
@@ -72,7 +61,8 @@ class _RegistrationPageState extends State<RegistrationPage> {
   }
 
   Future<void> _continue() async {
-    widget.controller.next();
+    await widget.controller.next();
+    if (!mounted) return;
     if (widget.controller.step == RegistrationStep.phone &&
         widget.controller.verified) {
       await _retry();
@@ -155,15 +145,13 @@ class _RegistrationPageState extends State<RegistrationPage> {
       final controller = widget.controller;
       final strings = AppStrings.of(context);
       final copy = strings.messages;
-      final labels = [
-        copy.registrationConsentsStep,
-        copy.registrationProfileStep,
-        if (controller.sensitive) copy.registrationPreferencesStep,
-        copy.registrationPhoneStep,
-      ];
-      final index = controller.step == RegistrationStep.phone
-          ? labels.length - 1
-          : controller.step.index;
+      final label = switch (controller.step) {
+        RegistrationStep.profile => copy.registrationProfileStep,
+        RegistrationStep.preferences => copy.registrationPreferencesStep,
+        RegistrationStep.consents => copy.registrationConsentsStep,
+        RegistrationStep.phone => copy.registrationPhoneStep,
+      };
+      final number = controller.step.index + 1;
       return PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) async {
@@ -196,26 +184,21 @@ class _RegistrationPageState extends State<RegistrationPage> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            copy.registrationStep(index + 1, labels[index]),
+                            copy.registrationStep(number, label),
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                           const SizedBox(height: HistaeTokens.textSpacing),
                           LinearProgressIndicator(
-                            value: (index + 1) / labels.length,
-                            semanticsLabel: labels[index],
+                            value: number / RegistrationStep.values.length,
+                            semanticsLabel: label,
                           ),
                         ],
                       ),
                     ),
                     Expanded(
                       child: switch (controller.step) {
-                        RegistrationStep.consents => RegistrationConsentsStep(
-                          controller: controller,
-                          onContinue: _continue,
-                        ),
                         RegistrationStep.profile => RegistrationProfileStep(
                           draft: controller.draft,
-                          sensitive: controller.sensitive,
                           onContinue: _continue,
                         ),
                         RegistrationStep.preferences =>
@@ -223,6 +206,10 @@ class _RegistrationPageState extends State<RegistrationPage> {
                             draft: controller.draft,
                             onContinue: _continue,
                           ),
+                        RegistrationStep.consents => RegistrationConsentsStep(
+                          controller: controller,
+                          onContinue: _continue,
+                        ),
                         RegistrationStep.phone => _phone(),
                       },
                     ),

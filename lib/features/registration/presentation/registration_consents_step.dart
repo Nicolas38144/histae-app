@@ -69,10 +69,7 @@ class _RegistrationConsentsStepState extends State<RegistrationConsentsStep> {
         const SizedBox(height: HistaeTokens.contentSpacing),
         HistaeButton(
           key: const Key('registration-next'),
-          onPressed:
-              !controller.loadingDocuments &&
-                  !controller.saving &&
-                  controller.canContinueChoices
+          onPressed: !controller.saving && controller.canVerify
               ? widget.onContinue
               : null,
           child: Text(strings.messages.registrationContinue),

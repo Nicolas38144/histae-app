@@ -28,18 +28,11 @@ class _RegistrationPreferencesStepState
   late int _min = widget.draft.preferences.minAge;
   late int _max = widget.draft.preferences.maxAge;
   late int _distance = widget.draft.preferences.distance;
-  late String? _looking = widget.draft.preferences.lookingFor.isEmpty
-      ? null
-      : widget.draft.preferences.lookingFor;
+  late String _looking = widget.draft.preferences.lookingFor;
   ClientMessage? _error;
 
   void _changed() {
-    widget.draft.preferences = Preferences(
-      _min,
-      _max,
-      _distance,
-      _looking ?? '',
-    );
+    widget.draft.preferences = Preferences(_min, _max, _distance, _looking);
     _error = null;
   }
 
@@ -59,7 +52,6 @@ class _RegistrationPreferencesStepState
             child: DropdownButtonFormField<String>(
               key: const Key('registration-looking-for'),
               initialValue: _looking,
-              hint: Text(copy.preferencesChoose),
               isExpanded: true,
               isDense: false,
               itemHeight: null,
@@ -76,16 +68,16 @@ class _RegistrationPreferencesStepState
                 disabledBorder: InputBorder.none,
                 contentPadding: EdgeInsets.zero,
               ),
-              items: ProfileStrings(strings).lookingFor.entries
-                  .map(
-                    (entry) => DropdownMenuItem(
-                      value: entry.key,
-                      child: Text(entry.value),
-                    ),
-                  )
-                  .toList(),
+              items: [
+                DropdownMenuItem(
+                  value: '',
+                  child: Text(copy.profileStringsNotProvided),
+                ),
+                for (final entry in ProfileStrings(strings).lookingFor.entries)
+                  DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+              ],
               onChanged: (value) => setState(() {
-                _looking = value;
+                _looking = value ?? '';
                 _changed();
               }),
             ),
@@ -98,10 +90,12 @@ class _RegistrationPreferencesStepState
           value: _min,
           minimum: 18,
           maximum: _max,
-          onChanged: (value) => setState(() {
-            _min = value;
-            _changed();
-          }),
+          onChanged: _looking.isEmpty
+              ? null
+              : (value) => setState(() {
+                  _min = value;
+                  _changed();
+                }),
         ),
         PreferenceSlider(
           key: const Key('registration-max-age'),
@@ -110,10 +104,12 @@ class _RegistrationPreferencesStepState
           value: _max,
           minimum: _min,
           maximum: 99,
-          onChanged: (value) => setState(() {
-            _max = value;
-            _changed();
-          }),
+          onChanged: _looking.isEmpty
+              ? null
+              : (value) => setState(() {
+                  _max = value;
+                  _changed();
+                }),
         ),
         PreferenceSlider(
           key: const Key('registration-distance'),
@@ -122,10 +118,12 @@ class _RegistrationPreferencesStepState
           value: _distance,
           minimum: 1,
           maximum: 500,
-          onChanged: (value) => setState(() {
-            _distance = value;
-            _changed();
-          }),
+          onChanged: _looking.isEmpty
+              ? null
+              : (value) => setState(() {
+                  _distance = value;
+                  _changed();
+                }),
         ),
         const SizedBox(height: HistaeTokens.contentSpacing),
         Text(copy.registrationSensitiveDraft),
@@ -139,7 +137,7 @@ class _RegistrationPreferencesStepState
         const SizedBox(height: HistaeTokens.contentSpacing),
         HistaeButton(
           key: const Key('registration-next'),
-          onPressed: _looking == null ? null : _continue,
+          onPressed: _continue,
           child: Text(copy.registrationContinue),
         ),
       ],
@@ -147,7 +145,9 @@ class _RegistrationPreferencesStepState
   }
 
   void _continue() {
-    final error = widget.draft.preferences.validate();
+    final error = widget.draft.hasPreferences
+        ? widget.draft.preferences.validate()
+        : null;
     if (error != null) {
       setState(() => _error = error);
       return;

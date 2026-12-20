@@ -6,6 +6,8 @@ class RegistrationDraft {
   ProfileDraft profile = const ProfileDraft('', '', null, null);
   Preferences preferences = const Preferences(18, 50, 50, '');
 
+  bool get hasPreferences => preferences.lookingFor.isNotEmpty;
+
   ClientMessage? profileError(DateTime now) => profile.validate(now);
 
   void clearSensitive() {
