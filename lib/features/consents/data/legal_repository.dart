@@ -8,12 +8,19 @@ import '../../../core/network/json_fields.dart';
 import '../../auth/domain/authenticated_session.dart';
 import '../domain/consent_state.dart';
 
-/// Pin the exact edition and language shown in the consent form. The reference
-/// digest comes from that form, independently of the response being displayed.
-class LegalContent {
-  const LegalContent(this.session);
+class LegalRepository {
+  const LegalRepository(this.session);
   final SessionApi session;
 
+  Future<List<PublicConsent>> loadCatalog(RequestCancellation scope) async {
+    final response = jsonObject(
+      await session.publicJson('/api/legal/documents', cancellation: scope),
+    );
+    return PublicConsent.parseCatalog(response['documents']);
+  }
+
+  /// Pin the exact edition and language shown in the consent form. The reference
+  /// digest comes from that form, independently of the response being displayed.
   Future<String> read(PublicConsent consent, RequestCancellation scope) async {
     final result = await session.publicJson(
       '/api/public/legal',

@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/core/network/api_client.dart';
 import 'package:histae_app/core/network/api_failure.dart';
 import 'package:histae_app/features/auth/domain/authenticated_session.dart';
-import 'package:histae_app/features/consents/data/legal_content.dart';
+import 'package:histae_app/features/consents/data/legal_repository.dart';
 import 'package:histae_app/features/consents/domain/consent_state.dart';
 import 'package:histae_app/features/consents/presentation/legal_reader.dart';
 
@@ -53,11 +53,33 @@ void main() {
     'markdown': text,
     'sha256': hash,
   };
+  test('public documents never grant consent and require secure links', () {
+    final items = [
+      for (final type in ConsentType.values)
+        {
+          'consent_type': type.wireName,
+          'granted': true,
+          'document_version': 'v1',
+          'document_confirmed': true,
+          'required_document_version': 'v1',
+          'document_url': 'https://www.histae.com/fr/legal/${type.slug}/',
+          'document_language': 'fr',
+        },
+    ];
+    for (final document in PublicConsent.parseCatalog(items)) {
+      expect(document.granted, isFalse);
+      expect(document.documentConfirmed, isFalse);
+      expect(document.documentVersion, isNull);
+    }
+    items.first['document_url'] = 'http://example.org';
+    expect(() => PublicConsent.parseCatalog(items), throwsA(isA<ApiFailure>()));
+  });
+
   test('legal reader binds the exact Markdown to the displayed consent', () {
-    expect(LegalContent.verify(consent, result), text);
+    expect(LegalRepository.verify(consent, result), text);
     for (final key in result.keys) {
       expect(
-        () => LegalContent.verify(consent, {...result, key: 'wrong'}),
+        () => LegalRepository.verify(consent, {...result, key: 'wrong'}),
         throwsA(isA<ApiFailure>()),
       );
     }

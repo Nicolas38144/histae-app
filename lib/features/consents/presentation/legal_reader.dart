@@ -4,8 +4,8 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/network/api_client.dart';
 import '../../auth/domain/authenticated_session.dart';
-import '../data/legal_content.dart';
 import '../data/legal_document_opener.dart';
+import '../data/legal_repository.dart';
 import '../domain/consent_state.dart';
 import 'consent_strings.dart';
 
@@ -28,7 +28,7 @@ Future<bool> readLegalDocument(
   await Navigator.of(context).push<void>(
     MaterialPageRoute(
       builder: (_) =>
-          _LegalReader(document: consent, repository: LegalContent(session)),
+          _LegalReader(document: consent, repository: LegalRepository(session)),
     ),
   );
   return true;
@@ -37,7 +37,7 @@ Future<bool> readLegalDocument(
 class _LegalReader extends StatefulWidget {
   const _LegalReader({required this.document, required this.repository});
   final PublicConsent document;
-  final LegalContent repository;
+  final LegalRepository repository;
   @override
   State<_LegalReader> createState() => _LegalReaderState();
 }

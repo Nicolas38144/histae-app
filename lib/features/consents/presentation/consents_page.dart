@@ -13,9 +13,6 @@ import 'consent_control.dart';
 import 'consent_strings.dart';
 import 'legal_reader.dart';
 
-export '../data/legal_document_opener.dart'
-    show DocumentOpener, openLegalDocument;
-
 class ConsentsPage extends StatefulWidget {
   const ConsentsPage({
     super.key,

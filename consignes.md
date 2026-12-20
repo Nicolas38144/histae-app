@@ -119,7 +119,7 @@ Parmi les fichiers à examiner en priorité :
 - lib/features/auth/domain/authenticated_session.dart
 - lib/features/consents/domain/consent_state.dart
 - lib/features/consents/presentation/consents_page.dart
-- lib/features/registration/data/registration_legal_repository.dart
+- lib/features/consents/data/legal_repository.dart
 - lib/features/registration/application/registration_controller.dart
 - lib/features/privacy/data/privacy_repository.dart
 - lib/features/privacy/application/privacy_controller.dart

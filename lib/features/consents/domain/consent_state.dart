@@ -24,7 +24,7 @@ enum ConsentType {
 }
 
 /// A document's calendar date carries no account timestamp or timezone.
-DateTime? parseDocumentDate(Object? value) {
+DateTime? _parseDocumentDate(Object? value) {
   if (value == null) return null;
   if (value is! String || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) {
     invalidResponse();
@@ -51,36 +51,71 @@ class PublicConsent {
     this.documentDate,
   });
 
-  factory PublicConsent.fromJson(Object? value) {
-    final json = jsonObject(value);
-    final version = json['document_version'];
-    final updated = json['updated_at'];
-    if ((version != null && version is! String) ||
-        (updated != null &&
-            (updated is! String || DateTime.tryParse(updated) == null))) {
-      throw const ApiFailure(ApiFailureKind.invalidResponse);
+  factory PublicConsent.fromJson(Object? value) =>
+      PublicConsent._parse(jsonObject(value), isCatalog: false);
+
+  /// No account decisions can be inferred from a public catalogue.
+  factory PublicConsent._parse(
+    Map<String, dynamic> json, {
+    required bool isCatalog,
+  }) {
+    final version = isCatalog ? null : optionalText(json, 'document_version');
+    final updated = isCatalog ? null : optionalText(json, 'updated_at');
+    final accepted = isCatalog ? null : json['accepted_document_language'];
+    if (updated != null && DateTime.tryParse(updated) == null) {
+      invalidResponse();
     }
+    final url = jsonString(json, 'document_url');
+    final uri = Uri.tryParse(url);
+    if (isCatalog &&
+        (uri == null ||
+            uri.scheme != 'https' ||
+            uri.host.isEmpty ||
+            uri.userInfo.isNotEmpty)) {
+      invalidResponse();
+    }
+    final type = ConsentType.parse(jsonString(json, 'consent_type'));
+    final requiredVersion = jsonString(json, 'required_document_version');
     return PublicConsent(
-      type: ConsentType.parse(jsonString(json, 'consent_type')),
-      granted: jsonField<bool>(json, 'granted'),
+      type: type,
+      granted: !isCatalog && jsonField<bool>(json, 'granted'),
       documentConfirmed:
+          !isCatalog &&
           json.containsKey('document_confirmed') &&
           jsonField<bool>(json, 'document_confirmed'),
-      documentVersion: version as String?,
-      requiredVersion: jsonString(json, 'required_document_version'),
-      documentUrl: jsonString(json, 'document_url'),
-      documentSha256: editionDigest(json),
-      updatedAt: updated as String?,
-      documentDate: parseDocumentDate(json['document_date']),
+      documentVersion: version,
+      requiredVersion: requiredVersion,
+      documentUrl: isCatalog ? uri.toString() : url,
+      documentSha256: _editionDigest(json, type, requiredVersion, uri),
+      updatedAt: updated,
+      documentDate: _parseDocumentDate(json['document_date']),
       documentLanguage:
-          ApiLanguage.tryParse(json['document_language']) ??
-          (throw const ApiFailure(ApiFailureKind.invalidResponse)),
-      acceptedDocumentLanguage: json['accepted_document_language'] == null
+          ApiLanguage.tryParse(json['document_language']) ?? invalidResponse(),
+      acceptedDocumentLanguage: accepted == null
           ? null
-          : ApiLanguage.tryParse(json['accepted_document_language']) ??
-                (throw const ApiFailure(ApiFailureKind.invalidResponse)),
+          : ApiLanguage.tryParse(accepted) ?? invalidResponse(),
     );
   }
+
+  static List<PublicConsent> parseCatalog(Object? value) => _parseAll(
+    value,
+    (item) => PublicConsent._parse(jsonObject(item), isCatalog: true),
+  );
+
+  static List<PublicConsent> _parseAll(
+    Object? value,
+    PublicConsent Function(Object?) parse,
+  ) {
+    if (value is! List<dynamic> || value.length != ConsentType.values.length) {
+      invalidResponse();
+    }
+    final documents = value.map(parse).toList(growable: false);
+    if (documents.map((doc) => doc.type).toSet().length != documents.length) {
+      invalidResponse();
+    }
+    return List.unmodifiable(documents);
+  }
+
   final ConsentType type;
   final bool granted, documentConfirmed;
   final String? documentVersion;
@@ -88,11 +123,14 @@ class PublicConsent {
   final String documentUrl;
   final String? documentSha256;
 
-  static String? editionDigest(Map<String, dynamic> json) {
+  static String? _editionDigest(
+    Map<String, dynamic> json,
+    ConsentType type,
+    String version,
+    Uri? uri,
+  ) {
     final digest = json['document_sha256'];
-    final version = jsonString(json, 'required_document_version');
     if (digest == null && !version.startsWith('ed-')) return null;
-    final uri = Uri.tryParse(jsonString(json, 'document_url'));
     if (digest is! String ||
         !RegExp(r'^[a-f0-9]{64}$').hasMatch(digest) ||
         !RegExp(r'^ed-[a-f0-9]{40}$').hasMatch(version) ||
@@ -105,7 +143,7 @@ class PublicConsent {
         uri.userInfo.isNotEmpty) {
       invalidResponse();
     }
-    final slug = ConsentType.parse(jsonString(json, 'consent_type')).slug;
+    final slug = type.slug;
     if (uri.path != '/${json["document_language"]}/legal/$slug/$version/') {
       invalidResponse();
     }
@@ -140,14 +178,10 @@ class ConsentState {
 
   factory ConsentState.fromJson(Object? value) {
     final json = jsonObject(value);
-    final consents = jsonField<List<dynamic>>(
-      json,
-      'consents',
-    ).map(PublicConsent.fromJson).toList(growable: false);
-    if (consents.length != ConsentType.values.length ||
-        consents.map((c) => c.type).toSet().length != consents.length) {
-      throw const ApiFailure(ApiFailureKind.invalidResponse);
-    }
+    final consents = PublicConsent._parseAll(
+      json['consents'],
+      PublicConsent.fromJson,
+    );
     final actions = jsonField<List<dynamic>>(json, 'required_actions')
         .map((v) {
           if (v is! String) {

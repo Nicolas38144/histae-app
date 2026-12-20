@@ -9,9 +9,9 @@ import '../../../core/network/api_failure.dart';
 import '../../../core/network/retry_after.dart';
 import '../../auth/application/session_controller.dart';
 import '../../auth/domain/auth_models.dart';
+import '../../consents/data/legal_repository.dart';
 import '../../consents/domain/consent_state.dart';
 import '../../profile/data/profile_repository.dart';
-import '../data/registration_legal_repository.dart';
 import 'registration_draft.dart';
 
 enum RegistrationStep { consents, profile, preferences, phone }
@@ -20,13 +20,13 @@ enum RegistrationStep { consents, profile, preferences, phone }
 class RegistrationController extends ChangeNotifier {
   RegistrationController(this.session, {ProfileRepository? profiles})
     : _profiles = profiles ?? ProfileRepository(session),
-      _legal = RegistrationLegalRepository(session) {
+      _legal = LegalRepository(session) {
     _language = session.language;
     session.addListener(_sessionChanged);
   }
   final SessionController session;
   final ProfileRepository _profiles;
-  final RegistrationLegalRepository _legal;
+  final LegalRepository _legal;
   final draft = RegistrationDraft();
   RegistrationStep step = RegistrationStep.consents;
   List<PublicConsent> documents = const [];
@@ -156,7 +156,7 @@ class RegistrationController extends ChangeNotifier {
     failure = null;
     _notify();
     try {
-      final next = await _legal.load(scope);
+      final next = await _legal.loadCatalog(scope);
       if (_disposed || scope.isCancelled) return;
       _choices.removeWhere(
         (type, _) => !documents.any(
