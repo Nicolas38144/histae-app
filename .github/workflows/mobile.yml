@@ -1,43 +1,68 @@
+
 name: Mobile checks
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 35
+
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+
+      - name: Setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '25'
           problem-matcher: true
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
       - &flutter
+        name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: '3.50.3'
+          cache: true
+
       - &staging
         name: Configure a synthetic staging build
         run: |
           printf 'APP_ENV=staging\nAPI_BASE_URL=https://api.example.invalid\n' > .env
           flutter --version
           flutter pub get --enforce-lockfile
-      - run: dart format --output=none --set-exit-if-changed lib test tool
-      - run: flutter analyze --no-pub --fatal-infos --fatal-warnings
+
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed lib test tool
+
+      - name: Static analysis
+        run: flutter analyze --no-pub --fatal-infos --fatal-warnings
+
       - &preflight
         name: Validate packaged configuration
         run: >-
           flutter test --no-pub tool/check_release_config_test.dart
           --dart-define=EXPECTED_ENV=staging
           --dart-define=EXPECTED_API_ORIGIN=https://api.example.invalid
-      - run: flutter test --no-pub --coverage
-      - run: flutter build apk --debug --no-pub
+
+      - name: Run tests with coverage
+        run: flutter test --no-pub --coverage
+
+      - name: Build Android debug APK
+        run: flutter build apk --debug --no-pub
+
       - name: Save staging debug APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -46,6 +71,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 3
+
       - name: Save coverage even if the APK build failed
         if: ${{ !cancelled() && hashFiles('coverage/lcov.info') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -57,12 +83,19 @@ jobs:
   ios:
     runs-on: macos-26
     timeout-minutes: 45
+
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+
     steps:
       - *checkout
       - *flutter
-      - run: xcodebuild -version
+
+      - name: Check Xcode version
+        run: xcodebuild -version
+
       - *staging
       - *preflight
-      - run: flutter build ios --release --no-codesign --no-pub
+
+      - name: Build iOS release
+        run: flutter build ios --release --no-codesign --no-pub
