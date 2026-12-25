@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/core/l10n/generated/app_messages.dart';
 import 'package:histae_app/core/realtime/realtime_client.dart';
@@ -15,6 +14,7 @@ import 'package:histae_app/features/matches/presentation/matches_page.dart';
 import 'package:histae_app/features/matches/presentation/partner_page.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'support/auth_fixture.dart';
 import 'support/continuation_fixture.dart';

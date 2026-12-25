@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/core/l10n/api_language.dart';
 import 'package:histae_app/core/l10n/app_strings.dart';
@@ -8,6 +7,7 @@ import 'package:histae_app/features/consents/data/legal_document_opener.dart';
 import 'package:histae_app/features/consents/domain/consent_state.dart';
 import 'package:histae_app/features/consents/presentation/consent_control.dart';
 import 'package:histae_app/features/consents/presentation/consent_strings.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   test(

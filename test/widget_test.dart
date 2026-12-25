@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/app.dart';
 import 'package:histae_app/app/welcome_page.dart';
@@ -10,6 +9,7 @@ import 'package:histae_app/features/catalog/data/catalog_repository.dart';
 import 'package:histae_app/features/catalog/presentation/catalog_page.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'support/catalog_fixture.dart';
 

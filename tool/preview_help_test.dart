@@ -2,7 +2,6 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +12,7 @@ import 'package:histae_app/features/help/application/help_controller.dart';
 import 'package:histae_app/features/help/data/feed_guide_store.dart';
 import 'package:histae_app/features/help/presentation/help_page.dart';
 import 'package:histae_app/features/help/presentation/help_scope.dart';
+import 'package:material_ui/material_ui.dart';
 
 class _GuideStore implements FeedGuideStore {
   @override

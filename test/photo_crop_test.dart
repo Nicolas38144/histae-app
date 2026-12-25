@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/theme.dart';
 import 'package:histae_app/core/l10n/generated/app_messages.dart';
@@ -14,6 +13,7 @@ import 'package:histae_app/features/profile/domain/photo_crop.dart';
 import 'package:histae_app/features/profile/presentation/photo_crop_image.dart';
 import 'package:histae_app/features/profile/presentation/photo_crop_page.dart';
 import 'package:histae_app/features/profile/presentation/photo_page.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'support/auth_fixture.dart';
 import 'support/photo_crop_fixture.dart';

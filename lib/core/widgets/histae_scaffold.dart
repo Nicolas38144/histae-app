@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A solid route background using the app's theme surface.
 /// Scaffold retains keyboard avoidance, semantics and navigation behavior.

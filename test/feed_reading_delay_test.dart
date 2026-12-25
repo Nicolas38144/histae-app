@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/app.dart';
 import 'package:histae_app/features/discovery/data/discovery_models.dart';
 import 'package:histae_app/features/discovery/presentation/feed_profile_card.dart';
 import 'package:histae_app/features/discovery/presentation/feed_profile_transition.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'support/auth_fixture.dart';
 import 'support/continuation_fixture.dart';

@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/theme.dart';
 import 'package:histae_app/core/config/support_config.dart';
@@ -16,6 +15,7 @@ import 'package:histae_app/features/matches/presentation/match_preview_card.dart
 import 'package:histae_app/features/matches/presentation/matches_page.dart';
 import 'package:histae_app/features/profile/application/profile_controller.dart';
 import 'package:histae_app/features/profile/data/profile_repository.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'support/auth_fixture.dart';
 import 'support/continuation_fixture.dart';

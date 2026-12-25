@@ -1,7 +1,6 @@
 // Manual visual review with synthetic session, catalogue and payment gateway.
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/app.dart';
@@ -11,6 +10,7 @@ import 'package:histae_app/features/billing/data/billing_repository.dart';
 import 'package:histae_app/features/catalog/data/catalog_repository.dart';
 import 'package:histae_app/features/matches/presentation/matches_page.dart';
 import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../test/support/auth_fixture.dart';
 import '../test/support/billing_fixture.dart';

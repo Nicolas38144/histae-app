@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../billing/presentation/billing_scope.dart';
 import '../../billing/presentation/subscription_page.dart';

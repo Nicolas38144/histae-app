@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Slides the previous profile up and brings the next one in from below.
 class FeedProfileTransition extends StatelessWidget {

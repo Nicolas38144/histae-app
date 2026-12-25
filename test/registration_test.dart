@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/app.dart';
 import 'package:histae_app/core/l10n/api_language.dart';
@@ -13,6 +12,7 @@ import 'package:histae_app/features/registration/application/registration_contro
 import 'package:histae_app/features/registration/application/registration_draft.dart';
 import 'package:histae_app/features/registration/presentation/registration_page.dart';
 import 'package:histae_app/features/registration/presentation/registration_preferences_step.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'support/auth_fixture.dart';
 import 'support/profile_fixture.dart';

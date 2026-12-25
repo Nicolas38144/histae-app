@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/app.dart';
 import 'package:histae_app/app/theme.dart';
@@ -14,6 +13,7 @@ import 'package:histae_app/features/continuation/presentation/credits_page.dart'
 import 'package:histae_app/features/continuation/presentation/rewarded_video_scope.dart';
 import 'package:histae_app/features/matches/data/matches_repository.dart';
 import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
 
 import 'support/auth_fixture.dart';
 import 'support/continuation_fixture.dart';

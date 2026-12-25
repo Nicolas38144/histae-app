@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/core/network/api_client.dart';
@@ -10,6 +9,7 @@ import 'package:histae_app/features/auth/domain/authenticated_session.dart';
 import 'package:histae_app/features/consents/data/legal_repository.dart';
 import 'package:histae_app/features/consents/domain/consent_state.dart';
 import 'package:histae_app/features/consents/presentation/legal_reader.dart';
+import 'package:material_ui/material_ui.dart';
 
 class _PublicSession extends Fake implements SessionApi {
   _PublicSession(this.data);

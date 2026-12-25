@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/theme.dart';
 import 'package:histae_app/core/theme/histae_tokens.dart';
 import 'package:histae_app/features/profile/data/profile_models.dart';
 import 'package:histae_app/features/profile/presentation/biography_field.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets(

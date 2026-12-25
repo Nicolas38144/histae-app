@@ -3,7 +3,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +14,7 @@ import 'package:histae_app/features/profile/data/profile_repository.dart';
 import 'package:histae_app/features/profile/presentation/preferences_editor.dart';
 import 'package:histae_app/features/registration/application/registration_draft.dart';
 import 'package:histae_app/features/registration/presentation/registration_preferences_step.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../test/support/auth_fixture.dart';
 import '../test/support/profile_fixture.dart';

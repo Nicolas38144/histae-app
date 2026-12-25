@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/theme.dart';
 import 'package:histae_app/core/l10n/app_strings.dart';
@@ -8,6 +7,7 @@ import 'package:histae_app/core/l10n/generated/app_messages.dart';
 import 'package:histae_app/features/continuation/presentation/continuation_page.dart';
 import 'package:histae_app/features/continuation/presentation/credits_page.dart';
 import 'package:histae_app/features/matches/presentation/chat_page.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'support/continuation_scenario.dart';
 import 'support/matches_fixture.dart';

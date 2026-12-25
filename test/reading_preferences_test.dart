@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/app.dart';
 import 'package:histae_app/features/discovery/presentation/feed_profile_card.dart';
 import 'package:histae_app/features/reading/application/reading_controller.dart';
 import 'package:histae_app/features/reading/domain/reading_preferences.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'support/auth_fixture.dart';
 import 'support/discovery_fixture.dart';

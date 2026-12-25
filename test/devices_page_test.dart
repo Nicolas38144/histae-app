@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/theme.dart';
 import 'package:histae_app/core/l10n/generated/app_messages.dart';
@@ -7,6 +6,7 @@ import 'package:histae_app/features/notifications/data/device_repository.dart';
 import 'package:histae_app/features/notifications/data/notification_preferences.dart';
 import 'package:histae_app/features/notifications/presentation/devices_page.dart';
 import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
 
 import 'support/auth_fixture.dart';
 import 'support/notifications_fixture.dart';

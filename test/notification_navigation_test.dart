@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/app.dart';
 import 'package:histae_app/features/help/presentation/casework_page.dart';
@@ -11,6 +10,7 @@ import 'package:histae_app/features/notifications/data/push_vault.dart';
 import 'package:histae_app/features/privacy/application/privacy_controller.dart';
 import 'package:histae_app/features/privacy/presentation/privacy_detail_page.dart';
 import 'package:histae_app/features/privacy/presentation/privacy_notification_page.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'support/auth_fixture.dart';
 import 'support/matches_fixture.dart';

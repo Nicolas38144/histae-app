@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Brand values shared with histae-site/app/globals.css.
 abstract final class HistaeTokens {

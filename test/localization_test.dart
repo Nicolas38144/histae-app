@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/app.dart';
 import 'package:histae_app/core/l10n/app_strings.dart';
@@ -12,6 +11,7 @@ import 'package:histae_app/core/l10n/generated/app_messages.dart';
 import 'package:histae_app/core/l10n/language_picker.dart';
 import 'package:histae_app/core/l10n/locale_controller.dart';
 import 'package:histae_app/features/profile/presentation/identity_editor.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'support/auth_fixture.dart';
 import 'support/profile_fixture.dart';

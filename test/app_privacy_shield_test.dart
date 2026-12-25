@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/core/l10n/generated/app_messages.dart';
 import 'package:histae_app/core/widgets/app_privacy_shield.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   void resume(WidgetTester tester) {

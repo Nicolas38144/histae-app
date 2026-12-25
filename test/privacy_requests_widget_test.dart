@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/theme.dart';
 import 'package:histae_app/core/l10n/app_strings.dart';
@@ -11,6 +10,7 @@ import 'package:histae_app/features/privacy/presentation/privacy_choice.dart';
 import 'package:histae_app/features/privacy/presentation/privacy_detail_page.dart';
 import 'package:histae_app/features/privacy/presentation/privacy_strings.dart';
 import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
 
 import 'support/auth_fixture.dart';
 import 'support/privacy_fixture.dart';

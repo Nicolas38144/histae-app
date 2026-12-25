@@ -1,13 +1,13 @@
 // Manual visual review only; all accounts, ads and server responses are fake.
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/theme.dart';
 import 'package:histae_app/features/continuation/presentation/credits_page.dart';
 import 'package:histae_app/features/continuation/presentation/rewarded_video_scope.dart';
 import 'package:histae_app/features/matches/data/matches_repository.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../test/support/auth_fixture.dart';
 import '../test/support/continuation_fixture.dart';
