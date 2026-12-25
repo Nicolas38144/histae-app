@@ -72,7 +72,7 @@ class InterfaceLiteralAudit extends RecursiveAstVisitor<void> {
         violations.add(node.offset);
       }
     }
-    if (parent is NamedExpression && labels.contains(parent.name.label.name)) {
+    if (parent is NamedArgument && labels.contains(parent.name.lexeme)) {
       violations.add(node.offset);
     } else if (parent is ArgumentList &&
         parent.parent is InstanceCreationExpression) {
