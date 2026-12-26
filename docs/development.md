@@ -2,27 +2,29 @@
 
 ## Mobile checks on GitHub
 
-[Mobile checks](../.github/workflows/mobile.yml) runs on pushes and pull requests. Once the
-workflow is on the default branch, contributors with write access can also open **Actions →
-Mobile checks → Run workflow** and select a branch.
+[Mobile checks](../.github/workflows/mobile.yml) runs on pushes to `main`, pull requests and
+Mondays at 05:00 UTC. To check a branch manually, open **Actions → Mobile checks → Run workflow**.
 
-Both jobs use Flutter 3.47.8 with Dart 3.13.7, run `flutter pub get --enforce-lockfile` and
-check the [packaged configuration](release.md#check-the-build-target). Each runner creates
-its own `.env` with `APP_ENV=staging` and `API_BASE_URL=https://api.example.invalid`. The app
-bundles these two settings. No live API, production credentials or signing secrets are needed.
-Repository access is read-only.
+Four jobs run in parallel with read-only repository access. Each checks for tracked client
+configuration files and signing keys before setting up Flutter 3.50.3. All use
+`flutter pub get --enforce-lockfile` and a temporary `.env` with `APP_ENV=staging` and
+`API_BASE_URL=https://api.example.invalid`. The builds need no live API or signing secrets.
 
-- **verify** runs on Ubuntu with Temurin 17. It checks formatting, runs strict analysis and
-  the full test suite with coverage, then builds a debug APK.
-- **ios** runs independently on macOS 26 with Xcode 26.6. It prints the Xcode version and
-  runs `flutter build ios --release --no-codesign --no-pub`. This compiles Runner and its
-  plugins for a device. When updating the runner, check that the selected Xcode is still
-  installed and update `DEVELOPER_DIR` if needed.
+- **quality** checks formatting, strict analysis and generated translations. To refresh the
+  translations, run `flutter gen-l10n` and `dart run tool/generate_native_localizations.dart`
+  and commit the generated files. The job also checks locked packages for advisories and retractions.
+- **tests** runs the full Flutter suite and saves the `coverage-lcov` artifact for seven days.
+  Coverage from a failed test run may be incomplete.
+- **android** uses Temurin 25 to build a debug APK and checks its bundled settings. Download
+  `android-staging-debug` from the run summary within three days. Its API address is unreachable.
+- **ios** builds an unsigned release for a device on macOS 26 with Xcode 26.6. When updating
+  the runner, check the selected Xcode installation and adjust `DEVELOPER_DIR` if needed.
 
-Download individual artifacts from the run summary. `coverage-lcov` contains `coverage/lcov.info`
-for seven days. It can be available after a failed build or a partial test run, so check the
-test result first. `android-staging-debug` contains `app-debug.apk` for three days. Its API
-address is deliberately unreachable. Neither job publishes to a store.
+Both builds run the [configuration test](release.md#check-the-build-target). Neither publishes
+to a store. The final **verify** check requires all four jobs to succeed.
+
+[Dependabot](../.github/dependabot.yml) checks GitHub Actions, Dart packages and Android Gradle
+dependencies weekly. It groups minor and patch updates by ecosystem.
 
 Use the [device checklist](device-testing.md) to verify permissions, push delivery, purchases
 and live API behavior. The [release guide](release.md) covers real configuration, signing,

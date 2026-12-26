@@ -1,24 +1,114 @@
-
 name: Mobile checks
-on: [push, pull_request, workflow_dispatch]
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 5 * * 1'
+
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
-  verify:
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      - &preflight
+        name: Reject tracked configuration and signing material
+        run: |
+          if git ls-files | grep -Ei '(^|/)(\.env(\..*)?|key\.properties|local\.properties|google-services\.json|GoogleService-Info\.plist|.*\.(jks|keystore|p12|pfx|p8|key|mobileprovision))$'; then
+            exit 1
+          fi
+          if git grep -IlE '^-{5}BEGIN (RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-{5}'; then
+            exit 1
+          fi
+
+      - &flutter
+        name: Setup Flutter
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          channel: stable
+          flutter-version: '3.50.3'
+          cache: true
+          pub-cache: true
+          pub-cache-key: flutter-pub-:os:-:arch:-:version:-${{ hashFiles('pubspec.lock') }}
+          pub-cache-path: ${{ runner.temp }}/pub-cache
+
+      - &staging
+        name: Install locked dependencies with synthetic staging settings
+        run: |
+          printf 'APP_ENV=staging\nAPI_BASE_URL=https://api.example.invalid\n' > .env
+          flutter --version
+          flutter pub get --enforce-lockfile
+
+      - name: Check generated Dart, Android and iOS translations
+        run: |
+          flutter gen-l10n
+          dart run tool/generate_native_localizations.dart
+          git status --porcelain --untracked-files=all -- lib/core/l10n/generated \
+            'android/app/src/main/res/values*/notification_channels.xml' \
+            'ios/Runner/*.lproj/InfoPlist.strings' > "$RUNNER_TEMP/translations"
+          if [[ -s "$RUNNER_TEMP/translations" ]]; then
+            cat "$RUNNER_TEMP/translations"
+            exit 1
+          fi
+
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed lib test tool
+
+      - name: Static analysis
+        run: flutter analyze --no-pub --fatal-infos --fatal-warnings
+
+      - name: Check locked packages for advisories and retractions
+        run: |
+          flutter pub outdated --show-all --json > "$RUNNER_TEMP/packages.json"
+          jq -e '
+            .packages | length > 0 and
+            all(.[]; .isCurrentAffectedByAdvisory == false and .isCurrentRetracted == false)
+          ' "$RUNNER_TEMP/packages.json" || {
+            jq -r '.packages[] | select(.isCurrentAffectedByAdvisory or .isCurrentRetracted)
+              | "\(.package) \(.current.version) advisory=\(.isCurrentAffectedByAdvisory) retracted=\(.isCurrentRetracted)"' "$RUNNER_TEMP/packages.json"
+            exit 1
+          }
+
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *preflight
+      - *flutter
+      - *staging
+
+      - name: Run Flutter tests with coverage
+        run: flutter test --no-pub --coverage
+
+      - name: Save coverage
+        if: ${{ !cancelled() && hashFiles('coverage/lcov.info') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-lcov
+          path: coverage/lcov.info
+          retention-days: 7
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - *checkout
+      - *preflight
       - name: Setup Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -27,41 +117,21 @@ jobs:
           problem-matcher: true
 
       - name: Setup Gradle cache
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
 
-      - &flutter
-        name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: '3.50.3'
-          cache: true
-
-      - &staging
-        name: Configure a synthetic staging build
-        run: |
-          printf 'APP_ENV=staging\nAPI_BASE_URL=https://api.example.invalid\n' > .env
-          flutter --version
-          flutter pub get --enforce-lockfile
-
-      - name: Check formatting
-        run: dart format --output=none --set-exit-if-changed lib test tool
-
-      - name: Static analysis
-        run: flutter analyze --no-pub --fatal-infos --fatal-warnings
-
-      - &preflight
+      - *flutter
+      - *staging
+      - &check-config
         name: Validate packaged configuration
         run: >-
           flutter test --no-pub tool/check_release_config_test.dart
           --dart-define=EXPECTED_ENV=staging
           --dart-define=EXPECTED_API_ORIGIN=https://api.example.invalid
 
-      - name: Run tests with coverage
-        run: flutter test --no-pub --coverage
-
-      - name: Build Android debug APK
-        run: flutter build apk --debug --no-pub
+      - name: Build and verify Android staging APK
+        run: |
+          flutter build apk --debug --no-pub
+          unzip -p build/app/outputs/flutter-apk/app-debug.apk assets/flutter_assets/.env | cmp .env -
 
       - name: Save staging debug APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -72,30 +142,31 @@ jobs:
           compression-level: 0
           retention-days: 3
 
-      - name: Save coverage even if the APK build failed
-        if: ${{ !cancelled() && hashFiles('coverage/lcov.info') != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-lcov
-          path: coverage/lcov.info
-          retention-days: 7
-
   ios:
     runs-on: macos-26
     timeout-minutes: 45
-
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-
     steps:
       - *checkout
+      - *preflight
       - *flutter
-
       - name: Check Xcode version
         run: xcodebuild -version
 
       - *staging
-      - *preflight
-
+      - *check-config
       - name: Build iOS release
         run: flutter build ios --release --no-codesign --no-pub
+
+  # Preserve the existing required check even if a platform job was skipped.
+  verify:
+    needs: [quality, tests, android, ios]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every mobile job to pass
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"

@@ -6,10 +6,10 @@ English, Spanish and Italian.
 
 ## Getting started
 
-Use Flutter 3.47 or later with Dart `^3.13.1`. Flutter 3.47.8 ships with Dart 3.13.7 and is a known
-working combination. Use the Dart executable bundled with your Flutter SDK.
+To match CI, use Flutter 3.50.3 and its bundled Dart 3.14.3. The locked packages require Dart
+3.14 or later within the 3.x series.
 
-- **Android** supports API 24 and later with Flutter 3.47.8. Install JDK 17, Android SDK Platform 36 and
+- **Android** supports API 24 and later. CI uses JDK 25. Install Android SDK Platform 36 and
   platform tools through Android Studio or the Android command-line tools. The project pins the
   Gradle distribution. Flutter supplies missing wrapper files and selects the compile SDK, target SDK
   and NDK versions. If `flutter
