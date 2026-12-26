@@ -38,12 +38,14 @@ class DiscoveryReadinessCard extends StatelessWidget {
     required this.action,
     required this.onRepair,
     required this.sensitiveAllowed,
+    required this.sexLocked,
     required this.locationExpired,
     this.feedback,
   });
   final DiscoveryAction action;
   final VoidCallback? onRepair;
   final bool sensitiveAllowed;
+  final bool sexLocked;
   final bool locationExpired;
   final Widget? feedback;
 
@@ -51,8 +53,12 @@ class DiscoveryReadinessCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     final text = strings.messages;
-    final summary = DiscoveryStrings(strings)
-        .actionBody(action, locationExpired: locationExpired);
+    final summary = DiscoveryStrings(strings).actionBody(
+      action,
+      locationExpired: locationExpired,
+      sensitiveAllowed: sensitiveAllowed,
+      sexLocked: sexLocked,
+    );
     final section = switch (action) {
       DiscoveryAction.profile ||
       DiscoveryAction.biography => ProfileSection.introduction.describe(
@@ -70,9 +76,11 @@ class DiscoveryReadinessCard extends StatelessWidget {
       ),
       DiscoveryAction.sex => (
         title: text.discoveryStringsYourProfileSSex,
-        action: sensitiveAllowed
+        action: !sensitiveAllowed
+            ? text.profileSectionsChooseMyConsents
+            : sexLocked
             ? text.discoveryRequestIdentityCorrection
-            : text.profileSectionsChooseMyConsents,
+            : text.discoveryEnterSex,
         icon: Icons.badge_outlined,
       ),
       DiscoveryAction.sensitiveConsent => (

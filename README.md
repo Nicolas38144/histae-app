@@ -6,7 +6,7 @@ English, Spanish and Italian.
 
 ## Getting started
 
-To match CI, use Flutter 3.50.3 and its bundled Dart 3.14.3. The locked packages require Dart
+To match CI, use Flutter 3.50.4 and its bundled Dart 3.14.4. The locked packages require Dart
 3.14 or later within the 3.x series.
 
 - **Android** supports API 24 and later. CI uses JDK 25. Install Android SDK Platform 36 and

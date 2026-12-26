@@ -3753,7 +3753,14 @@ class AppMessagesEs extends AppMessages {
 
   @override
   String get discoveryIdentityCorrectionNeeded =>
-      'Un administrador debe añadir o corregir el sexo en un perfil ya creado. Envía una solicitud desde tus ajustes de privacidad.';
+      'Este campo está bloqueado. Solicita una corrección en tus ajustes de privacidad.';
+
+  @override
+  String get discoveryInitialSexNeeded =>
+      'Indica tu sexo para descubrir perfiles. Tendrás que confirmar esta elección definitiva.';
+
+  @override
+  String get discoveryEnterSex => 'Indicar mi sexo';
 
   @override
   String get discoveryRequestIdentityCorrection => 'Solicitar una corrección';

@@ -42,30 +42,36 @@ class DiscoveryStrings {
       strings.messages.discoveryStringsLocationWasInterruptedYouCanRequest,
   };
 
-  String actionBody(DiscoveryAction action, {required bool locationExpired}) =>
-      switch (action) {
-        DiscoveryAction.photo => strings.messages.discoveryPhotoBody,
-        DiscoveryAction.biography => strings.messages.discoveryBiographyBody,
-        DiscoveryAction.traits => strings.messages.discoveryTraitsBody,
-        DiscoveryAction.conversationStarters =>
-          strings.messages.discoveryAnswersBody,
-        DiscoveryAction.profile =>
-          strings.messages.discoveryStringsAddYourFirstNameDateOf,
-        DiscoveryAction.resumeDiscovery =>
-          strings.messages.discoveryStringsYourProfileIsHiddenFromNew,
-        DiscoveryAction.sex =>
-          strings.messages.discoveryIdentityCorrectionNeeded,
-        DiscoveryAction.preferences =>
-          strings.messages.discoveryStringsChooseThePeopleAgesAndDistance,
-        DiscoveryAction.sensitiveConsent =>
-          strings.messages.discoveryStringsUsingSexAndPreferencesRequiresYour,
-        DiscoveryAction.locationConsent =>
-          strings.messages.discoveryStringsDecideWhetherHistaeCanUseYour,
-        DiscoveryAction.freshPresence =>
-          locationExpired
-              ? strings.messages.discoveryLocationExpiredBody
-              : strings.messages.discoveryLocationMissingBody,
-      };
+  String actionBody(
+    DiscoveryAction action, {
+    required bool locationExpired,
+    required bool sensitiveAllowed,
+    required bool sexLocked,
+  }) => switch (action) {
+    DiscoveryAction.photo => strings.messages.discoveryPhotoBody,
+    DiscoveryAction.biography => strings.messages.discoveryBiographyBody,
+    DiscoveryAction.traits => strings.messages.discoveryTraitsBody,
+    DiscoveryAction.conversationStarters =>
+      strings.messages.discoveryAnswersBody,
+    DiscoveryAction.profile =>
+      strings.messages.discoveryStringsAddYourFirstNameDateOf,
+    DiscoveryAction.resumeDiscovery =>
+      strings.messages.discoveryStringsYourProfileIsHiddenFromNew,
+    DiscoveryAction.sex when sensitiveAllowed =>
+      sexLocked
+          ? strings.messages.discoveryIdentityCorrectionNeeded
+          : strings.messages.discoveryInitialSexNeeded,
+    DiscoveryAction.preferences =>
+      strings.messages.discoveryStringsChooseThePeopleAgesAndDistance,
+    DiscoveryAction.sex || DiscoveryAction.sensitiveConsent =>
+      strings.messages.discoveryStringsUsingSexAndPreferencesRequiresYour,
+    DiscoveryAction.locationConsent =>
+      strings.messages.discoveryStringsDecideWhetherHistaeCanUseYour,
+    DiscoveryAction.freshPresence =>
+      locationExpired
+          ? strings.messages.discoveryLocationExpiredBody
+          : strings.messages.discoveryLocationMissingBody,
+  };
 
   String notice(String? code) => switch (code) {
     'location_approximate' => strings.messages.discoveryLocationApproximateFix,

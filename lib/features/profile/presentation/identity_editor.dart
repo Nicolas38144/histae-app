@@ -43,6 +43,9 @@ class _IdentityEditorState extends ProfileEditorState<IdentityEditor> {
     final strings = AppStrings.of(context);
     final text = strings.messages;
     final current = controller.profile;
+    final missingSex =
+        current != null && current.sex == null && controller.sensitiveAllowed;
+    final pendingSex = missingSex && !current.sexLocked && sex.isNotEmpty;
     return page(
       text.discoveryStringsYourIntroduction,
       [
@@ -55,16 +58,16 @@ class _IdentityEditorState extends ProfileEditorState<IdentityEditor> {
           ..._creationFields(strings)
         else
           ProfileIdentitySummary(profile: current),
-        if (current != null &&
-            current.sex == null &&
-            controller.sensitiveAllowed)
+        if (missingSex)
           if (current.sexLocked)
             Text(text.identityReactivation)
           else ...[
             Text(text.initialSexWarning),
             _sexField(
               strings,
-              !busy && !controller.saving && bio.text == (current.bio ?? ''),
+              !busy &&
+                  !controller.saving &&
+                  (pendingSex || bio.text == (current.bio ?? '')),
             ),
             OutlinedButton(
               onPressed: busy || sex.isEmpty || bio.text != (current.bio ?? '')
@@ -78,13 +81,13 @@ class _IdentityEditorState extends ProfileEditorState<IdentityEditor> {
           padding: const EdgeInsets.only(bottom: HistaeTokens.panelInset),
           child: BiographyField(
             controller: bio,
-            enabled: !busy && !controller.saving,
+            enabled: !busy && !controller.saving && !pendingSex,
             onChanged: (_) => setState(changed),
           ),
         ),
       ],
       save: _save,
-      saveEnabled: validateBiography(bio.text) == null,
+      saveEnabled: !pendingSex && validateBiography(bio.text) == null,
     );
   }
 

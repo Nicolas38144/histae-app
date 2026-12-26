@@ -269,9 +269,8 @@ class _DiscoveryPageState extends State<DiscoveryPage>
         DiscoveryAction.conversationStarters => AnswersEditor(
           controller: profile,
         ),
-        DiscoveryAction.sex when profile.profile != null => PrivacyHubPage(
-          session: widget.session,
-        ),
+        DiscoveryAction.sex when profile.profile?.sexLocked == true =>
+          PrivacyHubPage(session: widget.session),
         _ => IdentityEditor(controller: profile),
       });
     } finally {
@@ -489,6 +488,7 @@ class _DiscoveryPageState extends State<DiscoveryPage>
               DiscoveryReadinessCard(
                 action: action,
                 sensitiveAllowed: widget.profile.sensitiveAllowed,
+                sexLocked: widget.profile.profile?.sexLocked == true,
                 locationExpired: c.locationExpired,
                 onRepair:
                     enabled &&

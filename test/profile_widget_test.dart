@@ -495,7 +495,7 @@ void main() {
     },
   );
   testWidgets(
-    'a first sex entry sends only sex and locks the editor after reload',
+    'a first sex entry requires explicit confirmation and locks after reload',
     (tester) async {
       var profile = {...ownerJson(sex: null), 'sex_locked': false};
       final writes = <Map<String, dynamic>>[];
@@ -506,7 +506,8 @@ void main() {
           );
         }
         if (r.url.path == '/api/users/me') return jsonResponse(profile);
-        if (r.url.path == '/api/users/me/profile/sex') {
+        if (r.method == 'PATCH') {
+          expect(r.url.path, '/api/users/me/profile/sex');
           final body = jsonDecode(r.body) as Map<String, dynamic>;
           writes.add(body);
           profile = {...profile, 'sex': body['sex'], 'sex_locked': true};
@@ -540,6 +541,21 @@ void main() {
       await tester.tap(find.text('Ouvrir'));
       await tester.pumpAndSettle();
       final dropdown = find.byType(DropdownButtonFormField<String>);
+      await tapVisible(tester, dropdown);
+      await tester.tap(find.text('Femme').last);
+      await tester.pumpAndSettle();
+      final save = find.widgetWithText(HistaeButton, 'Enregistrer');
+      expect(tester.widget<HistaeButton>(save).onPressed, isNull);
+      expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+      await tapVisible(tester, save);
+      expect(find.byType(IdentityEditor), findsOneWidget);
+      expect(writes, isEmpty);
+      await tapVisible(tester, dropdown);
+      await tester.tap(find.text('Non renseigné').last);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(find.byType(TextField)).enabled, isTrue);
+      expect(tester.widget<HistaeButton>(save).onPressed, isNotNull);
+      expect(writes, isEmpty);
       await tapVisible(tester, dropdown);
       await tester.tap(find.text('Femme').last);
       await tester.pumpAndSettle();

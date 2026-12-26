@@ -3762,7 +3762,14 @@ class AppMessagesFr extends AppMessages {
 
   @override
   String get discoveryIdentityCorrectionNeeded =>
-      'Le sexe d’un profil déjà créé se renseigne ou se corrige par un administrateur. Envoyez une demande dans vos choix de vie privée.';
+      'Ce champ est verrouillé. Demandez une correction dans vos paramètres de confidentialité.';
+
+  @override
+  String get discoveryInitialSexNeeded =>
+      'Indiquez votre sexe pour activer la découverte. Vous devrez confirmer ce choix définitif.';
+
+  @override
+  String get discoveryEnterSex => 'Renseigner mon sexe';
 
   @override
   String get discoveryRequestIdentityCorrection => 'Demander une correction';

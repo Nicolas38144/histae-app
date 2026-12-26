@@ -6,7 +6,7 @@
 Mondays at 05:00 UTC. To check a branch manually, open **Actions → Mobile checks → Run workflow**.
 
 Four jobs run in parallel with read-only repository access. Each checks for tracked client
-configuration files and signing keys before setting up Flutter 3.50.3. All use
+configuration files and signing keys before setting up Flutter 3.50.4. All use
 `flutter pub get --enforce-lockfile` and a temporary `.env` with `APP_ENV=staging` and
 `API_BASE_URL=https://api.example.invalid`. The builds need no live API or signing secrets.
 

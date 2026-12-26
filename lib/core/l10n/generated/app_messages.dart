@@ -6224,8 +6224,20 @@ abstract class AppMessages {
   /// Discovery recovery for an existing profile whose sex must be corrected by an administrator.
   ///
   /// In fr, this message translates to:
-  /// **'Le sexe d’un profil déjà créé se renseigne ou se corrige par un administrateur. Envoyez une demande dans vos choix de vie privée.'**
+  /// **'Ce champ est verrouillé. Demandez une correction dans vos paramètres de confidentialité.'**
   String get discoveryIdentityCorrectionNeeded;
+
+  /// Discovery requirement when the user can still enter their sex for the first time.
+  ///
+  /// In fr, this message translates to:
+  /// **'Indiquez votre sexe pour activer la découverte. Vous devrez confirmer ce choix définitif.'**
+  String get discoveryInitialSexNeeded;
+
+  /// Open the profile editor to enter sex for the first time.
+  ///
+  /// In fr, this message translates to:
+  /// **'Renseigner mon sexe'**
+  String get discoveryEnterSex;
 
   /// Discovery recovery for an existing profile whose sex must be corrected by an administrator.
   ///
