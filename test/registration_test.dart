@@ -81,9 +81,15 @@ void main() {
       for (final type in ConsentType.values) {
         c.setChoice(type, true);
       }
+      expect(c.canVerify, isFalse);
+      await c.next();
+      expect(c.step, RegistrationStep.profile);
+      expect(c.draft.profile.sex, isNull);
+      await enterProfile(c);
       await c.next();
       await c.retrySave();
       expect(c.completed, isTrue);
+      expect(fixture.profile!['sex'], 'female');
       expect(
         fixture.requests.where((r) => r.url.path == '/api/auth/me'),
         hasLength(2),
@@ -156,7 +162,7 @@ void main() {
   }
 
   test(
-    'leaving sensitive fields unspecified never submits empty preferences',
+    'sex is required before preferences but partner preferences are optional',
     () async {
       final fixture = RegistrationFixture();
       final session = testSession(fixture.handle);
@@ -172,6 +178,15 @@ void main() {
         'Un long dimanche à raconter.',
       );
       await controller.next();
+      expect(controller.step, RegistrationStep.profile);
+      expect(fixture.requests, isEmpty);
+      controller.draft.profile = const ProfileDraft(
+        'Camille',
+        '1995-06-12',
+        'other',
+        'Un long dimanche à raconter.',
+      );
+      await controller.next();
       await controller.next();
       for (final type in ConsentType.values) {
         controller.setChoice(type, true);
@@ -179,11 +194,25 @@ void main() {
       await controller.next();
       await controller.authenticate(testTokens);
       expect(controller.completed, isTrue);
-      expect(fixture.profile!['sex'], isNull);
+      expect(fixture.profile!['sex'], 'other');
       expect(
         fixture.requests.where((r) => r.url.path.endsWith('/preferences')),
         isEmpty,
       );
+    },
+  );
+
+  test(
+    'declining sensitive consent discards sex before OTP and allows sign-up',
+    () async {
+      final fixture = RegistrationFixture();
+      final c = await prepared(fixture, selectOptional: false);
+      expect(c.draft.profile.sex, isNull);
+      expect(c.canVerify, isTrue);
+      await c.authenticate(testTokens);
+      expect(c.completed, isTrue);
+      expect(fixture.profile!['sex'], isNull);
+      expect(fixture.preferences, isNull);
     },
   );
 
@@ -211,6 +240,8 @@ void main() {
     for (final type in ConsentType.values) {
       controller.setChoice(type, true);
     }
+    await controller.next();
+    await enterProfile(controller);
     await controller.next();
     await controller.retrySave();
     expect(controller.completed, isTrue);
@@ -436,15 +467,24 @@ void main() {
       );
       final next = find.byKey(const Key('registration-next'));
       await reveal(tester, next);
-      expect(tester.widget<HistaeButton>(next).onPressed, isNotNull);
+      expect(tester.widget<HistaeButton>(next).onPressed, isNull);
       final sex = find.byKey(const Key('registration-sex'));
       await reveal(tester, sex);
-      expect(find.text('Sexe'), findsOneWidget);
+      expect(find.text('Sexe (obligatoire)'), findsOneWidget);
+      expect(find.text('Non renseigné'), findsOneWidget);
       await tapVisible(tester, sex);
       await tester.tap(find.text('Femme').last);
       await tester.pumpAndSettle();
       await reveal(tester, next);
       expect(tester.widget<HistaeButton>(next).onPressed, isNotNull);
+      await tapVisible(tester, sex);
+      await tester.tap(find.text('Non renseigné').last);
+      await tester.pumpAndSettle();
+      await reveal(tester, next);
+      expect(tester.widget<HistaeButton>(next).onPressed, isNull);
+      await tapVisible(tester, sex);
+      await tester.tap(find.text('Femme').last);
+      await tester.pumpAndSettle();
       await tapVisible(tester, next);
       expect(find.byKey(const Key('phone')), findsNothing);
       expect(find.text('Étape 2 sur 4 · Vos préférences'), findsOneWidget);
@@ -521,6 +561,46 @@ void main() {
         for (final type in ConsentType.values) type: true,
       });
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'opting in after a refusal requires a fresh sex selection before OTP',
+    (tester) async {
+      final fixture = RegistrationFixture();
+      final controller = await prepared(fixture, selectOptional: false);
+      controller.back();
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppMessages.localizationsDelegates,
+          supportedLocales: AppMessages.supportedLocales,
+          locale: const Locale('fr'),
+          home: RegistrationPage(
+            controller: controller,
+            onComplete: () {},
+            onCancel: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tapVisible(tester, find.byKey(Key(ConsentType.sensitive.wireName)));
+      expect(controller.canVerify, isFalse);
+      await tapVisible(tester, find.text('Renseigner mon sexe'));
+      expect(controller.step, RegistrationStep.profile);
+      expect(controller.draft.profile.sex, isNull);
+      final next = find.byKey(const Key('registration-next'));
+      await reveal(tester, next);
+      expect(tester.widget<HistaeButton>(next).onPressed, isNull);
+      await tapVisible(tester, find.byKey(const Key('registration-sex')));
+      await tester.tap(find.text('Homme').last);
+      await tester.pumpAndSettle();
+      await tapVisible(tester, next);
+      await tapVisible(tester, next);
+      await tapVisible(tester, next);
+      expect(controller.step, RegistrationStep.phone);
+      expect(controller.draft.profile.sex, 'male');
+      expect(controller.draft.hasPreferences, isFalse);
+      expect(fixture.writes, isEmpty);
     },
   );
 

@@ -7,9 +7,11 @@ where those flows live in the code.
 
 New users prepare their profile and discovery preferences in memory, review the four legal
 documents, then enter their phone number and SMS code. Terms and the privacy notice are
-required. Sensitive data and location are independent optional choices. Users can leave sex
-and partner preferences unspecified. Without sensitive-data consent, the app discards those
-draft fields before requesting a code. Returning users go straight to phone verification.
+required. Users must select their sex on the profile step. Partner preferences remain
+optional. Sensitive data and location are independent optional choices. Without
+sensitive-data consent, the app discards sex and preferences before requesting a code.
+If the user then opts in before profile creation, they must select their sex again.
+Returning users go straight to phone verification.
 Both flows show the same code-send response to protect account membership.
 
 After verification, the app rereads the legal documents before submitting choices and creating the

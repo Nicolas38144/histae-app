@@ -2820,6 +2820,9 @@ class AppMessagesEn extends AppMessages {
   String get registrationProfileStep => 'Your profile';
 
   @override
+  String get registrationSexLabel => 'Sex (required)';
+
+  @override
   String get registrationPreferencesStep => 'Your preferences';
 
   @override

@@ -3299,6 +3299,10 @@
   "subscriptionMonthlyOffer": "Mensuel",
   "subscriptionAnnualOffer": "Annuel",
   "registrationProfileStep": "Votre profil",
+  "registrationSexLabel": "Sexe (obligatoire)",
+  "@registrationSexLabel": {
+    "description": "Required sex selection on the registration profile step only."
+  },
   "registrationPreferencesStep": "Vos préférences",
   "registrationConsentsStep": "Vos consentements",
   "registrationPhoneStep": "Votre numéro",

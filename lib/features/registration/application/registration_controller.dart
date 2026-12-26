@@ -67,11 +67,18 @@ class RegistrationController extends ChangeNotifier {
   }
 
   bool choice(ConsentType type) => _choices[type] ?? false;
+  // The profile step requires a selection, but a later refusal erases it.
   bool get _validDraft =>
-      draft.profileError(DateTime.now()) == null &&
+      draft.profile.validate(DateTime.now()) == null &&
       (!draft.hasPreferences || draft.preferences.validate() == null);
   bool get _sensitive => choice(ConsentType.sensitive);
-  bool get canVerify =>
+  bool get needsSex =>
+      _sensitive &&
+      draft.profile.sex == null &&
+      !_profileStarted &&
+      !_profileSaved;
+  bool get canVerify => canContinueFromConsents && !needsSex;
+  bool get canContinueFromConsents =>
       _validDraft &&
       retrySeconds == 0 &&
       documents.length == ConsentType.values.length &&
@@ -117,7 +124,11 @@ class RegistrationController extends ChangeNotifier {
           return;
         }
       case RegistrationStep.consents:
-        if (!canVerify) return;
+        if (!canContinueFromConsents) return;
+        if (needsSex) {
+          step = RegistrationStep.profile;
+          break;
+        }
         if (!_sensitive) draft.clearSensitive();
         step = RegistrationStep.phone;
         failure = null;

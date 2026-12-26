@@ -8,7 +8,9 @@ class RegistrationDraft {
 
   bool get hasPreferences => preferences.lookingFor.isNotEmpty;
 
-  ClientMessage? profileError(DateTime now) => profile.validate(now);
+  ClientMessage? profileError(DateTime now) =>
+      profile.validate(now) ??
+      (profile.sex == null ? ClientMessage.sexInvalid : null);
 
   void clearSensitive() {
     profile = ProfileDraft(

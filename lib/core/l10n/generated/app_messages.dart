@@ -4685,6 +4685,12 @@ abstract class AppMessages {
   /// **'Votre profil'**
   String get registrationProfileStep;
 
+  /// Required sex selection on the registration profile step only.
+  ///
+  /// In fr, this message translates to:
+  /// **'Sexe (obligatoire)'**
+  String get registrationSexLabel;
+
   /// Registration flow before phone verification
   ///
   /// In fr, this message translates to:

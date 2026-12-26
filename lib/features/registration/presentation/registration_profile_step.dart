@@ -85,7 +85,7 @@ class _RegistrationProfileStepState extends State<RegistrationProfileStep> {
           key: const Key('registration-sex'),
           initialValue: _sex ?? '',
           isExpanded: true,
-          decoration: InputDecoration(labelText: copy.identityEditorSex),
+          decoration: InputDecoration(labelText: copy.registrationSexLabel),
           items: ProfileStrings(strings).sexes.entries
               .map(
                 (entry) => DropdownMenuItem(
@@ -121,7 +121,9 @@ class _RegistrationProfileStepState extends State<RegistrationProfileStep> {
           valueListenable: _bio,
           builder: (context, value, _) => HistaeButton(
             key: const Key('registration-next'),
-            onPressed: validateBiography(value.text) == null ? _continue : null,
+            onPressed: _sex != null && validateBiography(value.text) == null
+                ? _continue
+                : null,
             child: Text(copy.registrationContinue),
           ),
         ),

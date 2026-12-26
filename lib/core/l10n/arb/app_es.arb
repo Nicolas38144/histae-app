@@ -769,6 +769,7 @@
   "subscriptionMonthlyOffer": "Mensual",
   "subscriptionAnnualOffer": "Anual",
   "registrationProfileStep": "Tu perfil",
+  "registrationSexLabel": "Sexo (obligatorio)",
   "registrationPreferencesStep": "Tus preferencias",
   "registrationConsentsStep": "Tus consentimientos",
   "registrationPhoneStep": "Tu número",
