@@ -1,5 +1,9 @@
 # Localization
 
+Keep interface strings in the app and legal Markdown in the API. The
+[consent reader](../../../docs/api.md#read-the-exact-text) uses the language returned for each
+document. Translating an interface label does not publish an edition or record a decision.
+
 ## Editing copy
 
 Edit the French, English, Spanish and Italian [ARB files](arb/) for interface text, validation and

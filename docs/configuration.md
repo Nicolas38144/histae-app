@@ -3,6 +3,19 @@
 The root `.env` is bundled into the app. Put public client settings here. Keep signing keys, keystore
 passwords, service account keys and APNs credentials in their private stores.
 
+## Choose a target
+
+| Target | Example API origin | Build |
+| --- | --- | --- |
+| Android emulator on the API host | `http://10.0.2.2:8080` | Debug, development |
+| iOS simulator on the API host | `http://127.0.0.1:8080` | Debug, development |
+| Physical phone | A reachable LAN gateway or a trusted HTTPS test origin | Check both API and storage connectivity |
+| Production | `https://api.histae.com` | Verify the [release target](release.md#check-the-build-target) before signing |
+
+The API and dashboard use different environment files. Never copy their contents here.
+[AppConfig](../lib/core/config/app_config.dart) lists the accepted keys. For a minimal development
+build, leave providers disabled until registration and consent work.
+
 ## API origin
 
 Set `APP_ENV` to `development`, `staging` or `production`. Set `API_BASE_URL` to the scheme, host and

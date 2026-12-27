@@ -1,5 +1,11 @@
 # Build and publish
 
+## Decide what to ship
+
+A change to the text of an existing legal document is published through the dashboard.
+Check the [device behavior](device-testing.md#check-a-legal-publication) after publication.
+Changes to the client, bundled settings, SDKs or consent model follow the build procedure below.
+
 ## Prepare the release
 
 Set the target API in the root `.env` and review the [provider settings](configuration.md) for that
@@ -14,7 +20,8 @@ below with the intended settings, verify signing and use the store builds for di
 
 Run the [local checks](development.md#local-checks) and [test the candidate on a device](device-testing.md)
 with the services enabled for release. Before sending it for review, check the store version, release
-notes, deletion link and any reviewer access instructions. Use the SDKs and behavior of the candidate
+notes, [account data page](https://www.histae.com/fr/account/data/) and any reviewer access instructions.
+Open the public page while signed out before checking the authenticated removal flow with a test account. Use the SDKs and behavior of the candidate
 build when completing Play Data safety and App Store privacy forms.
 
 ## Check the build target

@@ -1,5 +1,10 @@
 # Histae design system
 
+Check each screen with the [four interface languages](lib/core/l10n/README.md) and
+[device accessibility checks](docs/device-testing.md). For server-authored text use the
+[legal reader](lib/features/consents/presentation/legal_reader.dart). Translate the navigation
+and error states in the app. Preserve the document text and its returned language.
+
 ## Theme and components
 
 The app pairs night-blue surfaces with apricot and lavender accents. The theme uses Inter for controls

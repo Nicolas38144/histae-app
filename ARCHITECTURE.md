@@ -1,5 +1,9 @@
 # Mobile architecture
 
+Use [ownership](#who-owns-what) for a state change, [freshness](#access-and-freshness) for a stale
+screen and [message recovery](#message-drafts-and-sends) for an interrupted send. The
+[mobile integration guide](docs/README.md) covers the API and the external services.
+
 ## Where code belongs
 
 Start in `lib/features/` when changing a screen. For example, the profile editor lives in

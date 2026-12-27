@@ -4,16 +4,29 @@ Histae is a dating app for Android and iOS. People get to know each other throug
 conversations. Photos become visible when both people agree to share them. The app supports French,
 English, Spanish and Italian.
 
+## Find the right guide
+
+| Task | Start here |
+| --- | --- |
+| Run a local build | [Getting started](#getting-started) and [public settings](docs/configuration.md) |
+| Follow a user journey | [Registration, discovery, chat, purchases and account controls](docs/product-flows.md) |
+| Work on an API change | [HTTP, recovery and events](docs/api.md) and [legal documents and consent](docs/api.md#legal-documents-and-consent) |
+| Change a screen | [Architecture](ARCHITECTURE.md), [design system](DESIGN_SYSTEM.md) and [translations](lib/core/l10n/README.md) |
+| Check a build | [Automated checks](docs/development.md) and [device tests](docs/device-testing.md) |
+| Distribute an update | [Release procedure](docs/release.md) and [Android signing](docs/android-release.md) |
+
+The [mobile development guide](docs/README.md) connects these workflows and lists the checks
+to run before testing against an API.
+
 ## Getting started
 
-To match CI, use Flutter 3.50.4 and its bundled Dart 3.14.4. The locked packages require Dart
+To match [CI](.github/workflows/mobile.yml), use Flutter 3.50.4 with its bundled Dart SDK. The locked packages require Dart
 3.14 or later within the 3.x series.
 
-- **Android** supports API 24 and later. CI uses JDK 25. Install Android SDK Platform 36 and
-  platform tools through Android Studio or the Android command-line tools. The project pins the
-  Gradle distribution. Flutter supplies missing wrapper files and selects the compile SDK, target SDK
-  and NDK versions. If `flutter
-  doctor` reports licenses to accept, run `flutter doctor --android-licenses`.
+- **Android** supports API 24 and later. CI uses JDK 25. Install Android SDK Command-line Tools,
+  Platform-Tools and the SDK platform selected by Flutter. The [Android build](android/app/build.gradle.kts)
+  uses `flutter.compileSdkVersion`. The minimum device API level and the compile SDK are separate settings.
+  The project pins the Gradle distribution. If `flutter doctor` reports licenses to accept, run `flutter doctor --android-licenses`.
 - **iOS** targets iOS 15 and later. Build on macOS with Xcode, its command-line tools and a simulator
   runtime. Select a signing team in Xcode to run on a physical device. Runner loads Flutter plugins
   through Swift Package Manager.
@@ -43,15 +56,12 @@ flutter run
 If several devices are connected, pick one from `flutter devices` with `flutter run -d <device-id>`.
 If the app opens on the service unavailable screen, check the root `.env` first, then relaunch it.
 
-## Documentation
+## First sign-in
 
-- **Get a feature running** with [environment and provider settings](docs/configuration.md) and the
-  [product flows](docs/product-flows.md).
-- **Change the app** using the [architecture](ARCHITECTURE.md), [API notes](docs/api.md),
-  [design system](DESIGN_SYSTEM.md) and [translation guide](lib/core/l10n/README.md).
-- **Check a change** with [tests and previews](docs/development.md).
-- **Ship an update** with the [release guide](docs/release.md), [Android signing](docs/android-release.md)
-  and [device tests](docs/device-testing.md).
+Check `GET /health/ready` on the target API, then `GET /api/legal/documents` with the device language.
+A healthy API can still have an incomplete catalogue. On a new database a superadmin must publish
+the four consent documents before registration. A test account also needs a working OTP delivery path.
+See the [integration checklist](docs/README.md#before-testing-with-a-server).
 
 ## License
 

@@ -1,5 +1,7 @@
 # Development and testing
 
+Start with [local checks](#local-checks) for a single change. Use [device testing](device-testing.md) for OS and provider behavior.
+
 ## Mobile checks on GitHub
 
 [Mobile checks](../.github/workflows/mobile.yml) runs on pushes to `main`, pull requests and
@@ -54,6 +56,7 @@ For a quick check while editing, pass file paths to `flutter test`.
 | If you changed… | Start with… |
 | --- | --- |
 | Sign-in, session refresh or sign-out | [OTP](../test/otp_test.dart), [sessions](../test/session_test.dart), [privacy](../test/privacy_test.dart) |
+| Markdown, digest verification and version matching | [Legal reader](../test/legal_content_test.dart), [choice controls](../test/consent_control_test.dart) |
 | Consent evidence, conflicts or translation fallback | [Consent contracts](../test/consent_contract_test.dart), [registration](../test/registration_test.dart), [API language](../test/api_language_test.dart) |
 | Blocked accounts and cursors | [Block pagination](../test/block_pagination_test.dart), [shared cache](../test/cache_lifecycle_regressions_test.dart) |
 | Stream interruption or lost access | [Realtime](../test/realtime_test.dart), [matches](../test/matches_test.dart), [private profile](../test/match_profile_test.dart), [delivery recovery](../test/delivery_recovery_test.dart) |

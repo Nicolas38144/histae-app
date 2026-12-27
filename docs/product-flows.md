@@ -5,12 +5,14 @@ where those flows live in the code.
 
 ## Registration and consent
 
-New users prepare their profile and discovery preferences in memory, review the four legal
+New users prepare their profile and discovery preferences in memory, review the four consent
 documents, then enter their phone number and SMS code. Terms and the privacy notice are
 required. Users must select their sex on the profile step. Partner preferences remain
 optional. Sensitive data and location are independent optional choices. Without
 sensitive-data consent, the app discards sex and preferences before requesting a code.
 If the user then opts in before profile creation, they must select their sex again.
+The [document reader](api.md#read-the-exact-text) loads the edition shown on the form.
+The website lists the two additional informational policies. Neither requires a checkbox.
 Returning users go straight to phone verification.
 Both flows show the same code-send response to protect account membership.
 
@@ -20,7 +22,15 @@ current server state. Terms and the privacy notice remain separate from consent 
 and location. The latter choices can be withdrawn from privacy settings. OS location permission is
 requested separately.
 
+Declining an optional permission still allows account creation. Account settings, privacy
+requests and support remain available. Discovery depends on the eligibility returned by the API.
+
 ## Profile and Feed
+
+A user whose sex has never been provided may enter it once after accepting sensitive-data consent
+and receiving an unlocked profile. When the server indicates that identity is locked, contact
+support after withdrawal and reacceptance to request a verified administrative correction.
+Changing a biography is independent of every identity field and uses a separate editor action.
 
 The profile contains identity, an introduction, traits and up to three ordered answers. Saving answers
 replaces the list. Owners see moderation state, while public views use the approved text. The owner's
@@ -81,11 +91,3 @@ discovery while leaving these controls available. Exports create a temporary fil
 share. Once the server accepts deletion, it closes account access and continues erasure in the
 background. If the response is lost, the app signs out locally and says that acceptance still needs
 confirmation.
-
-
-A refused optional choice does not prevent account creation. The account, settings, privacy
-rights and support stay available. Discovery still follows server eligibility checks. A user
-whose sex has never been provided may enter it once after accepting sensitive-data consent
-and receiving an unlocked profile. When the server indicates that identity is locked, contact
-support after withdrawal and reacceptance to request a verified administrative correction.
-Changing a biography is independent of every identity field and uses a separate editor action.

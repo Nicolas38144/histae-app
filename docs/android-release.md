@@ -5,6 +5,10 @@ delivers to users with the app-signing key. The two certificates serve different
 verify a bundle or configure a provider.
 [Android signing guide](https://developer.android.com/studio/publish/app-signing)
 
+Run the [release target check](release.md#check-the-build-target) before signing. After verifying
+the bundle, test the Play-delivered build using the [device checklist](device-testing.md).
+Keep signing material out of the bundled `.env`.
+
 ## Local signing
 
 Create `android/key.properties` from your private signing records. Git ignores this file. Replace the

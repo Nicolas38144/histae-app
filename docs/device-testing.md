@@ -64,10 +64,27 @@ request through to its reply, confirm export cleanup after leaving the sharing f
 and the available web deletion path. Review the store disclosures against the permissions, data flows
 and SDKs in the release build.
 
-## Previous checks
+## Check a legal publication
+
+Use a test environment and two distinct editions. Open the first in the registration flow,
+change language, and verify that the displayed text matches the language returned for that document.
+Publish the second edition from the test dashboard. The old reader must still show the original
+text. Return to the form, refresh and check the new version before accepting it. Verify that
+publishing an informational policy leaves the four decisions unchanged. For failure cases,
+include a bad digest, an unavailable reader and a withdrawal that returns an empty 204.
+
+## Record the result
+
+Record the build name and number, OS, device, environment, server revision and provider mode
+with each result. Distinguish mocked transport, a live test server and an installed store build.
+Retest atomic rejection of mixed consent batches against the target API. Never attach OTPs,
+tokens, signed URLs or real profiles to a test report.
+
+### Previous checks
+
 
 On 2026-12-17, the consent fix on top of `51b5bcb` (1.0.20+20) passed strict Flutter
-analysis, all 73 targeted tests, the full 571-test suite and `git diff --check` on
+analysis, all 73 targeted tests, the full 571-test suite and a whitespace check on
 Windows with Flutter 3.47.8. The HTTP responses were simulated. The staging check for
 atomic rejection of a batch remains open.
 

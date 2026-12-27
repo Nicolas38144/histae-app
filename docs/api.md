@@ -78,9 +78,30 @@ A staging integration run is still needed to establish the server guarantees.
 
 ## Legal documents and consent
 
+The app consumes **four** decision types. Terms and the privacy notice are required.
+Sensitive data and location are separate optional choices. The two informational policies
+(acceptable use and law enforcement) are available on the website. They do not appear in the
+consent array. The [parser](../lib/features/consents/domain/consent_state.dart) rejects duplicate,
+missing and unknown types. The private dashboard catalogue is a separate response.
+
+### Read the exact text
+
+New archived legal documents include `document_sha256` and a version-specific URL.
+The client checks the metadata shape and compares it before positive decisions, including
+the digest when present. Registration and account settings fetch the exact translation
+from public `GET /api/public/legal?slug=…&language=…&version=…`. The built-in Markdown reader
+verifies the slug, language, edition and SHA-256 of the UTF-8 bytes against the displayed
+consent. A mismatch or a network failure offers a retry without substituting a later version.
+Legacy metadata without a digest still opens the configured HTTPS link.
+
+See the [reader](../lib/features/consents/presentation/legal_reader.dart) and
+[repository](../lib/features/consents/data/legal_repository.dart). Opening a text does not submit a choice.
+
+### Submit a decision
+
 Registration reads public `GET /api/legal/documents` before OTP. Signed-in screens use
 `GET /api/users/me/consents`. Each positive choice freezes the displayed type, edition,
-actual translation (including per-document fallback), URL and optional publication date.
+actual translation (including per-document fallback), URL, digest when present and optional document date.
 The authenticated preflight can invalidate a choice but cannot replace its evidence.
 `PUT /api/users/me/consents` sends one entry per type in `consents`.
 
@@ -90,9 +111,11 @@ The authenticated preflight can invalidate a choice but cannot replace its evide
 | Withdraw sensitive-data or location consent | `consent_type` and `granted: false` only. No edition check is needed for a withdrawal. |
 
 `document_version` and `accepted_document_language` describe the saved choice. Only
-`document_confirmed: true` identifies explicit evidence. Historical grants remain usable.
+`document_confirmed: true` identifies explicit evidence. A historical grant is current only when its saved version matches the required one.
 `onboarding_complete` and `required_actions` determine navigation. A language change alone
 never records consent. The user can explicitly confirm another translation of the same edition.
+
+### Reconcile the result
 
 A local `legal_documents_changed` stops the PUT. HTTP 409 `legal_document_version_conflict`
 rejects the whole batch and triggers a fresh GET. Both paths reset affected positive choices,
@@ -110,6 +133,22 @@ the previous consent state and reports `consent_result_unknown` for the whole ba
 It never resends the PUT to resolve uncertainty. See the [consent tests](../test/consent_contract_test.dart).
 Session generations reject previous accounts' responses. A successful write supersedes
 older reads even if a subsequent translation refresh fails.
+
+A pure withdrawal may return HTTP 204 after the server committed it. This immediately
+invalidates local authorizations and cancels dependent requests. One GET attempts to recover
+the authority snapshot. If it is unavailable or inconsistent, the user sees the recorded
+withdrawal and the application stays restricted until a fresh read. HTTP 204 for a grant
+or mixed batch is unexpected. Every HTTP 200 decision is still verified against the
+original submitted evidence.
+
+## Profile edits
+
+`PATCH /api/users/me/profile/bio` sends exactly `{"bio": string-or-null}`. The API applies
+the existing text validation and moderation policy and leaves identity untouched.
+`PATCH /api/users/me/profile/sex` sends only `{"sex": value}` for a first entry.
+The owner profile exposes `sex_locked`. Missing lock information from an older server is
+treated as locked. HTTP 409 prevents a second entry even after withdrawing and granting
+sensitive-data consent. The client reloads the owner resource after mutation.
 
 ## Blocked accounts
 
@@ -227,28 +266,3 @@ Return a replacement snapshot when the cursor is too old or invalid. Until that 
 full reconciliation on uncertainty. For a live check, interrupt the stream, remove an older
 message or revoke the conversation, reconnect and compare all loaded IDs with the API. Also
 verify that paginating across concurrent inserts never skips a grant change.
-
-
-## Profile and immutable legal editions
-
-`PATCH /api/users/me/profile/bio` sends exactly `{"bio": string-or-null}`. The API applies
-the existing text validation and moderation policy and leaves identity untouched.
-`PATCH /api/users/me/profile/sex` sends only `{"sex": value}` for a first entry.
-The owner profile exposes `sex_locked`. Missing lock information from an older server is
-treated as locked. HTTP 409 prevents a second entry even after withdrawing and granting
-sensitive-data consent. The client reloads the owner resource after mutation.
-
-New archived legal documents include `document_sha256` and a version-specific URL.
-The client checks the metadata shape and compares it before positive decisions, including
-the digest when present. Registration and account settings fetch the exact translation
-from public `GET /api/public/legal?slug=…&language=…&version=…`. The built-in Markdown reader
-verifies the slug, language, edition and SHA-256 of the UTF-8 bytes against the displayed
-consent. A mismatch or a network failure offers a retry without substituting a later version.
-Legacy metadata without a digest still opens the configured HTTPS link.
-
-A pure withdrawal may return HTTP 204 after the server committed it. This immediately
-invalidates local authorizations and cancels dependent requests. One GET attempts to recover
-the authority snapshot. If it is unavailable or inconsistent, the user sees the recorded
-withdrawal and the application stays restricted until a fresh read. HTTP 204 for a grant
-or mixed batch is unexpected. Every HTTP 200 decision is still verified against the
-original submitted evidence.
