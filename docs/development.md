@@ -32,17 +32,6 @@ Use the [device checklist](device-testing.md) to verify permissions, push delive
 and live API behavior. The [release guide](release.md) covers real configuration, signing,
 distribution and testing through Play and TestFlight.
 
-## Dependabot auto-merge
-
-The [merge workflow](../.github/workflows/dependabot-auto-merge.yml) runs after **Mobile checks**. It accepts a single verified Dependabot
-commit targeting `main` only when every update is minor or patch. Major, Docker, Docker Compose
-and unclassified updates stay open for review. A mixed group stays open as a whole.
-
-All expected jobs and all reported checks and statuses must succeed on the same commit.
-Keep `workflows` and `EXPECTED` in sync with CI names. If an external check finishes late,
-rerun the merge workflow. GitHub must allow squash merging and the workflow's write permission.
-Required reviews still apply. The workflow never approves a PR.
-
 ## Local checks
 
 After [setting up the project](../README.md#getting-started), format the Dart files you changed with
