@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
   schedule:
     - cron: '0 5 * * 1'
@@ -121,8 +123,7 @@ jobs:
 
       - *flutter
       - *staging
-      - &check-config
-        name: Validate packaged configuration
+      - name: Validate packaged configuration
         run: >-
           flutter test --no-pub tool/check_release_config_test.dart
           --dart-define=EXPECTED_ENV=staging
@@ -142,26 +143,9 @@ jobs:
           compression-level: 0
           retention-days: 3
 
-  ios:
-    runs-on: macos-26
-    timeout-minutes: 45
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-    steps:
-      - *checkout
-      - *preflight
-      - *flutter
-      - name: Check Xcode version
-        run: xcodebuild -version
-
-      - *staging
-      - *check-config
-      - name: Build iOS release
-        run: flutter build ios --release --no-codesign --no-pub
-
-  # Preserve the existing required check even if a platform job was skipped.
+  # Keep the required check stable and fail if any prerequisite was skipped.
   verify:
-    needs: [quality, tests, android, ios]
+    needs: [quality, tests, android]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

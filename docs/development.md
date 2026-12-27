@@ -4,10 +4,11 @@ Start with [local checks](#local-checks) for a single change. Use [device testin
 
 ## Mobile checks on GitHub
 
-[Mobile checks](../.github/workflows/mobile.yml) runs on pushes to `main`, pull requests and
-Mondays at 05:00 UTC. To check a branch manually, open **Actions → Mobile checks → Run workflow**.
+[Mobile checks](../.github/workflows/mobile.yml) runs on pushes to `main`, pull requests,
+published GitHub releases and Mondays at 05:00 UTC. To check a branch manually, open
+**Actions → Mobile checks → Run workflow**.
 
-Four jobs run in parallel with read-only repository access. Each checks for tracked client
+Three jobs run in parallel on Ubuntu with read-only repository access. Each checks for tracked client
 configuration files and signing keys before setting up Flutter 3.50.4. All use
 `flutter pub get --enforce-lockfile` and a temporary `.env` with `APP_ENV=staging` and
 `API_BASE_URL=https://api.example.invalid`. The builds need no live API or signing secrets.
@@ -17,13 +18,12 @@ configuration files and signing keys before setting up Flutter 3.50.4. All use
   and commit the generated files. The job also checks locked packages for advisories and retractions.
 - **tests** runs the full Flutter suite and saves the `coverage-lcov` artifact for seven days.
   Coverage from a failed test run may be incomplete.
-- **android** uses Temurin 25 to build a debug APK and checks its bundled settings. Download
+- **android** uses Temurin 25, runs the [configuration test](release.md#check-the-build-target),
+  builds a debug APK and checks its bundled settings. Download
   `android-staging-debug` from the run summary within three days. Its API address is unreachable.
-- **ios** builds an unsigned release for a device on macOS 26 with Xcode 26.6. When updating
-  the runner, check the selected Xcode installation and adjust `DEVELOPER_DIR` if needed.
 
-Both builds run the [configuration test](release.md#check-the-build-target). Neither publishes
-to a store. The final **verify** check requires all four jobs to succeed.
+The final **verify** check requires all three jobs to succeed. The workflow checks generated
+iOS translations on Ubuntu. It does not build iOS or publish to a store.
 
 [Dependabot](../.github/dependabot.yml) checks GitHub Actions, Dart packages and Android Gradle
 dependencies weekly. It groups minor and patch updates by ecosystem.

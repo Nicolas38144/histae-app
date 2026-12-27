@@ -14,8 +14,8 @@ store upload. Flutter uses it as the Android version code and iOS build number. 
 `--build-name` and `--build-number` to the build command.
 
 Review [Mobile checks](development.md#mobile-checks-on-github) for the candidate commit.
-Confirm that the Ubuntu and macOS jobs passed, including the unsigned iOS build, and that
-the workflow uploaded the staging debug APK and coverage report. Repeat the target check
+Confirm that **verify** passed and the workflow uploaded the staging debug APK and coverage
+report. CI builds Android only. For an iOS release, [build on macOS](#ios). Repeat the target check
 below with the intended settings, verify signing and use the store builds for distribution tests.
 
 Run the [local checks](development.md#local-checks) and [test the candidate on a device](device-testing.md)
