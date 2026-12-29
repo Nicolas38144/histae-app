@@ -277,6 +277,10 @@ void main() {
     test(
       '409 after preflight rereads once and resets ${identifiable ? "changed" : "all positive"} choices',
       () async {
+        state = consentJson(
+          complete: true,
+          grants: {ConsentType.sensitive: true},
+        );
         await start();
         submit = () async {
           if (identifiable) item(location)['required_document_version'] = 'v2';
@@ -302,10 +306,16 @@ void main() {
                 ),
           ),
         );
+        expect(session.hasSession, isTrue);
+        expect(session.identity?.userId, testUser);
+        final saved = session.consents!;
         expect(
-          session.consents!.forType(location).requiredVersion,
+          saved.forType(location).requiredVersion,
           identifiable ? 'v2' : 'v1',
         );
+        expect(saved.forType(location).granted, isFalse);
+        expect(saved.forType(ConsentType.sensitive).granted, isTrue);
+        expect(saved.forType(terms).documentConfirmed, isFalse);
         expect(bodies, hasLength(1));
         expect(reads, 2);
       },

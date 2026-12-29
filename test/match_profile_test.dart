@@ -89,10 +89,13 @@ void main() {
     },
   );
 
-  Future<MatchesController> revealedMatch() async {
+  Future<MatchesController> revealedMatch({bool Function()? revoked}) async {
     final session = testSession((r) async {
       if (r.url.path != '/api/matches/me') {
         return defaultContinuationResponse(r);
+      }
+      if (revoked?.call() == true) {
+        return jsonResponse({'matches': <Object?>[], 'next_cursor': null});
       }
       final item = publicMatchJson();
       return jsonResponse({
@@ -124,6 +127,59 @@ void main() {
 
   final pixels = base64Decode(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jLZkAAAAASUVORK5CYII=',
+  );
+
+  testWidgets(
+    'access lost during an SSE outage stays revoked after reconnect and resume',
+    (tester) async {
+      var revoked = false;
+      final c = await revealedMatch(revoked: () => revoked);
+      var downloads = 0;
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            localized(ChatPage(controller: c, matchId: testMatch)),
+          );
+          await tester.pumpAndSettle();
+          final message = find.text(c.messages.single.content);
+          expect(message, findsOneWidget);
+          final photo = tester.widget<Image>(find.byType(Image)).image;
+          expect(c.thumbnails.owns(testMatch, photo), isTrue);
+
+          c.realtime.onState!(true, null);
+          c.realtime.onState!(false, null);
+          expect(c.streamInterrupted, isTrue);
+          revoked = true;
+          c.realtime.onState!(true, null);
+          c.realtime.onSignal!(const MobileSignal('connected'));
+          expect(c.messages, isEmpty);
+          expect(c.thumbnails.owns(testMatch, photo), isFalse);
+
+          Future<void> checkRevocation() async {
+            await tester.pumpAndSettle();
+            expect(c.listVerified, isTrue);
+            expect(c.items, isEmpty);
+            expect(c.selected, isNull);
+            expect(c.messages, isEmpty);
+            expect(c.canSend, isFalse);
+            expect(message, findsNothing);
+            expect(find.byType(Image), findsNothing);
+            expect(downloads, 1);
+          }
+
+          await tester.pump(const Duration(milliseconds: 180));
+          await checkRevocation();
+          c.setForeground(false);
+          c.setForeground(true);
+          await checkRevocation();
+          await tester.pumpWidget(const SizedBox.shrink());
+        },
+        () => MockClient((_) async {
+          downloads++;
+          return http.Response.bytes(pixels, 200);
+        }),
+      );
+    },
   );
 
   testWidgets(

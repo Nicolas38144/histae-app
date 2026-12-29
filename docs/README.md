@@ -1,9 +1,10 @@
 # Mobile development guide
 
 Use the [quick start](../README.md#getting-started) for the first build. Commands in this guide
-run from `histae-app`. The API repository maintains the route definitions in
-`docs/api/http-contract.md` and the generated `docs/api/openapi.json`. The [mobile contract](api.md)
-describes the decisions the client makes with those responses.
+run from `histae-app`. In `histae-api-rust`, see `docs/api/http-contract.md` for the HTTP contract
+and the French and English Postman collections in `postman/postman_collection_fr.json` and
+`postman/postman_collection_en.json` for request examples. The [mobile contract](api.md) describes
+the decisions the client makes with those responses.
 
 ## Before testing with a server
 

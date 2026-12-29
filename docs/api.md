@@ -219,6 +219,22 @@ the status read after the write to confirm eligibility. `429 presence_update_lim
 uses the Feed's `distance_km` as an approximate upper distance between areas. Candidate coordinates
 and update times are private.
 
+## Feed pagination
+
+`GET /api/feed?limit=20` can return an empty `profiles` array with a non-null `next_cursor`
+when the server reaches its search limit. Pass that opaque value as the next request's
+`cursor` query parameter. Only `next_cursor: null` ends pagination.
+
+The [discovery controller](../lib/features/discovery/application/discovery_controller.dart)
+reads up to three pages automatically, stopping as soon as it has a new profile to show or
+reaches the end. It skips duplicate user IDs and profiles already reviewed. If the third page
+still yields no new profile and has a cursor, the inline **Refresh feed** button resumes from
+that last cursor. Refreshing from the menu starts over without a cursor.
+
+The Feed shows its end state once the cursor is null and the last queued profile has been
+reviewed. A repeated request cursor in the response is an error. On `invalid_cursor`, the
+controller restarts once without a cursor and keeps confirmed choices.
+
 ## Recovering message permissions
 
 [lookupPending](../lib/features/matches/application/match_delivery.dart) requests fresh pages of

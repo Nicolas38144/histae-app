@@ -608,6 +608,58 @@ void main() {
     },
   );
 
+  testWidgets(
+    'three empty pages pause the feed until refresh resumes at the last cursor',
+    (tester) async {
+      final cursors = <String?>[];
+      const next = ['page-2', 'page-3', 'page-4', null];
+      final session = testSession((request) async {
+        if (request.url.path != '/api/feed') {
+          return defaultDiscoveryResponse(request);
+        }
+        cursors.add(request.url.queryParameters['cursor']);
+        return jsonResponse({
+          'profiles': [if (cursors.length == 4) candidateJson(candidateOne)],
+          'next_cursor': next[cursors.length - 1],
+        });
+      });
+      addTearDown(session.dispose);
+      await session.establish(testTokens);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: histaeTheme(Brightness.dark),
+          home: testShell(session),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final controller = tester
+          .widget<DiscoveryPage>(find.byType(DiscoveryPage))
+          .controller;
+      final card = find.byType(FeedProfileCard);
+      final end = find.byType(HistaeEmptyState);
+      expect(cursors, [null, 'page-2', 'page-3']);
+      expect(controller.exhausted, isFalse);
+      expect(card, findsNothing);
+      expect(end, findsNothing);
+
+      await tester.tap(
+        find.widgetWithText(OutlinedButton, 'Actualiser le feed'),
+      );
+      await tester.pumpAndSettle();
+      expect(cursors, [null, 'page-2', 'page-3', 'page-4']);
+      expect(controller.exhausted, isTrue);
+      expect(tester.widget<FeedProfileCard>(card).profile.id, candidateOne);
+      expect(end, findsNothing);
+
+      await controller.decide(SwipeDecision.pass);
+      await tester.pumpAndSettle();
+      expect(card, findsNothing);
+      expect(end, findsOneWidget);
+      expect(cursors, hasLength(4));
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   test('opaque cursor is encoded, pages deduplicated and expired cursor restarted without reversing choices', () async {
     final cursors = <String?>[];
     const opaque = 'opaque+/= cursor?&';

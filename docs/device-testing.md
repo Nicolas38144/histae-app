@@ -80,8 +80,29 @@ with each result. Distinguish mocked transport, a live test server and an instal
 Retest atomic rejection of mixed consent batches against the target API. Never attach OTPs,
 tokens, signed URLs or real profiles to a test report.
 
-### Previous checks
+### Local checks on 2026-12-28 and 2026-12-29
 
+The mobile checks used revision `9ae74a7` with the new regression tests, version `1.0.21+21`,
+Windows 11 Pro, Flutter 3.50.4 and Dart 3.14.4. No live API or production service was used.
+
+| Date | Environment | Result |
+| --- | --- | --- |
+| 2026-12-28 | Flutter, simulated HTTP and SSE | 62 registration, identity and Feed tests and 87 consent, chat and recovery tests passed. The full suite passed all 594 tests with coverage. Formatting and strict analysis passed. |
+| 2026-12-29 | Android 17 (API 37), Pixel 6 emulator, x86_64, airplane mode | The optimized APK passed the staging configuration check and signature verification with a temporary test key. Cold launch and return from Recents worked. Screenshots, two recorded frames and the Recents preview masked the welcome screen. |
+| 2026-12-29 | Same emulator, system permissions via ADB | Notifications and location were initially denied. Granting and revoking notifications and approximate location worked. Precise location stayed denied. The app reopened with a secure window. |
+| 2026-12-29 | iOS and Android resources on Windows | Regenerating Flutter and native translations produced no changes. The signed iOS build and device checks require macOS, Xcode and an iOS device. |
+
+The [Feed test](../test/discovery_test.dart) checks resuming after three empty pages.
+The [consent tests](../test/consent_contract_test.dart) simulate a rejected mixed batch and
+verify that the client retains the session and requests review. The [chat test](../test/match_profile_test.dart)
+checks that messages and a cached thumbnail stay hidden after a simulated outage, access loss
+and foreground return. Server-side atomicity and real two-device reconnection remain open.
+
+The emulator used an unreachable staging origin with push, purchases and ads disabled. No API
+revision applies. Repeat the signed-in flows, native permission prompts, private-screen checks,
+notification delivery and sandbox purchases on the target devices.
+
+### Previous checks
 
 On 2026-12-17, the consent fix on top of `51b5bcb` (1.0.20+20) passed strict Flutter
 analysis, all 73 targeted tests, the full 571-test suite and a whitespace check on
