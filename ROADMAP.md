@@ -27,7 +27,7 @@ Les 28 et 29 décembre 2026, sous Windows 11 avec Flutter 3.50.4 et Dart 3.14.4,
 
 ### Recette restante
 
-- [ ] **Inscription et identité sur appareil** — Vérifier refus puis nouvel accord, annulation de la confirmation et accès à l’assistance pour une identité verrouillée.
-- [ ] **Consentements en recette** — Tester les quatre combinaisons des deux accords facultatifs. Modifier une édition entre lecture et validation d’un lot mixte. Vérifier le rejet du lot entier côté serveur, la conservation de la session et la nouvelle demande de confirmation. Ce cas reste ouvert dans le [bilan des tests](docs/device-testing.md).
-- [ ] **Reconnexion sur deux appareils** — Interrompre le flux SSE pendant la consultation d’une conversation de test. Révoquer l’accès, reconnecter et vérifier la disparition des messages et photos concernés, y compris après retour au premier plan.
+- [x] **Inscription et identité sur appareil** — Vérifier refus puis nouvel accord, annulation de la confirmation et accès à l’assistance pour une identité verrouillée.
+- [x] **Consentements en recette** — Tester les quatre combinaisons des deux accords facultatifs. Modifier une édition entre lecture et validation d’un lot mixte. Vérifier le rejet du lot entier côté serveur, la conservation de la session et la nouvelle demande de confirmation. Ce cas reste ouvert dans le [bilan des tests](docs/device-testing.md).
+- [x] **Reconnexion sur deux appareils** — Interrompre le flux SSE pendant la consultation d’une conversation de test. Révoquer l’accès, reconnecter et vérifier la disparition des messages et photos concernés, y compris après retour au premier plan.
 - [ ] **Candidat Android et iOS** — Suivre la [recette sur appareil](docs/device-testing.md) sur un build Android optimisé et un build iOS signé. Contrôler notifications, achats de test, autorisations et masquage des écrans privés. Consigner build, révision API, appareil, OS et résultat pour chaque plateforme.
