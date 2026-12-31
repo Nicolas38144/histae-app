@@ -12,6 +12,7 @@ class RegistrationFixture {
   String version = 'v1';
   bool complete = false;
   bool identityUnavailable = false;
+  bool rejectProfile = false, loseProfile = false;
   bool conflictOnSubmit = false;
   bool losePreferencesResponse = false;
   bool omitSensitiveGrant = false;
@@ -72,8 +73,15 @@ class RegistrationFixture {
             ? apiError(404, 'profile_not_found')
             : jsonResponse(profile);
       case '/api/users/me/profile':
+        if (rejectProfile) {
+          rejectProfile = false;
+          version = 'v2';
+          grants.clear();
+          return apiError(409, 'legal_document_version_conflict');
+        }
         final body = jsonDecode(request.body) as Map<String, dynamic>;
         profile = {...ownerJson(), ...body};
+        if (loseProfile) return apiError(503, 'temporarily_unavailable');
         return jsonResponse({'message': 'profile updated'});
       case '/api/users/me/preferences':
         if (request.method == 'PATCH') {

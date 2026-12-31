@@ -64,7 +64,7 @@ http.Response defaultPrivacyResponse(http.Request r, {bool complete = true}) =>
 class PreviewExportStore extends PrivateExportStore {
   int cleanCount = 0;
   @override
-  Future<void> clean() async {
+  Future<void> clean({String? path}) async {
     cleanCount++;
   }
 }

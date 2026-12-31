@@ -13,7 +13,9 @@ Supply an `/api/...` path and query parameters separately. The client adds `Acce
 redirects. JSON responses are limited to 4 MiB, with a 64 KiB limit for HTTP errors. The transport
 checks delivered bytes as they arrive, even without a length header. Identity responses with a
 declared length must be complete. A compressed length cannot establish decoded size. Exports stream
-to temporary storage with a separate 512 MiB cap. Profile uploads use a 500,000-byte JPEG limit.
+to temporary storage with a separate 512 MiB cap (1 GiB for assisted exports). Before publishing a
+file the client verifies the length, UTF-8 and JSON object syntax in chunks, allowing up to 512
+nested containers. Profile uploads use a 500,000-byte JPEG limit.
 
 When a write times out on the device or the connection drops, the server may already have applied it.
 Read the affected resource before another attempt. For endpoints that support idempotency, retry with
@@ -50,7 +52,10 @@ cases. Before release, check sign-in and session restoration against the target 
 Support tickets, replies to data requests and erasure receipts can be sent once more after refreshing
 on `401 invalid_or_expired_access_token`. The API sends that error before the write handler runs. If
 the response is lost, the app keeps the message draft and offers to reload the ticket list or thread.
-For an erasure receipt, the code is returned at creation. Generating another receipt replaces it.
+For an erasure receipt, the code is returned at creation. The client hides it when it expires or
+another generation starts. Support and request threads respect `Retry-After` on reads and writes.
+Drafts remain local until the user sends them. Repeated pagination cursors stop the list until refresh,
+including a cycle across multiple pages of a thread or session list.
 
 Account erasure and logout-all check access with `GET /api/auth/me` and refresh when needed before
 writing the local `closing` marker. From then on, the app sends the account action once. It shows
@@ -232,7 +237,7 @@ still yields no new profile and has a cursor, the inline **Refresh feed** button
 that last cursor. Refreshing from the menu starts over without a cursor.
 
 The Feed shows its end state once the cursor is null and the last queued profile has been
-reviewed. A repeated request cursor in the response is an error. On `invalid_cursor`, the
+reviewed. A cursor seen on any prior page in this sequence is an error. On `invalid_cursor`, the
 controller restarts once without a cursor and keeps confirmed choices.
 
 ## Recovering message permissions

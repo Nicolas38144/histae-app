@@ -32,6 +32,19 @@ Use the [device checklist](device-testing.md) to verify permissions, push delive
 and live API behavior. The [release guide](release.md) covers real configuration, signing,
 distribution and testing through Play and TestFlight.
 
+## Offline Android photo check
+
+With a disposable Android emulator and an isolated checkout configured for local testing, run
+`flutter build apk --release --no-pub --target-platform android-x64 -t tool/photo_compression_smoke.dart`
+using test signing credentials. Install the resulting APK on an offline x86_64 emulator and launch it.
+The entry point generates pixels locally, rotates and crops them, runs the native JPEG encoder and
+decodes the result. Check the Flutter log for `HISTAE_PHOTO_OK 480x600` and the byte count.
+The check has no interactive screen. Use the normal entry point for app builds.
+
+Flutter 3.50.4 scans plugin build scripts for the legacy Kotlin declaration. The conditional fallback
+in `flutter_image_compress_common` 1.1.1 matches that pattern. The Android root build checks whether
+the plugin actually applies legacy Kotlin. Repeat the optimized smoke check on SDK or plugin changes.
+
 ## Local checks
 
 After [setting up the project](../README.md#getting-started), format the Dart files you changed with

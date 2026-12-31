@@ -45,6 +45,7 @@ class PrivacyController extends ChangeNotifier {
   final _sessions = <MobileSession>[],
       _blocks = <BlockedPerson>[],
       _rights = <RightsRequest>[];
+  final _sessionCursors = <String>{};
   final _blockCursors = <String>{};
   String? _blocksCursor;
   bool _pageFailed = false;
@@ -127,6 +128,7 @@ class PrivacyController extends ChangeNotifier {
     _key = session.resourceKey;
     suspend(notify: false, forceClean: true);
     _sessions.clear();
+    _sessionCursors.clear();
     _resetBlocks();
     _rights.clear();
     cursor = null;
@@ -157,9 +159,12 @@ class PrivacyController extends ChangeNotifier {
   }
 
   Future<void> _cleanExport() async {
+    final path = exportPath;
     exportPath = null;
+    if (notice == 'export_ready') notice = null;
+    if (path == null) return;
     try {
-      await exportStore.clean();
+      await exportStore.clean(path: path);
     } catch (_) {
       if (!_disposed) {
         failure = const ApiFailure(
@@ -246,6 +251,7 @@ class PrivacyController extends ChangeNotifier {
     bool more = false,
     ReadPolicy policy = ReadPolicy.refresh,
   }) async {
+    if (more && section == PrivacySection.sessions && cursor == null) return;
     if (section == PrivacySection.blocks) {
       if (!onboarded || (more && !hasMoreBlocks)) return;
       if (!more) _cancelBlockPage();
@@ -271,7 +277,7 @@ class PrivacyController extends ChangeNotifier {
       if (current == PrivacySection.sessions) {
         final result = <MobileSession>[],
             seen = <String>{},
-            cursors = <String>{};
+            cursors = <String>{if (more) ..._sessionCursors};
         var next = more ? cursor : null;
         do {
           final page = await repository.sessions(
@@ -285,7 +291,11 @@ class PrivacyController extends ChangeNotifier {
           }
           next = page.cursor;
           if (next != null && !cursors.add(next)) {
-            throw const ApiFailure(ApiFailureKind.invalidResponse);
+            cursor = null;
+            throw const ApiFailure(
+              ApiFailureKind.invalidResponse,
+              code: 'invalid_pagination',
+            );
           }
         } while (!more &&
             pendingRevoke != null &&
@@ -294,6 +304,9 @@ class PrivacyController extends ChangeNotifier {
         if (!more) _sessions.clear();
         final ids = _sessions.map((s) => s.id).toSet();
         _sessions.addAll(result.where((s) => ids.add(s.id)));
+        _sessionCursors
+          ..clear()
+          ..addAll(cursors);
         cursor = next;
         if (pendingRevoke != null &&
             (seen.contains(pendingRevoke) == false && next == null)) {
@@ -493,7 +506,7 @@ class PrivacyController extends ChangeNotifier {
         assisted: assistedExportId != null,
       );
       if (!_alive(epoch)) {
-        await _cleanExport();
+        await exportStore.clean(path: path);
         return;
       }
       exportPath = path;
@@ -586,6 +599,7 @@ class PrivacyController extends ChangeNotifier {
     _cooldown.cancel();
     session.removeListener(_sessionChanged);
     _sessions.clear();
+    _sessionCursors.clear();
     _resetBlocks();
     _rights.clear();
     super.dispose();

@@ -77,6 +77,7 @@ class DiscoveryController extends ChangeNotifier {
   final _queue = <FeedProfile>[];
   final _seen = <String>{}, _removed = <String>{};
   String? _cursor;
+  final _cursors = <String>{};
   bool _exhausted = false;
   bool get exhausted => _exhausted;
   int _completedProfiles = 0;
@@ -260,6 +261,7 @@ class DiscoveryController extends ChangeNotifier {
     _removed.clear();
     _completedProfiles = 0;
     _cursor = null;
+    _cursors.clear();
     _retryAt = null;
     _expiry.reset();
     _locationRetryAt = null;
@@ -299,6 +301,7 @@ class DiscoveryController extends ChangeNotifier {
     _queue.clear();
     _seen.clear();
     _cursor = null;
+    _cursors.clear();
     _nativeAd = null;
     _exhausted = false;
   }
@@ -467,6 +470,7 @@ class DiscoveryController extends ChangeNotifier {
         if (e.code == 'invalid_cursor' && !restarted) {
           restarted = true;
           _cursor = null;
+          _cursors.clear();
           _seen.clear();
           _queue.clear();
           result = await repository.feed(null, _scope);
@@ -480,8 +484,12 @@ class DiscoveryController extends ChangeNotifier {
           languageRevision != session.localizationRevision) {
         return;
       }
-      if (result.nextCursor != null && result.nextCursor == _cursor) {
-        throw const ApiFailure(ApiFailureKind.invalidResponse);
+      final next = result.nextCursor;
+      if (next != null && !_cursors.add(next)) {
+        throw const ApiFailure(
+          ApiFailureKind.invalidResponse,
+          code: 'invalid_pagination',
+        );
       }
       for (final profile in result.profiles) {
         if (profile.id == session.identity?.userId) {
@@ -499,6 +507,7 @@ class DiscoveryController extends ChangeNotifier {
   }
 
   Future<void> loadMore() async {
+    if (failure?.code == 'invalid_pagination') return;
     if (!active ||
         !_foreground ||
         busy ||

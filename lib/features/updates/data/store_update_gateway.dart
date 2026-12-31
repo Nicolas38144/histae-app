@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/network/request_cancellation.dart';
 import 'storefront_regions.dart';
 
 class StoreUpdate {
@@ -14,6 +17,7 @@ class StoreUpdate {
 
 abstract interface class StoreUpdateGateway {
   Future<StoreUpdate?> check();
+  void cancelCheck();
   Future<bool> open(StoreUpdate update);
   void dispose();
 }
@@ -24,12 +28,20 @@ class NativeStoreUpdateGateway implements StoreUpdateGateway {
     : _client = client ?? http.Client();
   static const channel = MethodChannel('histae/store-updates');
   final http.Client _client;
+  RequestCancellation? _pending;
+
+  @override
+  void cancelCheck() => _pending?.cancel();
 
   @override
   Future<StoreUpdate?> check() async {
     if (kIsWeb || !kReleaseMode) return null;
+    cancelCheck();
+    final pending = _pending = RequestCancellation();
     final context = await channel.invokeMapMethod<String, dynamic>('check');
-    if (context == null) return null;
+    if (pending.isCancelled || context == null) {
+      throw StateError('Missing store context');
+    }
     if (context['platform'] == 'android') {
       final package = context['package'];
       if (context['available'] != true ||
@@ -43,7 +55,7 @@ class NativeStoreUpdateGateway implements StoreUpdateGateway {
       );
     }
     if (context['platform'] != 'ios') return null;
-    return lookupAppleUpdate(context, _client);
+    return lookupAppleUpdate(context, _client, cancellation: pending);
   }
 
   @override
@@ -77,14 +89,18 @@ class NativeStoreUpdateGateway implements StoreUpdateGateway {
   }
 
   @override
-  void dispose() => _client.close();
+  void dispose() {
+    cancelCheck();
+    _client.close();
+  }
 }
 
 /// A regional public listing must match this app and be compatible with this OS.
 Future<StoreUpdate?> lookupAppleUpdate(
   Map<String, dynamic> context,
-  http.Client client,
-) async {
+  http.Client client, {
+  RequestCancellation? cancellation,
+}) async {
   final bundle = context['bundle'];
   final country = storefrontCountries[context['country']];
   final installed = context['version'], os = context['os'];
@@ -93,29 +109,52 @@ Future<StoreUpdate?> lookupAppleUpdate(
       installed is! String ||
       os is! String ||
       !RegExp(r'^[A-Z]{2}$').hasMatch(country)) {
-    return null;
+    throw const FormatException('Unknown storefront');
   }
-  final response = await client
-      .get(
-        Uri.https('itunes.apple.com', '/lookup', {
-          'bundleId': bundle,
-          'country': country,
-          'entity': 'software',
-        }),
-        headers: {'Accept': 'application/json'},
-      )
-      .timeout(const Duration(seconds: 8));
-  if (response.statusCode != 200 || response.bodyBytes.length > 1024 * 1024) {
-    throw StateError('Store metadata unavailable');
+  final scope = RequestCancellation.linked(cancellation);
+  Future<Object?> read() async {
+    const limit = 1024 * 1024;
+    final request = http.AbortableRequest(
+      'GET',
+      Uri.https('itunes.apple.com', '/lookup', {
+        'bundleId': bundle,
+        'country': country,
+        'entity': 'software',
+      }),
+      abortTrigger: scope.whenCancelled,
+    )..headers['Accept'] = 'application/json';
+    final response = await client.send(request);
+    if (response.statusCode != 200 || (response.contentLength ?? 0) > limit) {
+      scope.cancel();
+      await response.stream.listen(null).cancel();
+      throw StateError('Store metadata unavailable');
+    }
+    final buffer = BytesBuilder(copy: false);
+    await for (final chunk in response.stream) {
+      if (scope.isCancelled || buffer.length + chunk.length > limit) {
+        scope.cancel();
+        throw StateError('Store metadata unavailable');
+      }
+      buffer.add(chunk);
+    }
+    return jsonDecode(utf8.decode(buffer.takeBytes()));
   }
-  final body = jsonDecode(utf8.decode(response.bodyBytes));
-  if (body is! Map ||
-      body['resultCount'] != 1 ||
-      body['results'] is! List ||
-      (body['results'] as List).length != 1) {
-    return null;
+
+  final Object? body;
+  try {
+    body = await read().timeout(const Duration(seconds: 8));
+  } finally {
+    scope.cancel();
   }
-  final item = (body['results'] as List).single;
+  if (body is! Map || body['results'] is! List) {
+    throw const FormatException('Invalid listing');
+  }
+  final results = body['results'] as List;
+  if (body['resultCount'] == 0 && results.isEmpty) return null;
+  if (body['resultCount'] != 1 || results.length != 1) {
+    throw const FormatException('Inconsistent listing');
+  }
+  final item = results.single;
   if (item is! Map ||
       item['bundleId'] != bundle ||
       item['kind'] != 'software' ||
@@ -123,14 +162,17 @@ Future<StoreUpdate?> lookupAppleUpdate(
       (item['trackId'] as int) <= 0 ||
       item['version'] is! String ||
       item['minimumOsVersion'] is! String) {
-    return null;
+    throw const FormatException('Incomplete listing');
   }
   final newer = compareStoreVersions(item['version'] as String, installed);
   final compatible = compareStoreVersions(
     os,
     item['minimumOsVersion'] as String,
   );
-  if (newer == null || newer <= 0 || compatible == null || compatible < 0) {
+  if (newer == null || compatible == null) {
+    throw const FormatException('Invalid version');
+  }
+  if (newer <= 0 || compatible < 0) {
     return null;
   }
   return StoreUpdate(

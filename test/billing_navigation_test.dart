@@ -22,6 +22,53 @@ import 'support/scrolling.dart';
 import 'support/session_scope_fixture.dart';
 
 void main() {
+  testWidgets('a retry loads subscription and store products just once', (
+    tester,
+  ) async {
+    var reads = 0, products = 0;
+    final session = testSession((r) async {
+      if (r.url.path.endsWith('/subscription')) {
+        return ++reads == 1
+            ? apiError(503, 'unavailable')
+            : jsonResponse(subscriptionJson());
+      }
+      if (r.url.path.endsWith('/store-products')) {
+        products++;
+        return jsonResponse(storeProductsJson());
+      }
+      return defaultAuthResponse(r, complete: true);
+    });
+    addTearDown(session.dispose);
+    await session.establish(testTokens);
+    final gateway = FakeBillingGateway();
+    addTearDown(gateway.stream.close);
+    final c = BillingController(
+      BillingRepository(session),
+      testBillingConfig,
+      gateway,
+      realtime: QuietRealtime(session),
+    );
+    addTearDown(c.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: histaeTheme(Brightness.dark),
+        home: SubscriptionPage(controller: c),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(reads, 1);
+    final retry = find.text('Réessayer');
+    await tester.scrollUntilVisible(
+      retry,
+      200,
+      scrollable: verticalScrollables.first,
+    );
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(reads, 2);
+    expect(products, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets(
     'native purchase requires explicit confirmation and uses the store price',
     (tester) async {
@@ -90,11 +137,32 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining(RegExp(r'48,00\sEUR')), findsWidgets);
       expect(posts, 0);
+      Future<void> background() async {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        expect(c.active, isFalse);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(c.active, isTrue);
+      }
+
+      await background();
       await tester.tap(find.text('Annuler'));
       await tester.pumpAndSettle();
       expect(posts, 0);
       await tester.tap(find.text(annualChoice));
       await tester.pumpAndSettle();
+      gateway.annualPrice = '52,00 EUR';
+      await background();
+      await tester.tap(find.text('Continuer dans le store'));
+      await tester.pumpAndSettle();
+      expect(posts, 0);
+      expect(gateway.bought, isEmpty);
+      await tester.tap(find.text(annualChoice));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(RegExp(r'52,00\sEUR')), findsWidgets);
+      await background();
       await tester.tap(find.text('Continuer dans le store'));
       await tester.pumpAndSettle();
       expect(posts, 1);

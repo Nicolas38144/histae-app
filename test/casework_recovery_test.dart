@@ -28,7 +28,10 @@ http.Response _written(CaseworkView view) => switch (view) {
   CaseworkView.thread => http.Response('', 204),
   CaseworkView.receipt => jsonResponse({
     'code': _code,
-    'expires_at': '2026-12-25T00:00:00Z',
+    'expires_at': DateTime.now()
+        .toUtc()
+        .add(const Duration(minutes: 1))
+        .toIso8601String(),
   }),
   _ => throw ArgumentError.value(view),
 };
@@ -89,6 +92,63 @@ Future<void> _tap(WidgetTester tester, Finder button) async {
 
 void main() {
   final text = const AppStrings().messages;
+  for (final write in [false, true]) {
+    testWidgets('support honors cooldown after write = $write', (tester) async {
+      var calls = 0;
+      await _open(tester, CaseworkView.support, (request) async {
+        if (request.url.path != _path(CaseworkView.support)) {
+          return defaultAuthResponse(request);
+        }
+        calls++;
+        if (write && request.method == 'GET') {
+          return _history(CaseworkView.support);
+        }
+        return apiError(429, 'rate_limited', retryAfter: '30');
+      });
+      await tester.enterText(find.byType(TextField), _message);
+      await tester.pump();
+      if (write) await _tap(tester, find.text(text.caseworkSend));
+      await _tap(tester, find.text(text.caseworkSend));
+      await _tap(tester, find.byTooltip(text.caseworkRefresh));
+      expect(calls, write ? 2 : 1);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        _message,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+  for (final chain in [
+    [privacyId, privacyId],
+    [privacyId, otherSessionId, privacyId],
+  ]) {
+    testWidgets('casework rejects cursor cycle $chain', (tester) async {
+      var reads = 0;
+      await _open(tester, CaseworkView.support, (request) async {
+        if (request.url.path != _path(CaseworkView.support)) {
+          return defaultAuthResponse(request);
+        }
+        return jsonResponse({
+          'cases': [
+            {
+              'id': otherSessionId,
+              'body': _message,
+              'category': 'login',
+              'status': 'pending',
+            },
+          ],
+          'next_cursor': reads < chain.length ? chain[reads++] : null,
+        });
+      });
+      for (var i = 1; i < chain.length; i++) {
+        await _tap(tester, find.text(text.caseworkMore));
+      }
+      expect(find.text(text.caseworkMore), findsNothing);
+      expect(find.text(_message), findsOneWidget);
+      await _tap(tester, find.byTooltip(text.caseworkRefresh));
+      expect(find.text(_message), findsOneWidget);
+    });
+  }
 
   for (final view in [
     CaseworkView.support,
@@ -280,7 +340,10 @@ void main() {
         if (calls.length == 1) {
           return jsonResponse({
             'code': 'malformed-code',
-            'expires_at': '2026-12-25T00:00:00Z',
+            'expires_at': DateTime.now()
+                .toUtc()
+                .add(const Duration(minutes: 1))
+                .toIso8601String(),
           });
         }
         if (calls.length == 2) throw http.ClientException('offline');
@@ -298,5 +361,8 @@ void main() {
     await _tap(tester, find.text(text.caseworkGenerateNewReceipt));
     expect(find.text(_code), findsOneWidget);
     expect(calls, ['POST', 'POST', 'POST']);
+    await tester.pump(const Duration(minutes: 2));
+    expect(find.text(_code), findsNothing);
+    expect(find.text(text.caseworkCopy), findsNothing);
   });
 }

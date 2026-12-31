@@ -294,6 +294,8 @@ void main() {
     await capture('editor-large');
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
+    tester.state<ScrollableState>(verticalScrollables.first).position.jumpTo(0);
+    await tester.pumpAndSettle();
     await capture('profile-large');
     tester.view.physicalSize = const Size(390, 844);
     tester.platformDispatcher.textScaleFactorTestValue = 1;

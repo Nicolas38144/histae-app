@@ -37,6 +37,8 @@ class _SubscriptionPageState extends State<SubscriptionPage>
     with WidgetsBindingObserver {
   CatalogController? _catalog;
   PushController? _push;
+  bool _confirming = false;
+  Future<void>? _resuming;
 
   BillingController get c => widget.controller;
   bool get _showPageProgress => c.accessible && (c.loading || c.busy);
@@ -88,11 +90,11 @@ class _SubscriptionPageState extends State<SubscriptionPage>
     ].contains(state)) {
       c.suspend();
       _catalog?.suspend();
-    } else if (state == AppLifecycleState.resumed &&
-        ModalRoute.of(context)?.isCurrent == true) {
-      unawaited(c.resume());
-      if (_catalog?.status == CatalogStatus.idle) {
-        unawaited(_catalog!.ensureLoaded());
+    } else if (state == AppLifecycleState.resumed) {
+      unawaited(_catalog?.resume());
+      if ((_confirming || ModalRoute.of(context)?.isCurrent == true) &&
+          (widget.notificationFlow || _push?.coversMainFlow != true)) {
+        _resuming = c.resume();
       }
     }
   }
@@ -118,6 +120,7 @@ class _SubscriptionPageState extends State<SubscriptionPage>
               .billingStorePricePerMonth(native.price)
         : AppStrings.of(context).messages
               .billingStorePricePerYear(native.price);
+    _confirming = true;
     final accepted = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -142,12 +145,16 @@ class _SubscriptionPageState extends State<SubscriptionPage>
         ],
       ),
     );
-    if (mounted && accepted == true) await c.checkout(period);
+    _confirming = false;
+    if (accepted != true || !mounted) return;
+    await _resuming;
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+      await c.checkout(native);
+    }
   }
 
   Future<void> _retry() async {
-    await c.activate();
-    await c.load();
+    await c.activate(refresh: true);
     await _catalog?.load();
   }
 

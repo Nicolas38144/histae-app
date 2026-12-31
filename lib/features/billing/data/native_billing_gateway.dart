@@ -19,6 +19,7 @@ class _NativeOffer extends StoreOffer {
 class _NativePurchase extends StorePurchase {
   _NativePurchase(this.details, StoreProvider provider)
     : super(
+        productId: details.productID,
         reference: provider == StoreProvider.appStore
             ? details.purchaseID ?? ''
             : details.verificationData.serverVerificationData,

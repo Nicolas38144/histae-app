@@ -84,6 +84,11 @@ class CatalogController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  Future<void> resume() async {
+    _suspended = false;
+    if (status == CatalogStatus.idle) await ensureLoaded();
+  }
+
   void suspend() {
     _suspended = true;
     if (status != CatalogStatus.loading) return;

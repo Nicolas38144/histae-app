@@ -77,10 +77,15 @@ class PushController extends ChangeNotifier {
   final _obsolete = <String>{};
   RequestCancellation _scope = RequestCancellation();
   final _queue = SerialExecutor();
+  // A tap must not wait behind provider registration or a permission prompt.
+  final _vaultWrites = SerialExecutor();
+  Future<void> _writeRecord(PushRecord? value) =>
+      _vaultWrites.run(() => vault.write(value));
   Future<void>? _start;
   Future<void>? _gatewayPreparation;
   PushRecord? _saved;
   String? _key, _restoredKey, _latestRegistration;
+  int? _restoringEpoch;
   int _epoch = 0;
   bool _disposed = false, _started = false, _foreground = true;
   bool _defaultPermissionPending = false;
@@ -226,6 +231,11 @@ class PushController extends ChangeNotifier {
     }
     if (!accessible || (_key != null && _key != newKey)) {
       preferences.clear();
+      final sameOwner =
+          session.hasSession &&
+          _saved != null &&
+          _saved!.origin == _origin &&
+          _saved!.owner == session.identity?.userId;
       final temporary =
           session.hasSession &&
           session.phase == SessionPhase.unavailable &&
@@ -249,31 +259,49 @@ class PushController extends ChangeNotifier {
         _latestRegistration = null;
         _opens.clear();
         _obsolete.clear();
-        _saved = null;
         _restoredKey = null;
-        unawaited(
-          _enqueue(() async {
-            try {
-              await vault.write(null);
-            } finally {
-              if (configured) await gateway.disable();
-            }
-          }),
-        );
+        // A consent revision invalidates reads, not this owner's preference.
+        if (!sameOwner) {
+          _saved = null;
+          unawaited(
+            _enqueue(() async {
+              try {
+                await _writeRecord(null);
+              } finally {
+                if (configured) await gateway.disable();
+              }
+            }),
+          );
+        }
       }
       _key = null;
       _notify();
       if (!accessible) return;
     }
     _key = newKey;
-    if (_restoredKey == newKey) return;
-    _restoredKey = newKey;
+    if (_restoredKey == newKey) {
+      if (pendingOpen != null &&
+          session.retrySeconds == 0 &&
+          !session.isSynchronizing) {
+        _notify();
+      }
+      return;
+    }
+    if (!active || _restoringEpoch == _epoch || retrySeconds > 0) return;
     final epoch = _epoch;
-    unawaited(
-      _enqueue(() async {
-        if (_alive(epoch)) await _restore(epoch);
-      }),
-    );
+    _restoringEpoch = epoch;
+    unawaited(_enqueue(() => _restoreOnce(epoch)));
+  }
+
+  Future<void> _restoreOnce(int epoch) async {
+    try {
+      if (!_alive(epoch) || _restoredKey == _key) return;
+      await _restore(epoch);
+      if (_alive(epoch)) _restoredKey = _key;
+    } finally {
+      if (_restoringEpoch == epoch) _restoringEpoch = null;
+      if (_alive(epoch)) _notify();
+    }
   }
 
   Future<void> _restore(int epoch) async {
@@ -286,7 +314,7 @@ class PushController extends ChangeNotifier {
       return;
     }
     if (saved.origin != _origin || saved.owner != session.identity!.userId) {
-      await vault.write(null);
+      await _writeRecord(null);
       if (configured) await gateway.disable();
       _saved = null;
       _opens.discard();
@@ -304,7 +332,7 @@ class PushController extends ChangeNotifier {
         return;
       }
       await gateway.disable();
-      await vault.write(null);
+      await _writeRecord(null);
       _saved = null;
       _opens.discard();
       return;
@@ -316,7 +344,7 @@ class PushController extends ChangeNotifier {
       final choice = autoEnable
           ? PushRecord(_origin, session.identity!.userId, optedIn: false)
           : null;
-      await vault.write(choice);
+      await _writeRecord(choice);
       await gateway.disable();
       _saved = choice;
       _opens.discard();
@@ -338,17 +366,18 @@ class PushController extends ChangeNotifier {
     await _newRegistration(epoch);
   }
 
-  Future<void> _persist(int epoch, {String? id}) async {
-    if (!_alive(epoch)) return;
-    final record = PushRecord(
-      _origin,
-      session.identity!.userId,
-      deviceId: id ?? deviceId,
-      opened: _opens.opened,
-    );
-    await vault.write(record);
-    if (_alive(epoch)) _saved = record;
-  }
+  Future<void> _persist(int epoch, {String? id, List<String>? opened}) =>
+      _vaultWrites.run(() async {
+        if (!_alive(epoch) || (opened != null && !enabled)) return;
+        final record = PushRecord(
+          _origin,
+          session.identity!.userId,
+          deviceId: id ?? deviceId,
+          opened: opened ?? _opens.opened,
+        );
+        await vault.write(record);
+        if (_alive(epoch)) _saved = record;
+      });
 
   Future<void> enable() async {
     if (!active || !configured || busy || retrySeconds > 0) return;
@@ -367,7 +396,7 @@ class PushController extends ChangeNotifier {
       session.identity!.userId,
       optedIn: false,
     );
-    await vault.write(choice);
+    await _writeRecord(choice);
     if (!_alive(epoch)) return;
     _saved = choice;
     _defaultPermissionPending = true;
@@ -579,7 +608,7 @@ class PushController extends ChangeNotifier {
       deviceId: id,
       optedIn: false,
     );
-    await vault.write(tombstone);
+    await _writeRecord(tombstone);
     _saved = tombstone;
     await gateway.disable();
     if (!_alive(epoch)) return;
@@ -595,7 +624,7 @@ class PushController extends ChangeNotifier {
       final choice = autoEnable
           ? PushRecord(_origin, session.identity!.userId, optedIn: false)
           : null;
-      await vault.write(choice);
+      await _writeRecord(choice);
       if (!_alive(epoch)) return;
       _saved = choice;
       _deviceId = null;
@@ -636,6 +665,12 @@ class PushController extends ChangeNotifier {
             ].contains(permission)) {
           await _enable(epoch, request: false);
         }
+        if (_alive(epoch)) _restoredKey = _key;
+        return;
+      }
+      if (_alive(epoch) && _restoredKey != _key && retrySeconds == 0) {
+        await _restoreOnce(epoch);
+        return;
       }
       if (!_alive(epoch) || !enabled || pending != null) return;
       try {
@@ -675,13 +710,19 @@ class PushController extends ChangeNotifier {
   }
 
   Future<PushIntent?> authorizeOpen() async {
-    if (!active || !enabled || busy || pendingOpen == null) return null;
+    if (!active ||
+        !enabled ||
+        busy ||
+        session.retrySeconds > 0 ||
+        pendingOpen == null) {
+      return null;
+    }
     final epoch = _epoch;
     try {
       return await _opens.consume(
         session,
         current: () => _alive(epoch) && enabled,
-        persist: () => _persist(epoch),
+        persist: (opened) => _persist(epoch, opened: opened),
       );
     } catch (error) {
       if (_alive(epoch)) _error(error);

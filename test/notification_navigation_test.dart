@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/app.dart';
 import 'package:histae_app/features/help/presentation/casework_page.dart';
@@ -23,6 +25,7 @@ void main() {
     tester,
   ) async {
     final opened = <String>[];
+    Completer<void>? hold;
     final support = '/api/users/me/support-cases/$privacyId';
     final rights = '/api/users/me/data-subject-requests';
     final thread = '$rights/$privacyId/messages';
@@ -34,6 +37,7 @@ void main() {
     final expiresAt = DateTime.now().toUtc().add(const Duration(minutes: 1));
     final session = testSession((request) async {
       final path = request.url.path;
+      if (path == '/api/auth/me') await hold?.future;
       if (path == support) {
         opened.add(path);
         return jsonResponse({
@@ -94,7 +98,12 @@ void main() {
         testUser,
         deviceId: deviceOne,
       );
-    final push = PushController(DeviceRepository(session), gateway, vault);
+    final push = PushController(
+      DeviceRepository(session),
+      gateway,
+      vault,
+      appVersion: () async => '1.0',
+    );
     await tester.pumpWidget(
       HistaeApp(
         repositories: testScope(session, devices: push.repository),
@@ -104,6 +113,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    hold = Completer<void>();
+    gateway.taps.add(const PushIntent(privacyId, PushKind.newMatch, testMatch));
+    await tester.pump();
+    await tester.pump();
+    expect(session.isSynchronizing, isTrue);
     gateway.taps.add(
       PushIntent.parse({
         'notification_id': notificationOne,
@@ -111,6 +125,12 @@ void main() {
         'support_case_id': privacyId,
       })!,
     );
+    expect(push.pendingOpen?.id, notificationOne);
+    hold.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(session.isSynchronizing, isFalse);
+    expect(vault.record?.opened, [notificationOne]);
     await tester.pumpAndSettle();
     expect(opened, [support]);
     expect(find.text('Private support update'), findsOneWidget);

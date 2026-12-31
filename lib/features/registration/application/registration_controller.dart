@@ -401,8 +401,25 @@ class RegistrationController extends ChangeNotifier {
             await _profiles.saveBiography(intended.bio);
           }
         } else {
+          // A lost response keeps identity locked until this authoritative read.
+          _profileStarted = false;
+          if (needsSex) {
+            step = RegistrationStep.profile;
+            return;
+          }
           _profileStarted = true;
-          await _profiles.saveProfile(intended);
+          try {
+            await _profiles.saveProfile(intended);
+          } on ApiFailure catch (error) {
+            final status = error.statusCode;
+            if (status != null &&
+                status >= 400 &&
+                status < 500 &&
+                status != 408) {
+              _profileStarted = false;
+            }
+            rethrow;
+          }
         }
       }
       _checkOwner();

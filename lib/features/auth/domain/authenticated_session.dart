@@ -53,7 +53,8 @@ enum ReplayPolicy {
 }
 
 abstract interface class SessionApi implements SessionReader {
-  Future<void> synchronize();
+  /// True only when this read applied a fresh identity and consent snapshot.
+  Future<bool> synchronize();
   Future<Object?> publicJson(
     String path, {
     Map<String, String>? query,

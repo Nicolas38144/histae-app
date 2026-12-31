@@ -39,13 +39,17 @@ class PrivacyDetailPage extends StatefulWidget {
   State<PrivacyDetailPage> createState() => _PrivacyDetailPageState();
 }
 
-class _PrivacyDetailPageState extends State<PrivacyDetailPage> {
+class _PrivacyDetailPageState extends State<PrivacyDetailPage>
+    with WidgetsBindingObserver {
   PrivacyController get c => widget.controller;
   final _confirmation = TextEditingController();
 
   @override
   void initState() {
     super.initState();
+    if (widget.assistedExportId != null) {
+      WidgetsBinding.instance.addObserver(this);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_enter()));
   }
 
@@ -68,7 +72,19 @@ class _PrivacyDetailPageState extends State<PrivacyDetailPage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(c.resume());
+    } else {
+      c.suspend();
+    }
+  }
+
+  @override
   void dispose() {
+    if (widget.assistedExportId != null) {
+      WidgetsBinding.instance.removeObserver(this);
+    }
     _confirmation.dispose();
     super.dispose();
   }
@@ -101,7 +117,11 @@ class _PrivacyDetailPageState extends State<PrivacyDetailPage> {
   }
 
   Future<void> _openExport(BuildContext threadContext, String grant) async {
-    final controller = PrivacyController(c.session, repository: c.repository);
+    final controller = PrivacyController(
+      c.session,
+      repository: c.repository,
+      exportStore: c.exportStore,
+    );
     try {
       await Navigator.of(threadContext).push(
         MaterialPageRoute<void>(

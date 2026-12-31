@@ -44,9 +44,8 @@ class _CatalogPageState extends State<CatalogPage> with WidgetsBindingObserver {
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
       _controller?.suspend();
-    } else if (state == AppLifecycleState.resumed &&
-        _controller?.status == CatalogStatus.idle) {
-      unawaited(_controller!.ensureLoaded());
+    } else if (state == AppLifecycleState.resumed) {
+      unawaited(_controller?.resume());
     }
   }
 

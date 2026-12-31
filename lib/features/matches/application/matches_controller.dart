@@ -123,18 +123,26 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
 
   final RealtimeSubscription realtime;
   bool _realtimeEnabled = true;
+  bool _deferredStart = false;
+
+  void _startRealtime() {
+    if (!active || !_realtimeEnabled) return;
+    _deferredStart = retrySeconds > 0;
+    if (!_deferredStart) realtime.start();
+  }
 
   void setRealtimeEnabled(bool enabled) {
     if (_realtimeEnabled == enabled) return;
     _realtimeEnabled = enabled;
     if (!enabled) {
+      _deferredStart = false;
       if (active) _hideUntilRefresh();
       realtime.stop();
       _debounce?.cancel();
       _dirty = false;
       _realtimeConnected = false;
-    } else if (active && retrySeconds == 0) {
-      realtime.start();
+    } else if (active) {
+      _startRealtime();
       unawaited(refresh());
     }
   }
@@ -164,6 +172,10 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
   late final RetryTicker _cooldown = RetryTicker(
     remaining: () => retrySeconds,
     onTick: () {
+      if (_deferredStart && retrySeconds == 0) {
+        _startRealtime();
+        unawaited(refresh());
+      }
       if (!_disposed) notifyListeners();
     },
   );
@@ -337,7 +349,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
     await _sync;
     if (!_alive(epoch)) return;
     await _read(refresh ? ReadPolicy.refresh : ReadPolicy.cached);
-    if (active && _realtimeEnabled && retrySeconds == 0) realtime.start();
+    if (_alive(epoch)) _startRealtime();
   }
 
   void setForeground(bool foreground) {
@@ -358,6 +370,7 @@ class MatchesController extends ChangeNotifier implements MatchAccess {
   void suspend({bool notify = true}) {
     _foreground = true;
     _active = false;
+    _deferredStart = false;
     _epoch++;
     _chatEpoch++;
     _scope.cancel();

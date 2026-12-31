@@ -47,6 +47,34 @@ class _BlockingPurge extends MemorySessionVault {
 
 void main() {
   test(
+    'only changed grants invalidate resources, independent of order',
+    () async {
+      var reverse = false, grant = false;
+      final session = testSession((r) async {
+        if (!r.url.path.endsWith('/consents')) {
+          return defaultAuthResponse(r, complete: true);
+        }
+        final data = consentJson(
+          complete: true,
+          grants: {ConsentType.location: grant},
+        );
+        if (reverse) {
+          data['consents'] = (data['consents'] as List).reversed.toList();
+        }
+        return jsonResponse(data);
+      });
+      addTearDown(session.dispose);
+      await session.establish(testTokens);
+      final key = session.resourceKey;
+      reverse = true;
+      await session.synchronize();
+      expect(session.resourceKey, key);
+      grant = true;
+      await session.synchronize();
+      expect(session.resourceKey, isNot(key));
+    },
+  );
+  test(
     'never replay rejects an expired write without rotation or a second call',
     () async {
       var attempts = 0, rotations = 0;

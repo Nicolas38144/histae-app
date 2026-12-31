@@ -32,6 +32,111 @@ class _CancelOnRename extends RequestCancellation {
 }
 
 void main() {
+  test(
+    'streamed UTF-8 JSON is validated and partial files are removed',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('histae-json-');
+      addTearDown(() => dir.delete(recursive: true));
+      final store = PrivateExportStore(temporaryDirectory: () async => dir);
+      Future<String> save(List<int> bytes) => store.save(
+        ApiDownload(
+          Stream.fromIterable(bytes.map((b) => [b])),
+          () {},
+          bytes.length,
+        ),
+        RequestCancellation(),
+      );
+      for (final bytes in [
+        for (final bad in [
+          '{invalid}',
+          '{"a":[1,]}',
+          '{"a":01}',
+          '{"a":1e}',
+          '{"a":false,}',
+          '{"a": "x}',
+          '{}{}',
+          r'{"b":"\u12z4"}',
+          '{"x": [true, falsx, null]}',
+          '{"x": 1.}',
+        ])
+          utf8.encode(bad),
+        [123, 34, 255, 34, 58, 48, 125],
+      ]) {
+        await expectLater(
+          save(bytes),
+          throwsA(
+            isA<ApiFailure>().having(
+              (e) => e.kind,
+              'kind',
+              ApiFailureKind.invalidResponse,
+            ),
+          ),
+        );
+        expect(
+          await dir.list(recursive: true).where((e) => e is File).toList(),
+          isEmpty,
+        );
+      }
+      const good = r'{"clé":[true,null,false,-0.41e+5,{},[],{"a":"\u00AA😺"}]}';
+      final path = await save(utf8.encode(good));
+      expect(await File(path).readAsString(), good);
+      final second = await save(utf8.encode('{}'));
+      final session = testSession((r) async => defaultPrivacyResponse(r));
+      await session.establish(testTokens);
+      addTearDown(session.dispose);
+      final parent = PrivacyController(session, exportStore: store)
+        ..exportPath = second;
+      final assisted = PrivacyController(session, exportStore: store)
+        ..exportPath = path;
+      addTearDown(parent.dispose);
+      addTearDown(assisted.dispose);
+      final chooser = Completer<void>();
+      final sharing = assisted.shareExport((_) => chooser.future);
+      parent.suspend();
+      assisted.suspend();
+      await store.clean(path: second);
+      expect(await File(second).exists(), isFalse);
+      expect(await File(path).exists(), isTrue);
+      chooser.complete();
+      await sharing;
+      await assisted.resume();
+      expect(assisted.exportPath, isNull);
+      expect(await File(path).exists(), isFalse);
+    },
+  );
+  for (final chain in [
+    ['A', 'A'],
+    ['A', 'B', 'A'],
+  ]) {
+    test('session pagination stops at $chain until refresh', () async {
+      var reads = 0;
+      final session = testSession((r) async {
+        if (r.url.path == '/api/auth/sessions') {
+          return jsonResponse({
+            'sessions': [mobileSessionJson()],
+            'next_cursor': reads < chain.length ? chain[reads++] : null,
+          });
+        }
+        return defaultPrivacyResponse(r);
+      });
+      addTearDown(session.dispose);
+      await session.establish(testTokens);
+      final c = PrivacyController(session);
+      addTearDown(c.dispose);
+      await c.enter(PrivacySection.sessions);
+      for (var i = 1; i < chain.length; i++) {
+        await c.load(more: true);
+      }
+      expect(c.failure?.code, 'invalid_pagination');
+      expect(c.cursor, isNull);
+      expect(c.sessions, hasLength(1));
+      await c.load(more: true);
+      expect(c.failure?.code, 'invalid_pagination');
+      await c.load();
+      expect(c.failure, isNull);
+    });
+  }
+
   test('an export cancelled during rename leaves no shareable file', () async {
     final dir = await Directory.systemTemp.createTemp('histae-rename-');
     final store = PrivateExportStore(temporaryDirectory: () async => dir);

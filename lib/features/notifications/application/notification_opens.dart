@@ -37,6 +37,7 @@ final class NotificationOpens {
     required bool restoring,
   }) {
     if (_opened.contains(intent.id)) return false;
+    if (_checking && _pending?.id == intent.id) return false;
     final savedOwner =
         saved?.origin == session.apiOrigin.toString() && saved?.optedIn == true
         ? saved?.owner
@@ -62,7 +63,7 @@ final class NotificationOpens {
   Future<PushIntent?> consume(
     SessionApi session, {
     required bool Function() current,
-    required Future<void> Function() persist,
+    required Future<void> Function(List<String>) persist,
   }) async {
     final intent = _pending;
     bool valid() =>
@@ -77,12 +78,17 @@ final class NotificationOpens {
     }
     _checking = true;
     try {
-      await session.synchronize();
-      if (!valid() || _opened.contains(intent.id)) return null;
-      _opened.insert(0, intent.id);
-      if (_opened.length > 64) _opened.removeLast();
-      await persist();
-      return valid() ? intent : null;
+      if (!await session.synchronize() ||
+          !valid() ||
+          _opened.contains(intent.id)) {
+        return null;
+      }
+      final next = [intent.id, ..._opened.take(63)];
+      await persist(next);
+      if (!current()) return null;
+      final deliver = valid();
+      restore(next);
+      return deliver ? intent : null;
     } finally {
       if (identical(_pending, intent) && _opened.contains(intent.id)) discard();
       _checking = false;

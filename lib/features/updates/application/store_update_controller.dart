@@ -33,6 +33,8 @@ class StoreUpdateController extends ChangeNotifier {
     try {
       final result = await gateway.check().timeout(const Duration(seconds: 12));
       if (!_disposed && _active && epoch == _epoch) update = result;
+    } on TimeoutException {
+      if (!_disposed && epoch == _epoch) gateway.cancelCheck();
     } catch (_) {
       // An unknown/unreachable store never creates a block. A confirmed block
       // stays until the same store confirms it is no longer applicable.
@@ -58,6 +60,7 @@ class StoreUpdateController extends ChangeNotifier {
     _timer?.cancel();
     if (!value) {
       _epoch++;
+      gateway.cancelCheck();
       _check = null;
       checking = false;
     } else {

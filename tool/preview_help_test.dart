@@ -6,7 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/theme.dart';
-import 'package:histae_app/core/config/app_config.dart';
+import 'package:histae_app/core/config/support_config.dart';
 import 'package:histae_app/core/l10n/generated/app_messages.dart';
 import 'package:histae_app/features/help/application/help_controller.dart';
 import 'package:histae_app/features/help/data/feed_guide_store.dart';
@@ -46,10 +46,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final help = HelpController(
-      AppConfig.fromDotEnv(
-        await rootBundle.loadString('.env'),
-        isDebug: true,
-      ).support,
+      SupportConfig.fromValues({
+        'SUPPORT_EMAIL': 'support@example.test',
+        'SUPPORT_WEBSITE_URL': 'https://example.test',
+      }),
       store: _GuideStore(),
     );
     addTearDown(help.dispose);
@@ -82,8 +82,15 @@ void main() {
         .first;
     final question = find.byKey(const Key('help-child-safety'));
     await tester.scrollUntilVisible(question, 250, scrollable: scroller);
+    await tester.pumpAndSettle();
+    await Scrollable.ensureVisible(tester.element(question), alignment: 0.5);
+    await tester.pumpAndSettle();
     await tester.tap(question);
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('help-child-safety-standards')),
+      findsOneWidget,
+    );
     await Scrollable.ensureVisible(tester.element(question));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

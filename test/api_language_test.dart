@@ -410,6 +410,12 @@ void main() {
     await old;
     await pumpEventQueue();
     expect(controller.offers.first.displayName, 'English offer');
+    controller.suspend();
+    await controller.resume();
+    language.value = ApiLanguage.it;
+    await pumpEventQueue();
+    expect(controller.status, CatalogStatus.ready);
+    expect(controller.offers.first.displayName, 'Free');
   });
 
   test('profile and match language reloads keep the account boundary and chat drafts', () async {

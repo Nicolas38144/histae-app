@@ -76,7 +76,11 @@ http.Response defaultMatchesResponse(http.Request r) => switch (r.url.path) {
 class QuietRealtime extends RealtimeClient {
   QuietRealtime(super.session);
   @override
-  void start() {}
+  void start() {
+    startCount++;
+  }
+
+  int startCount = 0;
   @override
   void stop() {}
   void emit(MobileSignal signal) => onSignal?.call(signal);

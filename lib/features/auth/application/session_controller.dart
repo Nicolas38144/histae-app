@@ -124,7 +124,7 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
     },
   );
   Future<void>? _start;
-  Future<void>? _sync;
+  Future<bool>? _sync;
   Future<void>? _logout;
   Future<void>? _terminal;
   int _generation = 0;
@@ -473,7 +473,8 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
   }
 
   void _acceptConsents(ConsentState state) {
-    final fingerprint = state.consents
+    final fingerprint = ConsentType.values
+        .map(state.forType)
         .map(
           (c) =>
               '${c.type.name}:${c.granted}:${c.documentVersion}:${c.requiredVersion}',
@@ -489,7 +490,7 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
   }
 
   @override
-  Future<void> synchronize() {
+  Future<bool> synchronize() {
     if (_sync case final pending?) return pending;
     final task = _synchronize();
     _sync = task;
@@ -498,8 +499,8 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
     });
   }
 
-  Future<void> _synchronize() async {
-    if (!hasSession || _disposed || retrySeconds > 0) return;
+  Future<bool> _synchronize() async {
+    if (!hasSession || _disposed || retrySeconds > 0) return false;
     final generation = _generation;
     final revision = localizationRevision;
     final writeRevision = _consentWriteRevision;
@@ -515,27 +516,28 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
     _notify();
     try {
       final me = await _account.me(language: requestLanguage);
-      if (!_canAuthorize(generation)) return;
+      if (!_canAuthorize(generation)) return false;
       if (identity != null && identity!.userId != me.userId) {
         await _invalidate(const ApiFailure(ApiFailureKind.sessionUncertain));
-        return;
+        return false;
       }
       final state = await _account.consents(requestLanguage);
-      if (generation != _generation || _loggingOut || _disposed) return;
+      if (generation != _generation || _loggingOut || _disposed) return false;
       if (writeRevision != _consentWriteRevision ||
           revision != localizationRevision ||
           resources != resourceRevision) {
-        return;
+        return false;
       }
       _identity = me;
       _acceptConsents(state);
       _applyConsentPhase(state);
+      return true;
     } on ApiFailure catch (error) {
-      if (generation != _generation || _loggingOut || _disposed) return;
+      if (generation != _generation || _loggingOut || _disposed) return false;
       if (writeRevision != _consentWriteRevision ||
           revision != localizationRevision ||
           resources != resourceRevision) {
-        return;
+        return false;
       }
       if (hasSession) {
         _phase = error.kind == ApiFailureKind.secureStorage
@@ -543,6 +545,7 @@ class SessionController extends ChangeNotifier implements AuthenticatedSession {
             : SessionPhase.unavailable;
         _setFailure(error);
       }
+      return false;
     } finally {
       _synchronizing = false;
       _notify();

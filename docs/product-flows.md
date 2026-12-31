@@ -75,7 +75,9 @@ separately and takes balances, eligibility and limits from the API. Eligible Fre
 rewarded video when stock allows it. A reached weekly continuation cap sends the user to subscriptions.
 UMP manages advertising preferences, and only a verified reward adds a credit.
 
-Google Play and StoreKit present prices and handle checkout. Restoration verifies the existing account
+Google Play and StoreKit present prices and handle checkout. If the store price, period, product or
+base plan changes during confirmation, select the updated offer and confirm again before checkout.
+Restoration verifies the existing account
 association. Users manage subscriptions in their purchase store.
 
 ## Help, notifications and privacy
@@ -83,11 +85,14 @@ association. Users manage subscriptions in their purchase store.
 The Feed guide appears when discovery first becomes usable and is available again from Help in Profile.
 Support and privacy requests have their own threads. Notification settings include account-wide
 categories and discreet display. A conversation can be muted for a limited period or indefinitely while
-retaining unread counts. Account preferences operate within the device's OS permission and app opt-out.
+retaining unread counts. A device opt-out survives consent changes for the same account. When several
+notifications are tapped during a session check, the latest destination opens after verification.
+A server cooldown delays the check. Signing out clears the destination.
 
 In Privacy settings, users can review consents, sessions, devices and blocked accounts, request a
 correction, export their data or delete their account. Withdrawing a required consent can pause
 discovery while leaving these controls available. Exports create a temporary file that users can
-share. Once the server accepts deletion, it closes account access and continues erasure in the
+share. Backgrounding discards an unshared file. A file in the system share sheet stays available
+until sharing ends and the app returns. Once the server accepts deletion, it closes account access and continues erasure in the
 background. If the response is lost, the app signs out locally and says that acceptance still needs
 confirmation.

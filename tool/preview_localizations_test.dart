@@ -6,14 +6,33 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/app.dart';
 import 'package:histae_app/core/l10n/locale_controller.dart';
+import 'package:histae_app/core/network/api_client.dart';
+import 'package:histae_app/features/auth/application/session_controller.dart';
+import 'package:histae_app/features/auth/data/auth_repository.dart';
 import 'package:histae_app/features/continuation/presentation/credits_page.dart';
 import 'package:histae_app/features/matches/presentation/matches_page.dart';
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../test/support/auth_fixture.dart';
 import '../test/support/continuation_fixture.dart';
 import '../test/support/rewarded_video_fixture.dart';
 import '../test/support/session_scope_fixture.dart';
+
+// These snapshots use fixed HTTP responses. An unimplemented event endpoint
+// would trigger reconnects and hide rows at random points during capture.
+class _PreviewSession extends SessionController {
+  _PreviewSession(MockClient client)
+    : super(
+        AuthRepository(
+          ApiClient(origin: Uri.parse('https://api.example'), client: client),
+        ),
+        MemorySessionVault(),
+      );
+
+  @override
+  bool get eventsEnabled => false;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -74,14 +93,16 @@ void main() {
       final privateLocale = LocaleController();
       await privateLocale.select(language);
       var emptyMatches = false;
-      final session = testSession((request) async {
-        if (emptyMatches && request.url.path == '/api/matches/me') {
-          return jsonResponse({'matches': <Object?>[], 'next_cursor': null});
-        }
-        return request.url.path == '/api/plans'
-            ? jsonResponse(rewardedCatalogJson())
-            : defaultContinuationResponse(request);
-      });
+      final session = _PreviewSession(
+        MockClient((request) async {
+          if (emptyMatches && request.url.path == '/api/matches/me') {
+            return jsonResponse({'matches': <Object?>[], 'next_cursor': null});
+          }
+          return request.url.path == '/api/plans'
+              ? jsonResponse(rewardedCatalogJson())
+              : defaultContinuationResponse(request);
+        }),
+      );
       await session.establish(testTokens);
       await tester.pumpWidget(
         RepaintBoundary(

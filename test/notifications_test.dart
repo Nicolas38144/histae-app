@@ -5,7 +5,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/core/config/app_config.dart';
 import 'package:histae_app/core/config/push_config.dart';
+import 'package:histae_app/core/network/api_failure.dart';
 import 'package:histae_app/features/auth/data/session_vault.dart';
+import 'package:histae_app/features/consents/domain/consent_state.dart';
 import 'package:histae_app/features/notifications/application/devices_controller.dart';
 import 'package:histae_app/features/notifications/application/push_controller.dart';
 import 'package:histae_app/features/notifications/data/device_repository.dart';
@@ -18,7 +20,104 @@ import 'support/auth_fixture.dart';
 import 'support/matches_fixture.dart';
 import 'support/notifications_fixture.dart';
 
+class _DelayedVault extends MemoryPushVault {
+  int reads = 0;
+  final release = Completer<void>();
+  @override
+  Future<PushRecord?> read() async {
+    if (++reads == 2) await release.future;
+    return super.read();
+  }
+}
+
 void main() {
+  for (final vaultDelay in [true, false]) {
+    test(
+      'resume interrupted push restoration once, vault delay $vaultDelay',
+      () async {
+        final devices = Completer<void>();
+        final vault = _DelayedVault()
+          ..record = const PushRecord(
+            'https://api.example',
+            testUser,
+            deviceId: deviceOne,
+          );
+        if (!vaultDelay) vault.release.complete();
+        var posts = 0;
+        final session = testSession((r) async {
+          if (r.url.path.endsWith('/devices')) {
+            if (r.method == 'POST') {
+              posts++;
+            } else {
+              await devices.future;
+            }
+          }
+          return defaultNotificationsResponse(r);
+        });
+        addTearDown(session.dispose);
+        await session.establish(testTokens);
+        final gateway = FakePushGateway();
+        addTearDown(gateway.close);
+        final p = PushController(
+          DeviceRepository(session),
+          gateway,
+          vault,
+          appVersion: () async => '1',
+        );
+        addTearDown(p.dispose);
+        await p.start();
+        await pumpEventQueue();
+        p.suspend();
+        if (vaultDelay) vault.release.complete();
+        devices.complete();
+        await p.resume();
+        expect(p.enabled, isTrue);
+        expect(posts, 1);
+      },
+    );
+  }
+  test(
+    'a tap cannot consume a skipped synchronization during cooldown',
+    () async {
+      final session = testSession((r) async {
+        if (r.url.path.endsWith('/consents') && r.method == 'PUT') {
+          return apiError(429, 'rate_limited', retryAfter: '10');
+        }
+        return defaultNotificationsResponse(r);
+      });
+      addTearDown(session.dispose);
+      await session.establish(testTokens);
+      final gateway = FakePushGateway();
+      addTearDown(gateway.close);
+      final vault = MemoryPushVault();
+      final p = PushController(
+        DeviceRepository(session),
+        gateway,
+        vault,
+        appVersion: () async => '1',
+      );
+      addTearDown(p.dispose);
+      await p.start();
+      await p.enable();
+      await expectLater(
+        session.saveConsents({
+          ConsentType.location: false,
+        }, session.consents!.consents),
+        throwsA(isA<ApiFailure>().having((e) => e.statusCode, 'status', 429)),
+      );
+      expect(session.retrySeconds, greaterThan(0));
+      expect(await session.synchronize(), isFalse);
+      gateway.taps.add(
+        const PushIntent(notificationOne, PushKind.newMatch, testMatch),
+      );
+      expect(await p.authorizeOpen(), isNull);
+      expect(p.pendingOpen?.id, notificationOne);
+      expect(vault.record!.opened, isEmpty);
+      await session.logout();
+      expect(p.pendingOpen, isNull);
+    },
+  );
+
   test('push types require scoped identifiers and ignore untrusted navigation fields', () {
     for (final entry in {
       'new_match': PushKind.newMatch,
@@ -102,8 +201,14 @@ void main() {
   });
   test('default activation waits for a verified session and preserves an explicit opt-out', () async {
     var posts = 0;
+    var grant = false;
     final session = testSession((r) async {
       if (r.method == 'POST' && r.url.path.endsWith('/devices')) posts++;
+      if (grant && r.url.path.endsWith('/consents')) {
+        return jsonResponse(
+          consentJson(complete: true, grants: {ConsentType.location: true}),
+        );
+      }
       return defaultNotificationsResponse(r);
     });
     final gateway = FakePushGateway();
@@ -126,6 +231,14 @@ void main() {
     await c.disable();
     expect(vault.record!.optedIn, isFalse);
     expect(c.stopping, isFalse);
+    grant = true;
+    final key = session.resourceKey;
+    await session.synchronize();
+    await pumpEventQueue();
+    expect(session.resourceKey, isNot(key));
+    expect(vault.record!.optedIn, isFalse);
+    expect(gateway.requests, 1);
+    expect(posts, 1);
     c.dispose();
     final restored = PushController(
       DeviceRepository(session),
@@ -721,8 +834,15 @@ void main() {
     gateway.foreground.add(intent);
     expect(p.pendingOpen, isNull);
     expect(gateway.foreground.hasListener, isFalse);
+    vault.fail = true;
+    gateway.taps.add(intent);
+    expect(await p.authorizeOpen(), isNull);
+    expect(p.pendingOpen?.id, notificationOne);
+    expect(vault.record!.opened, isEmpty);
+    vault.fail = false;
     gateway.taps.add(intent);
     expect((await p.authorizeOpen())?.id, notificationOne);
+    expect(await p.authorizeOpen(), isNull);
     expect(vault.record!.opened, [notificationOne]);
     p.dispose();
     final restored = PushController(

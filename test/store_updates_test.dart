@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:histae_app/app/theme.dart';
 import 'package:histae_app/core/l10n/generated/app_messages.dart';
+import 'package:histae_app/core/network/request_cancellation.dart';
 import 'package:histae_app/features/updates/application/store_update_controller.dart';
 import 'package:histae_app/features/updates/data/store_update_gateway.dart';
 import 'package:histae_app/features/updates/presentation/store_update_gate.dart';
@@ -13,6 +15,56 @@ import 'package:material_ui/material_ui.dart';
 import 'support/store_update_fixture.dart';
 
 void main() {
+  for (final timeout in [true, false]) {
+    testWidgets(
+      'Apple lookup aborts an unfinished response, timeout = $timeout',
+      (tester) async {
+        final scope = RequestCancellation();
+        var aborted = false;
+        final client = MockClient.streaming((request, _) async {
+          final trigger = (request as http.AbortableRequest).abortTrigger!;
+          Stream<List<int>> body() async* {
+            yield [123];
+            await trigger;
+            aborted = true;
+            throw http.RequestAbortedException(request.url);
+          }
+
+          return http.StreamedResponse(body(), 200);
+        });
+        addTearDown(client.close);
+        final check = lookupAppleUpdate(
+          {
+            'bundle': 'com.histae.example',
+            'country': 'FRA',
+            'version': '1.0.3',
+            'os': '17.2',
+          },
+          client,
+          cancellation: scope,
+        );
+        final failure = expectLater(
+          check,
+          throwsA(
+            timeout
+                ? isA<TimeoutException>()
+                : isA<http.RequestAbortedException>(),
+          ),
+        );
+        await tester.pump();
+        expect(aborted, isFalse);
+        if (timeout) {
+          await tester.pump(const Duration(seconds: 8));
+        } else {
+          scope.cancel();
+          await tester.pump();
+        }
+        await failure;
+        expect(aborted, isTrue);
+      },
+    );
+  }
+
   testWidgets(
     'only confirmed store updates block the navigator, preserving the current draft',
     (tester) async {
@@ -128,16 +180,37 @@ void main() {
     data['minimumOsVersion'] = '15.0';
     data['version'] = '1.0.3';
     expect(await lookupAppleUpdate(context, client), isNull);
+    data['version'] = 'beta';
+    await expectLater(
+      lookupAppleUpdate(context, client),
+      throwsFormatException,
+    );
     data['version'] = '1.0.4';
     data['bundleId'] = 'unrelated.app';
-    expect(await lookupAppleUpdate(context, client), isNull);
+    await expectLater(
+      lookupAppleUpdate(context, client),
+      throwsFormatException,
+    );
     data['bundleId'] = context['bundle'];
     count = 0;
     expect(await lookupAppleUpdate(context, client), isNull);
     final previous = requests;
+    var readPastLimit = false;
+    Stream<List<int>> chunks() async* {
+      yield List.filled(1024 * 1024, 32);
+      yield [32];
+      readPastLimit = true;
+    }
+
+    final large = MockClient.streaming(
+      (r, _) async => http.StreamedResponse(chunks(), 200),
+    );
+    await expectLater(lookupAppleUpdate(context, large), throwsStateError);
+    expect(readPastLimit, isFalse);
+    large.close();
     expect(
-      await lookupAppleUpdate({...context, 'country': 'unknown'}, client),
-      isNull,
+      () => lookupAppleUpdate({...context, 'country': 'unknown'}, client),
+      throwsFormatException,
     );
     expect(requests, previous);
     expect(compareStoreVersions('1.0.10', '1.0.3'), greaterThan(0));

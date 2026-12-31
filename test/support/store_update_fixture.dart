@@ -19,5 +19,7 @@ class FakeStoreUpdateGateway implements StoreUpdateGateway {
   }
 
   @override
+  void cancelCheck() {}
+  @override
   void dispose() => disposed = true;
 }

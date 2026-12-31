@@ -4,10 +4,12 @@ enum StorePurchaseStatus { pending, purchased, restored, error, canceled }
 
 class StorePurchase {
   const StorePurchase({
+    this.productId,
     required this.reference,
     required this.status,
     required this.pendingCompletePurchase,
   });
+  final String? productId;
   final String reference;
   final StorePurchaseStatus status;
   final bool pendingCompletePurchase;

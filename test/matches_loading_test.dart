@@ -13,6 +13,38 @@ import 'support/continuation_fixture.dart';
 import 'support/matches_fixture.dart';
 
 void main() {
+  testWidgets('a throttled activation starts one stream after cooldown', (
+    tester,
+  ) async {
+    var reads = 0;
+    var now = DateTime.now();
+    final session = testSession((r) async {
+      if (r.url.path == '/api/matches/me' && ++reads == 1) {
+        return apiError(429, 'rate_limited', retryAfter: '2');
+      }
+      return defaultContinuationResponse(r);
+    });
+    addTearDown(session.dispose);
+    await session.establish(testTokens);
+    final stream = QuietRealtime(session);
+    final c = testMatches(
+      MatchesRepository(session),
+      realtime: stream,
+      now: () => now,
+    );
+    addTearDown(c.dispose);
+    await c.activate();
+    expect(stream.startCount, 0);
+    c.setRealtimeEnabled(false);
+    c.setRealtimeEnabled(true);
+    expect(stream.startCount, 0);
+    now = now.add(const Duration(seconds: 4));
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump();
+    expect(stream.startCount, 1);
+    expect(reads, 2);
+    c.suspend();
+  });
   testWidgets(
     'a stream interruption marks the balance stale and reconnect reloads it',
     (tester) async {

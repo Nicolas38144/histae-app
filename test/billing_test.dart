@@ -191,10 +191,27 @@ void main() {
     addTearDown(c.dispose);
     await c.activate();
     expect(c.paymentsAvailable, isTrue);
-    await c.checkout(BillingPeriod.monthly);
-    await c.checkout(BillingPeriod.annual);
+    final monthly = c.offers.first;
+    await c.checkout(StoreOffer(monthly.product, '4,00 EUR'));
+    expect(gateway.bought, isEmpty);
+    expect(calls.where((path) => path.endsWith('/purchase-intents')), isEmpty);
+    await c.checkout(monthly);
+    await c.checkout(c.offers.last);
     expect(gateway.bought, hasLength(1));
     expect(c.subscription!.accessGranted, isFalse);
+    gateway.stream.add([storePurchase(id: '')]);
+    expect(c.purchasePending, isFalse);
+    expect(c.failure?.kind, ApiFailureKind.invalidResponse);
+    gateway.stream.add([
+      storePurchase(id: 'other', status: StorePurchaseStatus.pending),
+      storePurchase(id: ''),
+    ]);
+    expect(c.purchasePending, isTrue);
+    gateway.stream.add([
+      storePurchase(id: 'other', status: StorePurchaseStatus.canceled),
+    ]);
+    expect(c.purchasePending, isFalse);
+    await c.checkout(monthly);
     gateway.stream.add([storePurchase()]);
     await flush();
     expect(gateway.completed, isEmpty);
@@ -254,11 +271,12 @@ void main() {
     store.stream.add([storePurchase(id: 'bad'), storePurchase(id: 'good')]);
     await pumpEventQueue();
     expect(store.completed.map((p) => p.reference), ['good']);
+    final stale = c.offers.first;
     store.online = false;
     await c.load();
     expect(c.paymentsAvailable, isFalse);
     expect(c.offers, isEmpty);
-    await c.checkout(BillingPeriod.monthly);
+    await c.checkout(stale);
     expect(store.bought, isEmpty);
   });
 

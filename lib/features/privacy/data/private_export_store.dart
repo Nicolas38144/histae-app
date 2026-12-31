@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../../core/async/serial_executor.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_failure.dart';
+import 'export_json_validator.dart';
 
 class PrivateExportStore {
   PrivateExportStore({Future<Directory> Function()? temporaryDirectory})
@@ -13,7 +14,7 @@ class PrivateExportStore {
   final Future<Directory> Function() _temporaryDirectory;
   final _name = RegExp(r'^histae-export-[a-f0-9-]{36}\.json(?:\.part)?$');
   static const maxBytes = 512 * 1024 * 1024;
-  final _queue = SerialExecutor();
+  static final _queue = SerialExecutor();
 
   Future<T> _serialized<T>(Future<T> Function() action) => _queue.run(action);
 
@@ -45,9 +46,12 @@ class PrivateExportStore {
     return folder;
   }
 
-  Future<void> clean() => _serialized(_clean);
+  // Only startup may sweep orphans. Controllers release one export at a time.
+  Future<void> clean({String? path}) => _serialized(
+    () => _clean(path == null ? null : File(path).uri.pathSegments.last),
+  );
 
-  Future<void> _clean() async {
+  Future<void> _clean(String? only) async {
     // Own files only, including the share plugin's bounded cache copy. Never
     // traverse a symlink, remove a source file, or clear another plugin's data.
     for (final name in ['histae_private_exports', 'share_plus']) {
@@ -56,6 +60,7 @@ class PrivateExportStore {
       await for (final entity in folder.list(followLinks: false)) {
         final name = entity.uri.pathSegments.last;
         if (entity is File &&
+            (only == null || name == only) &&
             _name.hasMatch(name) &&
             await FileSystemEntity.type(entity.path, followLinks: false) ==
                 FileSystemEntityType.file) {
@@ -94,7 +99,7 @@ class PrivateExportStore {
       partial = '$path.part';
       file = await File(partial).open(mode: FileMode.writeOnly);
       var count = 0;
-      int? first, last;
+      final validator = ExportJsonValidator();
       final target = file;
       await (() async {
         await for (final chunk in download.bytes) {
@@ -105,17 +110,13 @@ class PrivateExportStore {
           if (count > limit || count > download.contentLength) {
             throw const ApiFailure(ApiFailureKind.invalidResponse);
           }
-          for (final b in chunk) {
-            if (![9, 10, 13, 32].contains(b)) {
-              first ??= b;
-              last = b;
-            }
-          }
+          validator.add(chunk);
           await target.writeFrom(chunk);
         }
       })().timeout(const Duration(minutes: 10));
       if (scope.isCancelled) throw const ApiFailure(ApiFailureKind.cancelled);
-      if (count != download.contentLength || first != 123 || last != 125) {
+      validator.close();
+      if (count != download.contentLength) {
         throw const ApiFailure(ApiFailureKind.invalidResponse);
       }
       await target.close();
@@ -129,6 +130,8 @@ class PrivateExportStore {
       return path;
     } on ApiFailure {
       rethrow;
+    } on FormatException {
+      throw const ApiFailure(ApiFailureKind.invalidResponse);
     } on TimeoutException {
       throw const ApiFailure(ApiFailureKind.timeout);
     } catch (_) {

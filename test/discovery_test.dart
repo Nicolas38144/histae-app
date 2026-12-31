@@ -28,6 +28,37 @@ import 'support/session_scope_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  for (final chain in [
+    ['A', 'A'],
+    ['A', 'B', 'A'],
+    ['A', 'B', 'C', 'A'],
+  ]) {
+    test('feed cursor cycle $chain requires a fresh read', () async {
+      var reads = 0;
+      final session = testSession((r) async {
+        if (r.url.path == '/api/feed') {
+          return jsonResponse({
+            'profiles': <Object?>[],
+            'next_cursor': reads < chain.length ? chain[reads++] : null,
+          });
+        }
+        return defaultDiscoveryResponse(r);
+      });
+      addTearDown(session.dispose);
+      await session.establish(testTokens);
+      final c = DiscoveryController(
+        DiscoveryRepository(session),
+        TestLocationSource(),
+      );
+      addTearDown(c.dispose);
+      await c.activate();
+      await c.loadMore();
+      expect(c.failure?.code, 'invalid_pagination');
+      await c.refresh();
+      expect(c.failure, isNull);
+      expect(c.exhausted, isTrue);
+    });
+  }
   testWidgets('a sponsored card can be passed independently of its creative', (
     tester,
   ) async {

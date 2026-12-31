@@ -68,6 +68,7 @@ class NotificationNavigation {
       return;
     }
     _openingPush = true;
+    WidgetsBinding.instance.ensureVisualUpdate();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         unawaited(_openPush());
@@ -79,16 +80,25 @@ class NotificationNavigation {
 
   Future<void> _openPush() async {
     final push = pushController!, session = sessionController!;
+    var requested = push.pendingOpen;
     var navigated = false;
     try {
-      final intent = await push.authorizeOpen();
+      var intent = await push.authorizeOpen();
+      while (mounted &&
+          intent == null &&
+          push.pendingOpen != null &&
+          !identical(requested, push.pendingOpen)) {
+        requested = push.pendingOpen;
+        intent = await push.authorizeOpen();
+      }
       if (!mounted || intent == null || session.phase != SessionPhase.ready) {
         return;
       }
+      final destination = intent;
       final scope = repositories;
       if (scope == null || !identical(scope.session, session)) return;
       push.coverMainFlow(true);
-      if (intent.matchId != null) {
+      if (destination.matchId != null) {
         final matches = _pushMatches ??= MatchesController(
           scope.matches,
           photoBudget: scope.photos,
@@ -100,32 +110,32 @@ class NotificationNavigation {
           builder: (_) => MatchesPage(
             controller: matches,
             catalog: catalogRepository,
-            initialMatchId: intent.matchId,
+            initialMatchId: destination.matchId,
             notificationFlow: true,
           ),
         );
-      } else if (intent.kind.destination == PushDestination.support &&
-          intent.supportCaseId != null) {
+      } else if (destination.kind.destination == PushDestination.support &&
+          destination.supportCaseId != null) {
         _pushRoute = MaterialPageRoute<void>(
           settings: const RouteSettings(name: '/notification/support'),
           builder: (_) => CaseworkPage(
             view: CaseworkView.support,
             session: session,
-            requestId: intent.supportCaseId,
+            requestId: destination.supportCaseId,
           ),
         );
-      } else if (intent.kind.destination == PushDestination.requests ||
-          intent.kind.destination == PushDestination.sessions) {
+      } else if (destination.kind.destination == PushDestination.requests ||
+          destination.kind.destination == PushDestination.sessions) {
         _pushRoute = MaterialPageRoute<void>(
           settings: const RouteSettings(name: '/notification/privacy'),
           builder: (_) => PrivacyNotificationPage(
             session: session,
             repository: scope.privacy,
-            section: intent.kind.destination == PushDestination.requests
+            section: destination.kind.destination == PushDestination.requests
                 ? PrivacySection.rights
                 : PrivacySection.sessions,
-            requestId: intent.requestId,
-            openRequestThread: intent.openRequestThread,
+            requestId: destination.requestId,
+            openRequestThread: destination.openRequestThread,
             exportStore: privacyExportStore,
           ),
         );
@@ -155,7 +165,7 @@ class NotificationNavigation {
         push.coverMainFlow(false);
       }
       _openingPush = false;
-      if (navigated && mounted) _pushChanged();
+      if (mounted && navigated) _pushChanged();
     }
   }
 

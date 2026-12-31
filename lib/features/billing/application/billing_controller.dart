@@ -67,7 +67,8 @@ class BillingController extends ChangeNotifier {
   bool _fresh = false;
   bool get fresh => _fresh;
   bool _purchasePending = false;
-  bool get purchasePending => _purchasePending;
+  final _pendingReferences = <(String?, String)>{};
+  bool get purchasePending => _purchasePending || _pendingReferences.isNotEmpty;
   bool _storeAvailable = false;
   bool get storeAvailable => _storeAvailable;
   SubscriptionState? _subscription;
@@ -142,6 +143,7 @@ class BillingController extends ChangeNotifier {
         if (_owner != null || session.phase == SessionPhase.signedOut) {
           _receipts.reset();
         }
+        _pendingReferences.clear();
         _purchasePending = false;
       }
       _invalidated = false;
@@ -230,7 +232,17 @@ class BillingController extends ChangeNotifier {
     }
   }
 
-  Future<void> checkout(BillingPeriod period) async {
+  Future<void> checkout(StoreOffer confirmed) async {
+    final period = confirmed.product.period;
+    final offer = offers
+        .where((item) => item.product.period == period)
+        .firstOrNull;
+    if (offer == null ||
+        offer.price != confirmed.price ||
+        offer.product.productId != confirmed.product.productId ||
+        offer.product.basePlanId != confirmed.product.basePlanId) {
+      return;
+    }
     if (!active ||
         busy ||
         loading ||
@@ -252,17 +264,13 @@ class BillingController extends ChangeNotifier {
     _notify();
     try {
       final intent = await repository.intent(gateway.provider, _scope);
-      if (!_alive(epoch) || _invalidated || purchasePending) return;
-      final offer = offers
-          .where((offer) => offer.product.period == period)
-          .firstOrNull;
-      if (offer == null ||
-          !intent.products.any(
-            (product) =>
-                product.period == period &&
-                product.productId == offer.product.productId &&
-                product.basePlanId == offer.product.basePlanId,
-          )) {
+      if (!_alive(epoch) || !active || _invalidated || purchasePending) return;
+      if (!intent.products.any(
+        (product) =>
+            product.period == period &&
+            product.productId == offer.product.productId &&
+            product.basePlanId == offer.product.basePlanId,
+      )) {
         throw const ApiFailure(ApiFailureKind.invalidResponse);
       }
       _receipts.nextCheckout();
@@ -297,10 +305,14 @@ class BillingController extends ChangeNotifier {
   void _updates(List<StorePurchase> updates) {
     if (_disposed) return;
     for (final purchase in updates) {
+      final key = (purchase.productId, purchase.reference);
       if (purchase.status == StorePurchaseStatus.pending) {
-        _purchasePending = true;
+        _pendingReferences.add(key);
         continue;
       }
+      _pendingReferences.remove(key);
+      // A pending purchase may receive a transaction ID only at completion.
+      _pendingReferences.remove((purchase.productId, ''));
       if (purchase.status == StorePurchaseStatus.error ||
           purchase.status == StorePurchaseStatus.canceled) {
         _purchasePending = false;
@@ -319,6 +331,10 @@ class BillingController extends ChangeNotifier {
         try {
           _receipts.add(purchase);
         } on ApiFailure catch (error) {
+          if (_receipts.empty &&
+              purchase.status == StorePurchaseStatus.purchased) {
+            _purchasePending = false;
+          }
           _fail(error);
         }
       }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:histae_app/core/config/billing_config.dart';
 import 'package:histae_app/features/billing/data/billing_gateway.dart';
+import 'package:histae_app/features/billing/data/native_billing_gateway.dart';
 import 'package:histae_app/features/billing/data/store_models.dart';
 
 final testBillingConfig = BillingConfig.fromValues({'BILLING_ENABLED': 'true'});
@@ -56,6 +57,7 @@ class FakeBillingGateway implements BillingGateway {
   final managed = <String>[];
   bool accepted = true, online = true;
   int restores = 0;
+  String annualPrice = '48,00 EUR';
   @override
   StoreProvider get provider => StoreProvider.googlePlay;
   @override
@@ -68,7 +70,7 @@ class FakeBillingGateway implements BillingGateway {
           .map(
             (product) => StoreOffer(
               product,
-              product.period.name == 'annual' ? '48,00 EUR' : '5,00 EUR',
+              product.period.name == 'annual' ? annualPrice : '5,00 EUR',
             ),
           )
           .toList();
@@ -79,7 +81,8 @@ class FakeBillingGateway implements BillingGateway {
   }
 
   @override
-  String reference(StorePurchase purchase) => purchase.reference;
+  String reference(StorePurchase purchase) =>
+      NativeBillingGateway().reference(purchase);
   @override
   Future<void> complete(StorePurchase purchase) async {
     completed.add(purchase);

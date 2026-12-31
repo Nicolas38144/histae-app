@@ -55,6 +55,33 @@ Future<void> enterProfile(RegistrationController controller) async {
 }
 
 void main() {
+  test('a rejected creation unlocks a new sex choice after renewal', () async {
+    final fixture = RegistrationFixture()..rejectProfile = true;
+    final c = await prepared(fixture);
+    await c.authenticate(testTokens);
+    expect(c.step, RegistrationStep.consents);
+    for (final type in ConsentType.values) {
+      c.setChoice(type, true);
+    }
+    expect(c.needsSex, isTrue);
+    await c.next();
+    await enterProfile(c);
+    await c.next();
+    await c.retrySave();
+    expect(fixture.profile!['sex'], 'female');
+  });
+  test('a lost creation reply preserves the server identity', () async {
+    final fixture = RegistrationFixture()..loseProfile = true;
+    final c = await prepared(fixture);
+    await c.authenticate(testTokens);
+    expect(c.canGoBack, isFalse);
+    await c.retrySave();
+    expect(c.completed, isTrue);
+    expect(
+      fixture.writes.where((r) => r.url.path.endsWith('/profile')),
+      hasLength(1),
+    );
+  });
   test('a second verification callback cannot write the draft to an active session', () async {
     final fixture = RegistrationFixture();
     final c = await prepared(fixture);

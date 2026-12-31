@@ -7,6 +7,7 @@ import '../../../core/l10n/app_strings.dart';
 import '../../../core/l10n/generated/app_messages.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../core/network/request_cancellation.dart';
+import '../../../core/network/retry_after.dart';
 import '../../../core/text/text_limit_input_formatter.dart';
 import '../../../core/text/text_limits.dart';
 import '../../../core/text/whitespace.dart';
@@ -51,7 +52,17 @@ class _CaseworkPageState extends State<CaseworkPage>
   final _message = TextEditingController();
   final _rows = <CaseworkEntry>[];
   late final String _account;
+  final _cursors = <String>{};
   String? _before;
+  Timer? _codeDeadline;
+  DateTime? _retryAt;
+  bool get _blocked => _busy || retrySecondsUntil(_retryAt) > 0;
+  late final _cooldown = RetryTicker(
+    remaining: () => retrySecondsUntil(_retryAt),
+    onTick: () {
+      if (mounted) setState(() {});
+    },
+  );
   String? _initial;
   String? _threadStatus;
   ({String id, DateTime expiresAt})? _export;
@@ -87,7 +98,9 @@ class _CaseworkPageState extends State<CaseworkPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _hasList) {
+    if (state != AppLifecycleState.resumed) return;
+    if (_codeExpiry?.isAfter(DateTime.now()) == false) setState(_clearCode);
+    if (_hasList) {
       unawaited(_run(_load));
     }
   }
@@ -101,7 +114,8 @@ class _CaseworkPageState extends State<CaseworkPage>
       _sessionLost = true;
       _rows.clear();
       _initial = null;
-      _issuedCode = null;
+      _clearCode();
+      _cooldown.cancel();
       _clearExport();
       _message.clear();
     });
@@ -113,6 +127,8 @@ class _CaseworkPageState extends State<CaseworkPage>
     widget.session.removeListener(_onSessionChanged);
     _scope.cancel();
     _clearExport();
+    _clearCode();
+    _cooldown.cancel();
     _message.dispose();
     super.dispose();
   }
@@ -121,7 +137,7 @@ class _CaseworkPageState extends State<CaseworkPage>
       CaseworkRepository(widget.session, _scope, widget.view, widget.requestId);
 
   Future<void> _run(Future<void> Function() action) async {
-    if (_busy || _scope.isCancelled) return;
+    if (_blocked || _scope.isCancelled) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -131,6 +147,8 @@ class _CaseworkPageState extends State<CaseworkPage>
     } on ApiFailure catch (error) {
       if (!_scope.isCancelled) {
         _error = error;
+        _retryAt = error.retryAt;
+        _cooldown.restart();
         if (error.code == 'case_not_found') {
           _rows.clear();
           _before = null;
@@ -150,7 +168,17 @@ class _CaseworkPageState extends State<CaseworkPage>
     );
     final isThread = widget.view == CaseworkView.thread;
     if (_scope.isCancelled) return;
-    if (!more) _rows.clear();
+    if (!more) {
+      _cursors.clear();
+      _rows.clear();
+    }
+    if (before != null && !_cursors.add(before)) {
+      _before = null;
+      throw const ApiFailure(
+        ApiFailureKind.invalidResponse,
+        code: 'invalid_pagination',
+      );
+    }
     final ids = _rows.map((row) => row.id).toSet();
     _rows.addAll(rows.where((row) => ids.add(row.id)));
     _before = before;
@@ -218,6 +246,7 @@ class _CaseworkPageState extends State<CaseworkPage>
         rethrow;
       }
       if (!_scope.isCancelled) _writeState = _WriteState.unconfirmed;
+      if (error.retryAt != null) rethrow;
       return false;
     }
   }
@@ -233,9 +262,21 @@ class _CaseworkPageState extends State<CaseworkPage>
     if (_hasList) await _load();
   }
 
+  void _clearCode() {
+    _codeDeadline?.cancel();
+    _issuedCode = null;
+    _codeExpiry = null;
+  }
+
   Future<void> _issueReceipt() => _write(() async {
+    _clearCode();
     final (code, expiry) = await _cases.issueReceipt();
     if (_scope.isCancelled) return;
+    final remaining = expiry.difference(DateTime.now());
+    if (remaining <= Duration.zero) {
+      throw const ApiFailure(ApiFailureKind.invalidResponse);
+    }
+    _codeDeadline = Timer(remaining, () => setState(_clearCode));
     _issuedCode = code;
     _codeExpiry = expiry;
   });
@@ -267,6 +308,8 @@ class _CaseworkPageState extends State<CaseworkPage>
               padding: HistaeTokens.pagePadding,
               children: [
                 if (_busy) const LinearProgressIndicator(),
+                if (retrySecondsUntil(_retryAt) > 0)
+                  Text(text.appStringsTryAgainInS(retrySecondsUntil(_retryAt))),
                 if (_error case final error?)
                   Text(
                     error.code == 'case_not_found'
@@ -294,7 +337,7 @@ class _CaseworkPageState extends State<CaseworkPage>
                   const SizedBox(height: 12),
                   if (_issuedCode == null)
                     HistaeButton(
-                      onPressed: _busy ? null : () => _run(_issueReceipt),
+                      onPressed: _blocked ? null : () => _run(_issueReceipt),
                       child: Text(
                         _writeState == _WriteState.unconfirmed
                             ? text.caseworkGenerateNewReceipt
@@ -325,8 +368,15 @@ class _CaseworkPageState extends State<CaseworkPage>
                           if (_codeExpiry case final expiresAt?)
                             Text(privacyDate(strings, expiresAt)),
                           HistaeButton.text(
-                            onPressed: () =>
-                                Clipboard.setData(ClipboardData(text: code)),
+                            onPressed: () {
+                              if (_issuedCode == code &&
+                                  _codeExpiry?.isAfter(DateTime.now()) ==
+                                      true) {
+                                unawaited(
+                                  Clipboard.setData(ClipboardData(text: code)),
+                                );
+                              }
+                            },
                             child: Text(text.caseworkCopy),
                           ),
                         ],
@@ -339,7 +389,7 @@ class _CaseworkPageState extends State<CaseworkPage>
                   else if (!_singleSupportCase || _error != null) ...[
                     const SizedBox(height: HistaeTokens.textSpacing),
                     HistaeButton.text(
-                      onPressed: _busy
+                      onPressed: _blocked
                           ? null
                           : () => _run(() => _load(reviewWrite: true)),
                       child: Text(text.caseworkRefresh),
@@ -374,7 +424,7 @@ class _CaseworkPageState extends State<CaseworkPage>
                     ),
                   if (_before != null)
                     HistaeButton.outlined(
-                      onPressed: _busy
+                      onPressed: _blocked
                           ? null
                           : () => _run(() => _load(more: true)),
                       child: Text(text.caseworkMore),
@@ -385,7 +435,7 @@ class _CaseworkPageState extends State<CaseworkPage>
                   _compose(text),
                 if (_export != null)
                   HistaeButton.outlined(
-                    onPressed: _busy ? null : _openAssistedExport,
+                    onPressed: _blocked ? null : _openAssistedExport,
                     child: Text(text.caseworkAssistedExport),
                   ),
               ],
@@ -432,17 +482,17 @@ class _CaseworkPageState extends State<CaseworkPage>
         if (_writeState == _WriteState.reviewed) ...[
           if (support || _canReply)
             HistaeButton.outlined(
-              onPressed: _busy ? null : _resumeDraft,
+              onPressed: _blocked ? null : _resumeDraft,
               child: Text(text.caseworkResumeDraft),
             ),
           HistaeButton.text(
-            onPressed: _busy ? null : () => _resumeDraft(discard: true),
+            onPressed: _blocked ? null : () => _resumeDraft(discard: true),
             child: Text(text.caseworkDiscardDraft),
           ),
         ] else
           HistaeButton(
             onPressed:
-                _busy || !_validMessage || _writeState != _WriteState.idle
+                _blocked || !_validMessage || _writeState != _WriteState.idle
                 ? null
                 : () => _run(_send),
             child: Text(text.caseworkSend),
@@ -465,7 +515,9 @@ class _CaseworkPageState extends State<CaseworkPage>
         ),
         const SizedBox(width: HistaeTokens.labelSpacing),
         IconButton(
-          onPressed: _busy ? null : () => _run(() => _load(reviewWrite: true)),
+          onPressed: _blocked
+              ? null
+              : () => _run(() => _load(reviewWrite: true)),
           icon: const Icon(Icons.refresh_rounded),
           tooltip: text.caseworkRefresh,
         ),
